@@ -2201,22 +2201,29 @@ fn r48_fly(to: u32) -> Option<(Vec<R48Tick>, Vf, Vf)> {
 /// (something woke it after the load, and it slept again mid-bounce). A woken body takes that up
 /// where it stopped, so the Sim's push is held to the original's only from the same truck.
 fn r48_seat_truck(ee: &Ee, parked: &mut game_sim::car::Parked) {
-    seat_truck(ee, R48_TRUCK, parked);
+    seat_truck(ee, R48_TRUCK, parked, true);
 }
 
-/// [`r48_seat_truck`] off the truck record `t` (R53's truck is at another address). The inertia, the
-/// collision object's copy of it and the tires' mounts too (S508): the original's come off the placed
-/// model, the Sim's off the unplaced one ([`game_sim::car::Machine::new`]): the mounts are 0.0005 ft
-/// apart, the inertia's last digits off (taken to be the same rounding, not traced).
-fn seat_truck(ee: &Ee, t: u32, parked: &mut game_sim::car::Parked) {
+/// [`r48_seat_truck`] off the truck record `t` (R53's truck is at another address). The tires'
+/// mounts are not taken off the image but checked against it: the Sim's come off the placed model
+/// as the original's do (S512, [`game_sim::car::Machine::new`]). So are the inertia and the
+/// collision object's copy of it when `own_inertia`; otherwise they are taken off the image.
+fn seat_truck(ee: &Ee, t: u32, parked: &mut game_sim::car::Parked, own_inertia: bool) {
     let word = |at: u32| F(ee.f32_at(at));
     let flag = |at: u32| ee.u32_at(at) != 0;
     let m = &mut parked.machine;
     let b = ee.u32_at(t + 0x160);
     let body = &mut m.body;
     body.enabled = flag(b);
-    body.inv_inertia = quad(ee, b + 0x120);
-    parked.collision.collider.inv_inertia = quad(ee, ee.u32_at(t + 0x170) + 0x80);
+    let collider = &mut parked.collision.collider;
+    let want = quad(ee, ee.u32_at(t + 0x170) + 0x80);
+    if own_inertia {
+        assert_eq!(body.inv_inertia.to_bits()[..3], quad(ee, b + 0x120).to_bits()[..3], "the truck's inverse inertia");
+        assert_eq!(collider.inv_inertia.to_bits()[..3], want.to_bits()[..3], "the truck's collision object's inverse inertia");
+    } else {
+        body.inv_inertia = quad(ee, b + 0x120);
+        collider.inv_inertia = want;
+    }
     for (v, o) in [
         (&mut body.last_position, 0x50),
         (&mut body.position, 0x60),
@@ -2240,7 +2247,7 @@ fn seat_truck(ee: &Ee, t: u32, parked: &mut game_sim::car::Parked) {
     }
     for (k, w) in m.wheels.iter_mut().enumerate() {
         let at = ee.u32_at(t + 0x548 + 4 * k as u32);
-        w.mount = quad(ee, at + 0x80);
+        assert_eq!(w.mount.to_bits()[..3], quad(ee, at + 0x80).to_bits()[..3], "the truck's tire {k} mount");
         let s = &mut w.s;
         (s.grounded, s.low_speed_grip, s.slipping, s.sliding, s.locked) = (flag(at + 0xc0), flag(at + 0x1e0), flag(at + 0x1e4), flag(at + 0x1e8), flag(at + 0x1ec));
         s.handoff = flag(at + 0xc8).then(|| word(at + 0xcc));
@@ -2356,8 +2363,9 @@ const R48_PUSH_THROUGH: u32 = 1640;
 /// it its controls drive, brakes off ([`game_sim::car::InPlane::struck`]), as on a tick the truck's
 /// own rays strike the plane's hull (S489). On every row after the meeting's (torn, see
 /// [`r48_the_originals_node_update_replays_the_push`]) through `R48_PUSH_THROUGH` the plane's and the
-/// truck's places and velocities are the capture's bit for bit (S508, with the tires' mounts and the
-/// truck's inertia off the image: [`seat_truck`]), both awake, the truck driven past z 3877 by 1628.
+/// truck's places and velocities are the capture's bit for bit (S508; the tires' mounts and the
+/// truck's inertia the Sim's own since S512: [`seat_truck`]), both awake, the truck driven past z
+/// 3877 by 1628.
 #[test]
 fn r48_the_plane_keeps_pushing_the_truck() {
     let Some(cap) = r48_capture() else { return };
@@ -2565,7 +2573,10 @@ fn r53_ride_held(to: u32, held: u32, look: &mut dyn FnMut(u32, &Ee, &game_sim::r
         let t = &tables.ride;
         let mut truck = Parked::settled(Arc::new(car), &model, Rays::of(&rays), Arc::new(hull), world, Vf::new(4688.0, 135.0, 3838.0, 1.0), Vf::new(0.0, 0.0, -1.0, 0.0), &t.acos, &t.curve);
         assert!(!truck.awake(), "the truck settled and asleep");
-        seat_truck(&ee, R53_TRUCK, &mut truck);
+        // R53's truck's inertia is 0.3-0.5% off the placed model's (R48's truck's, to the bit) and it
+        // spawned 0.02 ft higher: it was built off other bounds, not rounded differently. Its mounts
+        // are the Sim's; its inertia is taken off the image until that is found (S512).
+        seat_truck(&ee, R53_TRUCK, &mut truck, false);
         sim.park_cars(vec![truck]);
         {
             // P2's bones (S510c), entered on the wreck: late in a tick they strike the truck.
