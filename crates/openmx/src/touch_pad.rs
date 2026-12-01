@@ -83,7 +83,9 @@ enum Place {
     UnderScore(f32),
 }
 
-/// The buttons: which, where, how big (`u`), what they look like. touch.js's `layout`.
+/// The buttons: which, where, how big (`u`), what they look like. touch.js's `layout`, and the
+/// d-pad, which the browser's pad has not (yet: F89). A touch hits the first one whose box (with
+/// its slop) holds it.
 const LAYOUT: [(usize, Place, [f32; 2], Look); PLACED] = [
     (R2, Place::Right { x: 0.35, y: 0.35 }, [1.9, 2.5], Look::Pedal("GAS")),
     (L2, Place::Right { x: 2.5, y: 0.35 }, [1.6, 1.7], Look::Pedal("BRAKE")),
@@ -96,11 +98,12 @@ const LAYOUT: [(usize, Place, [f32; 2], Look); PLACED] = [
     (SELECT, Place::TopMiddle(-2.6), [1.6, 0.7], Look::Small("CAMERA")),
     (START, Place::TopMiddle(-0.8), [1.6, 0.7], Look::Small("PAUSE")),
     // P398: a small d-pad over MODIFIER, left of the faces, for the session markers (Left/Right
-    // pick one, Up/Down held place it and ride back to it), which live on the d-pad alone.
-    (UP, Place::Right { x: DPAD_X + CELL, y: DPAD_Y + 2.0 * CELL }, [CELL, CELL], Look::Arrow),
-    (DOWN, Place::Right { x: DPAD_X + CELL, y: DPAD_Y }, [CELL, CELL], Look::Arrow),
+    // pick one, Up/Down held place it and ride back to it), which live on the d-pad alone. Left and
+    // Right come first, so a thumb on a corner between cells picks rather than places or rides back.
     (LEFT, Place::Right { x: DPAD_X + 2.0 * CELL, y: DPAD_Y + CELL }, [CELL, CELL], Look::Arrow),
     (RIGHT, Place::Right { x: DPAD_X, y: DPAD_Y + CELL }, [CELL, CELL], Look::Arrow),
+    (UP, Place::Right { x: DPAD_X + CELL, y: DPAD_Y + 2.0 * CELL }, [CELL, CELL], Look::Arrow),
+    (DOWN, Place::Right { x: DPAD_X + CELL, y: DPAD_Y }, [CELL, CELL], Look::Arrow),
 ];
 
 /// The d-pad, in `u`: its right edge in from the safe area's, left of BRAKE (4.1) and □ (4.0);
@@ -611,6 +614,9 @@ mod tests {
         // The arrows stand where their names say.
         let (u, d, l, r) = (centre(&p, UP), centre(&p, DOWN), centre(&p, LEFT), centre(&p, RIGHT));
         assert!(u.1 < l.1 && l.1 == r.1 && r.1 < d.1 && l.0 < u.0 && u.0 == d.0 && d.0 < r.0);
+        // Where ▲ and ◀ meet, the touch picks.
+        let half = CELL * p.u() / 2.0;
+        assert_eq!(p.button_at((u.0 - half, u.1 + half)), Some(LEFT));
     }
 
     #[test]
