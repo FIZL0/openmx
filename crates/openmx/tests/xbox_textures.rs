@@ -95,7 +95,8 @@ fn python(args: &[&dyn AsRef<std::ffi::OsStr>]) -> (Option<i32>, String) {
 }
 
 /// Grass is 8x8 on the PS2 and 16x16 on the Xbox: the pack holds the Xbox one under the PS2 key,
-/// and the shell draws it. Rock is 8x8 on both: the PS2's stays, until `--keep rock`. Sky has no Xbox
+/// and the shell draws it. Rock is 8x8 on both: with `--no-same-size` the PS2's stays until
+/// `--keep rock`; by default (P383a) the Xbox rock is kept too. Sky has no Xbox
 /// twin. Upscaling the disc's textures with `--xbox` takes the Xbox grass as grass's source.
 #[test]
 fn the_pack_keeps_the_bigger_xbox_picture_under_the_ps2_key() {
@@ -112,7 +113,7 @@ fn the_pack_keeps_the_bigger_xbox_picture_under_the_ps2_key() {
     write(&xbox.join("Tracks/free06/Tracks/free06/free06_grass.dxt"), dxt(16, 16, [20, 220, 30]));
     write(&xbox.join("Tracks/free06/tracks/free06/rock.dxt"), dxt(8, 8, [110, 90, 80]));
 
-    let (code, said) = python(&[&tool("xbox_textures.py"), &"pack", &src, &xbox, &pack]);
+    let (code, said) = python(&[&tool("xbox_textures.py"), &"pack", &src, &xbox, &pack, &"--no-same-size"]);
     assert_eq!(code, Some(0), "{said}");
     assert!(said.contains("2 pairs, 1 Xbox pictures kept, 1 PS2 textures with no Xbox twin"), "{said}");
     let kept = pack.join(format!("textures/Tracks/free06/tracks/free06/free06_grass-{gk}.png"));
@@ -131,12 +132,12 @@ fn the_pack_keeps_the_bigger_xbox_picture_under_the_ps2_key() {
     assert_eq!(decode_texture("rock.pst", &rock).unwrap().width, 8);
     textures::install(None, false, &[], &[]);
 
-    let (code, said) = python(&[&tool("xbox_textures.py"), &"pack", &src, &xbox, &pack, &"--keep", &"rock"]);
+    let (code, said) = python(&[&tool("xbox_textures.py"), &"pack", &src, &xbox, &pack, &"--no-same-size", &"--keep", &"rock"]);
     assert_eq!(code, Some(0), "{said}");
     assert!(said.contains("2 Xbox pictures kept"), "{said}");
     assert!(pack.join(format!("textures/Tracks/free06/tracks/free06/rock-{rk}.png")).exists());
     // and a run without it drops the rock it kept before
-    let (code, said) = python(&[&tool("xbox_textures.py"), &"pack", &src, &xbox, &pack]);
+    let (code, said) = python(&[&tool("xbox_textures.py"), &"pack", &src, &xbox, &pack, &"--no-same-size"]);
     assert_eq!(code, Some(0), "{said}");
     assert!(said.contains(&format!("dropped textures/Tracks/free06/tracks/free06/rock-{rk}.png")), "{said}");
     assert!(!pack.join(format!("textures/Tracks/free06/tracks/free06/rock-{rk}.png")).exists() && kept.exists());
@@ -164,6 +165,15 @@ fn the_pack_keeps_the_bigger_xbox_picture_under_the_ps2_key() {
     let (_, said) = check();
     assert!(said.contains("3 disc textures to upscale"), "the PS2 grass is not the source with --xbox: {said}");
     assert!(!up.join("mod.json").exists(), "--check writes nothing");
+
+    // P383a: by default every same-size Xbox picture is kept too (the user, 2026-12-01: no picking)
+    let (code, said) = python(&[&tool("xbox_textures.py"), &"pack", &src, &xbox, &pack]);
+    assert_eq!(code, Some(0), "{said}");
+    assert!(said.contains("2 pairs, 2 Xbox pictures kept"), "{said}");
+    let r = textures::read_png(&pack.join(format!("textures/Tracks/free06/tracks/free06/rock-{rk}.png"))).unwrap();
+    assert_eq!((r.width, r.height, &r.rgba[..4]), (8, 8, &[110, 90, 80, 255][..]));
+    let survey = std::fs::read_to_string(pack.join("survey.tsv")).unwrap();
+    assert!(survey.contains(&format!("Tracks/free06/tracks/free06/rock\t{rk}\tPS2 8x8\tXbox 8x8\tsame size")), "{survey}");
 }
 
 /// The task's own check: a pack PNG named by free06_grass's PS2 key (decoded off the disc as a ride

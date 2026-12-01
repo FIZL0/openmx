@@ -126,6 +126,9 @@ def main(pd, xd, out):
 # Textures whose Xbox picture the user judged better at the same size (file names without "-<key>.png",
 # e.g. "free06_grass"): kept like the larger ones. Add to it, or pass --keep.
 KEEP = ()
+# The user (2026-12-01, P383a): no picking, keep every Xbox picture the same size as its PS2 one.
+# Smaller Xbox pictures stay PS2. False: only the larger ones and KEEP.
+KEEP_SAME_SIZE = True
 
 def png_size(p):                                  # (w, h) from the IHDR
     return struct.unpack(">II", open(p, "rb").read(24)[16:24])
@@ -137,11 +140,12 @@ def write_png(p, a):                              # RGBA8, unfiltered rows
     open(p, "wb").write(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 6, 0, 0, 0))
                         + chunk(b"IDAT", zlib.compress(rows, 9)) + chunk(b"IEND", b""))
 
-def pack(src, xd, out, keep=()):
+def pack(src, xd, out, keep=(), same_size=None):
     """For every PS2 texture `openmx --dump-textures` wrote to `src` (`<archive>/<member>-<key>.png`), the
     Xbox `.dxt` of the same archive and member under `xd` (each .res unpacked by xbox_res.py to
     `<archive>/`, as `xbox_xiso.py` names it less `.res`; matched case-blind). Where the Xbox one has
-    more pixels, or its name is in `keep`, write it as `out/textures/<member>-<PS2 key>.png`: a texture
+    more pixels, its name is in `keep`, or it is the same size and `same_size` (default
+    `KEEP_SAME_SIZE`), write it as `out/textures/<member>-<PS2 key>.png`: a texture
     pack (`out/mod.json`, "kind": "textures"). Every pair goes in `out/survey.tsv`. How many were kept."""
     xbox = {}
     for root, _, fs in os.walk(xd):
@@ -150,6 +154,7 @@ def pack(src, xd, out, keep=()):
                 p = os.path.join(root, f)
                 xbox[os.path.relpath(p, xd)[:-4].replace(os.sep, "/").lower()] = p
     keep = {k.lower() for k in (*KEEP, *keep)}
+    same_size = KEEP_SAME_SIZE if same_size is None else same_size
     rows, kept, alone, wrote = [], 0, 0, set()
     for root, _, fs in os.walk(src):
         for f in sorted(fs):
@@ -165,7 +170,8 @@ def pack(src, xd, out, keep=()):
             except Exception as e:
                 print("skip", rel, e); continue
             w, h = png_size(os.path.join(root, f))
-            why = "more pixels" if xw * xh > w * h else "kept" if stem.lower() in keep else ""
+            why = ("more pixels" if xw * xh > w * h else "kept" if stem.lower() in keep
+                   else "same size" if same_size and (xw, xh) == (w, h) else "")
             if why:                                   # only the kept ones are decoded
                 try:
                     b = dxt(xb)
@@ -327,8 +333,8 @@ if __name__ == "__main__":
         a = sys.argv[2:]; least = float(a[a.index("--least") + 1]) if "--least" in a else 12.0
         differ(*a[:3], least=least)
     elif sys.argv[1:2] == ["pack"]:
-        # xbox_textures.py pack TEXTURES_SRC XBOX_DIR OUT [--keep NAME ...]  (OUT: mods/xbox-textures)
-        a = sys.argv[2:]; ks = a[a.index("--keep") + 1:] if "--keep" in a else []
-        pack(*a[:3], keep=ks)
+        # xbox_textures.py pack TEXTURES_SRC XBOX_DIR OUT [--no-same-size] [--keep NAME ...]  (OUT: mods/xbox-textures)
+        a = sys.argv[2:]; ks = [k for k in a[a.index("--keep") + 1:] if k != "--no-same-size"] if "--keep" in a else []
+        pack(*a[:3], keep=ks, same_size=False if "--no-same-size" in a else None)
     else:
         main(*sys.argv[1:4])
