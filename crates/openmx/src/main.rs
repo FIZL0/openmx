@@ -2397,7 +2397,7 @@ fn car_drivers(seats: &[Seat], rigs: &mut [Rig], assets: &Assets, before: &[Opti
             let clip = game_render::car::steer_clip(car_draw::model_name(car.machine, car.livery));
             let (phase, _) = rig.pilot_lean.weights();
             let (pelvis, palette) = match game_render::car::driver_palette(body, &[None; 4], clip, phase) {
-                Some(p) if car.machine == vehicle::Machine::Monster => (game_render::car::truck_seat(loaded)?, p),
+                Some(p) if car.machine == vehicle::Machine::Monster => (game_render::car::truck_seat(loaded).unwrap_or_else(|| game_render::car::seat(&car.car)), p),
                 Some(p) => (game_render::car::seat(&car.car), p),
                 None => {
                     // The plane's clips are made about the pilot's own root: sat between the seat
