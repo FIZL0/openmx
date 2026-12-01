@@ -210,7 +210,8 @@ pub struct Sim {
     pub parked_cars_held: bool,
     /// The order the original's collision node lists the riders' bikes in (S513,
     /// [`node_order`]), which their searches go in: followed every pass from the riders' wrecks and
-    /// put-backs. Not in the state hash or on the wire: online's seats are a Sim each, one rider.
+    /// put-backs. In the state hash and on the wire only once a put-back has moved it from player
+    /// order; a state with P2 first (C10's 2p state, S504) is seeded with [`node_order::NodeOrder::saved`].
     pub bike_order: node_order::NodeOrder,
 }
 

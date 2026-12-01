@@ -521,6 +521,11 @@ impl State for Sim {
             // the other riders (S63), so a one-player walk leaves it out like the group above.
             let ghosts: Vec<crate::ghost::Ghost> = (0..self.players()).map(|i| self.rider_of(i).ghost).collect();
             w.list("ghosts", &ghosts);
+            // The riders' bikes' list order (S513), only once a put-back has moved it from player
+            // order, so every walk pinned before it is what it was.
+            if !self.bike_order.plain() {
+                w.blob("bike_order", &self.bike_order.bytes());
+            }
         }
         // The session markers (P88), only once they have been touched, so every walk pinned on a
         // state that never used them is what it was.

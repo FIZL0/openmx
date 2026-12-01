@@ -299,6 +299,30 @@ fn the_push_rides_the_same_after_a_rollback() {
     assert_eq!(ride(&mut fork.clone(), 30), first[10..], "a clone ridden on");
 }
 
+/// With P2 listed first (S513: a put-back moved it, or C10's 2p state was saved so), the order is
+/// state: it goes on the wire and in the hash, and a decoded state rides on in it, where one decoded
+/// into a Sim holding player order would not hash the same.
+#[test]
+fn the_list_order_rides_the_same_after_a_rollback() {
+    let Some((phy, col)) = port() else { return };
+    let mut sim = two(SIDE, &phy, Some(&col));
+    sim.bike_order = game_sim::node_order::NodeOrder::saved(&[1, 0], 2);
+    let plain = two(SIDE, &phy, Some(&col));
+    assert_ne!(sim.hash(), plain.hash(), "the order is not in the hash");
+    let first = ride(&mut sim.clone(), 30);
+    ride(&mut sim, 10);
+    let saved = snapshot::encode(&sim);
+    assert_ne!(saved, snapshot::encode(&{
+        let mut p = sim.clone();
+        p.bike_order = Default::default();
+        p
+    }));
+    let mut other = plain.clone();
+    snapshot::decode(&mut other, &saved).expect("the state decodes");
+    assert_eq!(other.bike_order.listed(), [1, 0]);
+    assert_eq!(ride(&mut other, 20), first[10..], "decoded into a Sim in player order and ridden again");
+}
+
 /// A ghost is pushed by nobody and pushes nobody: either rider a ghost, both lists are empty and the
 /// ride is the one without the files.
 #[test]

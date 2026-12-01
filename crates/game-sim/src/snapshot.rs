@@ -77,7 +77,7 @@ const MAGIC: [u8; 4] = *b"OMX1";
 pub fn encode(sim: &Sim) -> Vec<u8> {
     let mut out = Vec::with_capacity(16 * 1024);
     out.extend_from_slice(&MAGIC);
-    let Sim { ticks, rng, tables: _, phy: _, bindings: _, input, rider, plane, car, quad, others, markers, home: _, traffic, event, race, ai, seek: _, notes: _, dust: _, tracks: _, parked: _, parked_cars, parked_planes, parked_helis, ridden_guests: _, parked_cars_held: _, bike_order: _ } = sim;
+    let Sim { ticks, rng, tables: _, phy: _, bindings: _, input, rider, plane, car, quad, others, markers, home: _, traffic, event, race, ai, seek: _, notes: _, dust: _, tracks: _, parked: _, parked_cars, parked_planes, parked_helis, ridden_guests: _, parked_cars_held: _, bike_order } = sim;
     ticks.put(&mut out);
     rng.put(&mut out);
     input.put(&mut out);
@@ -168,11 +168,20 @@ pub fn encode(sim: &Sim) -> Vec<u8> {
         PARKED_HELIS.put(&mut out);
         parked_helis.put(&mut out);
     }
+    // And the riders' bikes' list order (S513), behind its tag: only once a put-back has moved it
+    // from player order, so every other state is the bytes it was before.
+    if !bike_order.plain() {
+        BIKE_ORDER.put(&mut out);
+        out.extend(bike_order.bytes());
+    }
     out
 }
 
 /// What begins [`encode`]'s parked helicopters section.
 const PARKED_HELIS: u64 = u64::from_le_bytes(*b"S494heli");
+
+/// What begins [`encode`]'s riders' list order section.
+const BIKE_ORDER: u64 = u64::from_le_bytes(*b"S513ordr");
 
 /// The Sim's parked helicopters in [`encode`]'s codec, which the state's hash walks as one blob
 /// (S494a).
@@ -374,7 +383,7 @@ pub fn decode(sim: &mut Sim, bytes: &[u8]) -> Result<(), String> {
     let tagged = |r: &Reader<'_>| r.bytes.get(r.at..r.at + 8) == Some(&MARKERS.to_le_bytes()[..]);
     // No players' list ahead of any tagged section (S131: the props' tag was read as one; P155: nor
     // the event's).
-    let section = |r: &Reader<'_>| [MARKERS, CARS, TOYS, PROPS, PHYSICS, EVENT, CAR_LANE, QUAD_LANE, RACE, PARKED, PARKED_PLANES, PARKED_HELIS].iter().any(|t| r.bytes.get(r.at..r.at + 8) == Some(&t.to_le_bytes()[..]));
+    let section = |r: &Reader<'_>| [MARKERS, CARS, TOYS, PROPS, PHYSICS, EVENT, CAR_LANE, QUAD_LANE, RACE, PARKED, PARKED_PLANES, PARKED_HELIS, BIKE_ORDER].iter().any(|t| r.bytes.get(r.at..r.at + 8) == Some(&t.to_le_bytes()[..]));
     let mut others_riders: Vec<Rider> =
         if r.at < bytes.len() && !section(&r) { Wire::take(&mut r)? } else { Vec::new() };
     let mut markers = crate::markers::Markers::default();
@@ -545,6 +554,15 @@ pub fn decode(sim: &mut Sim, bytes: &[u8]) -> Result<(), String> {
     } else if !sim.parked_helis.is_empty() {
         return Err(format!("no parked helicopters in the state, {} here", sim.parked_helis.len()));
     }
+    // The riders' bikes' list order (S513): a state without one holds them in player order, which
+    // the default rebuilds on the next pass.
+    let mut bike_order = crate::node_order::NodeOrder::default();
+    if r.bytes.get(r.at..r.at + 8) == Some(&BIKE_ORDER.to_le_bytes()[..]) {
+        r.at += 8;
+        let (order, n) = crate::node_order::NodeOrder::from_bytes(&r.bytes[r.at..])?;
+        bike_order = order;
+        r.at += n;
+    }
     // The collision's ray probe is the car's `m.col`, a constant of the disc: this machine's, where
     // this seat drives the same car here; otherwise left empty for the shell to put back.
     if let (Some(c), Some(here)) = (car.as_mut(), sim.car.as_ref())
@@ -654,8 +672,8 @@ pub fn decode(sim: &mut Sim, bytes: &[u8]) -> Result<(), String> {
         ridden_guests: std::mem::take(&mut sim.ridden_guests),
         // And whether its parked cars are held outside it (F75b), the shell's.
         parked_cars_held: sim.parked_cars_held,
-        // The riders' bikes' list order (S513), this machine's: online's seats are one rider each.
-        bike_order: std::mem::take(&mut sim.bike_order),
+        // The riders' bikes' list order (S513), as the state has it.
+        bike_order,
     };
     Ok(())
 }
