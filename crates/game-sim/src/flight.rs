@@ -2695,12 +2695,99 @@ pub fn frames_together_props_in(
     for (i, places) in &wrecked {
         let Some(m) = fleet[*i].met.as_deref_mut() else { continue };
         for mut d in std::mem::take(&mut m.downed) {
-            kept.push((*i, d.place, std::mem::take(&mut d.planes)));
+            kept.push((*i, d.place, std::mem::take(&mut d.planes), std::mem::take(&mut d.cars)));
             d.place = places.get(d.place).copied().unwrap_or(usize::MAX);
             d.planes = kept.last().map(|k| k.2.iter().filter_map(|&k| with_met.get(k).copied()).collect()).unwrap_or_default();
+            // The parked cars' bodies it meets (S486a), at their places among the bodies.
+            d.cars = kept.last().map(|k| k.3.iter().filter_map(|&c| places.get(c).copied()).collect()).unwrap_or_default();
             downed.push(d);
         }
     }
+    // Every hull's mirrors kept for its owner (S486a), as a lone plane's frame keeps them.
+    for (f, h) in fleet.iter_mut().zip(&hit) {
+        if let Some(m) = f.met.as_deref_mut() {
+            m.hit = vec![Vec::new(); m.hulls.len()];
+            for (j, mirrors) in h {
+                if let Some(to) = m.hit.get_mut(*j) {
+                    to.clone_from(mirrors);
+                }
+            }
+        }
+    }
+    // The parked cars in the planes' world (F75a1), held in the first met's [`Met::cars`], their
+    // bodies one each among the fleet's (every met's wrecks hold them under one `object`): one any
+    // plane's rays struck woken, and each awake one searched after the planes, as a lone plane's
+    // frame has them (S489), with every plane's hull in its world and every plane's strikes at the
+    // head of its list, plane by plane, each naming the plane by its place among the car's sides
+    // (the planes that searched); its own entries' mirrors on each plane's list name its body.
+    let sides: Vec<usize> = (0..n).filter(|&i| fleet[i].flight.rays.is_some()).collect();
+    let owner = with_met.first().copied().filter(|&i| fleet[i].met.as_deref().is_some_and(|m| !m.cars.is_empty()));
+    let owned: Vec<usize> = owner.and_then(|o| wrecked.iter().find(|(i, _)| *i == o)).map(|(_, p)| p.clone()).unwrap_or_default();
+    let mut cars: Vec<crate::car::InPlane> = owner.and_then(|o| fleet[o].met.as_deref_mut()).map(|m| std::mem::take(&mut m.cars)).unwrap_or_default();
+    let mut car_at = Vec::with_capacity(cars.len());
+    for c in &mut cars {
+        c.stepped = false;
+        let Some(&b) = owned.get(c.place) else {
+            car_at.push(usize::MAX);
+            continue;
+        };
+        car_at.push(b);
+        let near = c.parked.machine.body.position;
+        let mut mirrors = Vec::new();
+        for (i, places) in &wrecked {
+            let Some(rank) = sides.iter().position(|s| s == i) else { continue };
+            for (j, m) in &hit[*i] {
+                if places.get(*j) == Some(&b) {
+                    mirrors.extend(m.iter().map(|e| contact::Contact { other: Some(rank), point: crate::nearest_copy(&*ground, near, e.point), ..*e }));
+                }
+            }
+        }
+        if !mirrors.is_empty() {
+            c.struck();
+        }
+        if !c.parked.awake() {
+            continue;
+        }
+        let from = c.parked.machine.body.position;
+        let world = &*ground;
+        let hulls: Vec<(usize, flight_search::Knock<'_>)> = (sides.iter().enumerate())
+            .filter_map(|(r, &i)| {
+                let p = &*fleet[i].flight;
+                let h = p.hull(0)?;
+                let mut at = h.at;
+                at.0[3] = crate::nearest_copy(world, from, at.0[3]);
+                let (to_world, centre, radius) = world::Prop::posed(h.mesh, &at);
+                let velocity = p.flown(0, from, world).body.velocity;
+                Some((r, flight_search::Knock { mesh: h.mesh, to_world, centre, radius, velocity, capacity: h.capacity }))
+            })
+            .collect();
+        let theirs = c.search_among(&mut *ground, dt, &mirrors, &hulls);
+        drop(hulls);
+        // Its own rays on a plane's hull reach its hit listener (S489).
+        if !theirs.is_empty() {
+            c.struck();
+        }
+        for (r, mirrors) in theirs {
+            let Some(&i) = sides.get(r) else { continue };
+            let first = fleet[i].met.as_deref().map_or(0, |m| m.vehicles.len()) + n - 1;
+            let p = &mut *fleet[i].flight;
+            let near = p.body.position;
+            let rec = &mut p.record;
+            (rec.touching, rec.on_object, rec.touching_other) = (true, true, true);
+            let room = rec.capacity.saturating_sub(rec.contacts.len());
+            rec.contacts.extend(
+                mirrors.into_iter().take(room).map(|e| contact::Contact { other: Some(first + b), point: crate::nearest_copy(&*ground, near, e.point), ..e }),
+            );
+        }
+        // Its body in the frame is its own, where the first plane's copy of it stands.
+        let body = &mut bodies[b];
+        c.by = body.body.position.sub(c.parked.machine.body.position);
+        let mine = c.parked.machine.body;
+        body.body = mine;
+        (body.body.position, body.body.last_position) = (mine.position.add(c.by), mine.last_position.add(c.by));
+        body.collider = c.parked.collision.collider;
+    }
+    let live: Vec<usize> = cars.iter().enumerate().filter(|(_, c)| c.stepped).map(|(k, _)| k).collect();
     // The mirrors of the planes' strikes on their hulls at the head of the wreck bikes' lists (F36),
     // plane by plane in the order they searched, before the wreck bike filed its own; each names the
     // plane by its place among the wreck bike's planes, after the props it struck. A wreck bike
@@ -2735,10 +2822,18 @@ pub fn frames_together_props_in(
         props: &mut bodies,
         shifts,
         downed: &mut downed,
+        cars: &mut cars,
+        car_at,
+        live,
+        sides,
     };
     listeners.seams = vec![[0, 0]; listeners.fleet.len()];
     WORLD.step(dt, &mut listeners);
     let seams = listeners.seams;
+    // The parked cars back in the first met, stepped (F75a1).
+    if let Some(m) = owner.and_then(|o| fleet[o].met.as_deref_mut()) {
+        m.cars = cars;
+    }
     // Each plane's met has its wreck bikes' bodies back, as the joint resolve left them, and the
     // wreck bikes its search filed there, stepped.
     for (i, places) in wrecked {
@@ -2746,8 +2841,8 @@ pub fn frames_together_props_in(
             m.wrecks = places.iter().map(|&p| bodies[p].clone()).collect();
         }
     }
-    for (mut d, (i, place, planes)) in downed.into_iter().zip(kept) {
-        (d.place, d.planes) = (place, planes);
+    for (mut d, (i, place, planes, cars)) in downed.into_iter().zip(kept) {
+        (d.place, d.planes, d.cars) = (place, planes, cars);
         if let Some(m) = fleet[i].met.as_deref_mut() {
             m.downed.push(d);
         }
@@ -2955,16 +3050,55 @@ struct Together<'a, 'b> {
     /// The wreck bikes in the planes' world (F32), bodies after the fleet's, their bodies among
     /// `props`.
     downed: &'a mut [crate::wreck_plane::InWorld],
+    /// The parked cars in the planes' world (F75a1), each its body's place among `props`, and which
+    /// of them are awake in it: bodies after the wreck bikes.
+    cars: &'a mut [crate::car::InPlane],
+    car_at: Vec<usize>,
+    live: Vec<usize>,
+    /// The planes the cars' resolves push, by their places among the cars' sides: those that searched.
+    sides: Vec<usize>,
+}
+
+impl Together<'_, '_> {
+    /// The parked car body `i` of the lists is, if it is one: its index in `cars`.
+    fn car(&self, i: i32) -> Option<usize> {
+        let k = (i as usize).checked_sub(self.fleet.len() + self.downed.len())?;
+        self.live.get(k).copied()
+    }
+
+    /// Car `k`'s listener `call`, its body and every side's plane (the copy nearest it) handed over,
+    /// and the planes written back as its resolve left them.
+    #[allow(clippy::type_complexity)]
+    fn car_listens(
+        &mut self,
+        k: usize,
+        call: impl FnOnce(&mut crate::car::InPlane, &mut crate::prop_contact::Pushed, &mut [crate::prop_contact::Pushed], &mut dyn world::World, &ride::Tables),
+    ) {
+        let c = &mut self.cars[k];
+        let from = c.parked.machine.body.position;
+        let world = &*self.ground.0;
+        let flown: Vec<crate::rider_contact::Flown> = self.sides.iter().map(|&i| self.fleet[i].flight.flown(0, from, world)).collect();
+        let mut by: Vec<crate::prop_contact::Pushed> =
+            flown.iter().map(|f| crate::prop_contact::Pushed { collection: 0, object: 0, collider: f.collider, body: f.body, mass: f.mass }).collect();
+        call(c, &mut self.props[self.car_at[k]], &mut by, &mut *self.ground.0, self.tables);
+        for ((&i, f), b) in self.sides.iter().zip(flown).zip(by) {
+            self.fleet[i].flight.pushed(&crate::rider_contact::Flown { collider: b.collider, body: b.body, mass: b.mass, ..f });
+        }
+    }
 }
 
 impl Dynamics for Together<'_, '_> {
     fn count(&self, list: List) -> i32 {
         match list {
             List::Constraints => 0,
-            _ => (self.fleet.len() + self.downed.len()) as i32,
+            _ => (self.fleet.len() + self.downed.len() + self.live.len()) as i32,
         }
     }
     fn preforce(&mut self, i: i32, dt: F) {
+        if let Some(k) = self.car(i) {
+            self.car_listens(k, |c, body, planes, world, t| c.preforce_among(body, planes, world, dt, &t.acos, &t.curve));
+            return;
+        }
         if let Some(d) = self.downed.get_mut((i as usize).wrapping_sub(self.fleet.len())) {
             d.preforce(&mut self.props[d.place]);
             return;
@@ -2972,15 +3106,26 @@ impl Dynamics for Together<'_, '_> {
         self.fleet[i as usize].flight.preforce(dt);
     }
     fn force(&mut self, i: i32, h: F) {
+        if let Some(k) = self.car(i) {
+            // A parked car's, after the planes' and the wreck bikes': every plane's body on its resolve.
+            self.car_listens(k, |c, body, planes, world, t| c.force_among(body, planes, world, h, &t.acos, &t.curve));
+            return;
+        }
         let i = i as usize;
         if let Some(d) = self.downed.get_mut(i.wrapping_sub(self.fleet.len())) {
             // A wreck bike's, after every plane's: their bodies on its resolve.
             let from = d.bike.origin();
             let world = &*self.ground.0;
             let mut flown: Vec<_> = d.planes.iter().map(|&k| self.fleet[k].flight.flown(k, from, world)).collect();
+            // And the parked cars' bodies after the planes' (S486a, F75a1).
+            flown.extend(d.cars.iter().map(|&c| crate::wreck_plane::flown_of(&self.props[c])));
             d.force(&mut self.props[d.place], &mut flown);
-            for (&k, f) in d.planes.iter().zip(&flown) {
+            let (planes, cars) = flown.split_at(d.planes.len());
+            for (&k, f) in d.planes.iter().zip(planes) {
                 self.fleet[k].flight.pushed(f);
+            }
+            for (&c, f) in d.cars.iter().zip(cars) {
+                (self.props[c].collider, self.props[c].body) = (f.collider, f.body);
             }
             return;
         }
@@ -3046,12 +3191,19 @@ impl Dynamics for Together<'_, '_> {
         }
     }
     fn enabled(&self, i: i32) -> bool {
+        if let Some(k) = self.car(i) {
+            return self.props[self.car_at[k]].body.enabled;
+        }
         match self.downed.get((i as usize).wrapping_sub(self.fleet.len())) {
             Some(d) => self.props[d.place].body.enabled,
             None => self.fleet[i as usize].flight.body.enabled,
         }
     }
     fn integrate(&mut self, i: i32, h: F) {
+        if let Some(k) = self.car(i) {
+            self.props[self.car_at[k]].body.integrate(h);
+            return;
+        }
         match self.downed.get((i as usize).wrapping_sub(self.fleet.len())) {
             Some(d) => self.props[d.place].body.integrate(h),
             None if self.fleet[i as usize].flight.mxvatv => self.fleet[i as usize].flight.body.integrate_mxvatv(h),
@@ -3059,6 +3211,10 @@ impl Dynamics for Together<'_, '_> {
         }
     }
     fn end_substep(&mut self, i: i32) {
+        if let Some(k) = self.car(i) {
+            self.props[self.car_at[k]].body.end_substep();
+            return;
+        }
         match self.downed.get((i as usize).wrapping_sub(self.fleet.len())) {
             Some(d) => self.props[d.place].body.end_substep(),
             None if self.fleet[i as usize].flight.mxvatv => self.fleet[i as usize].flight.body.end_substep_mxvatv(),
@@ -3067,6 +3223,10 @@ impl Dynamics for Together<'_, '_> {
     }
     fn constrain(&mut self, _: i32, _: bool) {}
     fn post(&mut self, i: i32, dt: F) {
+        if let Some(k) = self.car(i) {
+            self.car_listens(k, |c, body, planes, world, t| c.post_among(body, planes, world, dt, &t.acos, &t.curve));
+            return;
+        }
         let i = i as usize;
         if let Some(d) = self.downed.get_mut(i.wrapping_sub(self.fleet.len())) {
             d.post(&self.props[d.place]);
