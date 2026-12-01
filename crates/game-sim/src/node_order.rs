@@ -93,6 +93,46 @@ impl NodeOrder {
         &self.listed
     }
 
+    /// Whether the order is one a fresh session would build from the riders as they are: the listed
+    /// players in player order. Only another order goes on the wire and in the state's hash, so a
+    /// state of one never put back keeps its bytes; [`NodeOrder::default`] stands for it, as the next
+    /// [`NodeOrder::follow`] lists the riders in player order.
+    pub fn plain(&self) -> bool {
+        self.listed.windows(2).all(|w| w[0] < w[1])
+    }
+
+    /// The order as bytes: the listed players, then every player's slot (0 away, 1 riding, 2 down).
+    pub fn bytes(&self) -> Vec<u8> {
+        let mut out = vec![self.listed.len() as u8];
+        out.extend(self.listed.iter().map(|&p| p as u8));
+        out.push(self.was.len() as u8);
+        out.extend(self.was.iter().map(|s| *s as u8));
+        out
+    }
+
+    /// The order from [`NodeOrder::bytes`] at the start of `b`, and how many bytes it took.
+    pub fn from_bytes(b: &[u8]) -> Result<(NodeOrder, usize), String> {
+        let short = || "the riders' list order cut short".to_string();
+        let n = *b.first().ok_or_else(short)? as usize;
+        let listed: Vec<usize> = b.get(1..1 + n).ok_or_else(short)?.iter().map(|&p| p as usize).collect();
+        let m = *b.get(1 + n).ok_or_else(short)? as usize;
+        let was = b
+            .get(2 + n..2 + n + m)
+            .ok_or_else(short)?
+            .iter()
+            .map(|&s| match s {
+                0 => Ok(Slot::Away),
+                1 => Ok(Slot::Riding),
+                2 => Ok(Slot::Down),
+                _ => Err(format!("a rider's list slot {s}")),
+            })
+            .collect::<Result<Vec<Slot>, String>>()?;
+        if listed.iter().any(|&p| p >= m) {
+            return Err("a listed rider with no slot".to_string());
+        }
+        Ok((NodeOrder { listed, was }, 2 + n + m))
+    }
+
     /// The order the `players` bikes are searched in: the listed ones in the list's order, then any
     /// other in player order (none of which is searched, [`crate::rider_contact::Seat`]).
     pub fn of(&self, players: usize) -> Vec<usize> {
@@ -155,5 +195,19 @@ mod tests {
         assert_eq!(o.of(3), [2, 0, 1]);
         o.follow(&[Riding, Riding, Riding]);
         assert_eq!(o.listed(), [2, 0, 1]);
+    }
+
+    #[test]
+    fn an_order_round_trips_its_bytes_and_a_plain_one_rebuilds() {
+        let mut o = NodeOrder::saved(&[1, 0], 2);
+        o.follow(&[Down, Riding]);
+        assert!(!o.plain());
+        let b = o.bytes();
+        assert_eq!(NodeOrder::from_bytes(&b), Ok((o.clone(), b.len())));
+        let mut fresh = NodeOrder::default();
+        assert!(fresh.plain());
+        fresh.follow(&[Riding, Down]);
+        assert_eq!(fresh.listed(), [0, 1]);
+        assert!(fresh.plain());
     }
 }
