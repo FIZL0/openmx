@@ -5,8 +5,8 @@
 //! truck, the buggy's arms for the buggy, the baja and the sandrail, the golf cart's own hubs on
 //! top). The cars rode undrawn from MD39c to here. Offline only, as the cars are.
 //!
-//! **The driver** (MD175) sits as MX Unleashed's car driver does (S245): the rider's body posed by
-//! the plane pilot's clips, its root at the middle of the model's four seat nodes and
+//! **The driver** (MD175) sits as MX Unleashed's car driver did before B52 (S245): the rider's body
+//! posed by the plane pilot's clips, its root at the middle of the model's four seat nodes and
 //! [`game_render::car::SEAT_FROM_LIMBS`], its feet and hands held to those nodes. Four cars spell
 //! them `Dummy_Foot_L_pos` as MXU's cars do; the golf cart drops the `_pos` (`Dummy_Foot_L`), and
 //! SLUS-21104 holds both spellings, so [`seat_nodes`] takes either.
@@ -76,7 +76,7 @@ pub fn seat_nodes(model: &Model) -> Option<[V3; 4]> {
 }
 
 /// Where the driver's root sits in the car's space: the middle of the four [`seat_nodes`] and
-/// [`SEAT_FROM_LIMBS`], as MX Unleashed's car's ([`game_render::car::seat`]).
+/// [`SEAT_FROM_LIMBS`].
 pub fn seat(model: &Model) -> Option<V3> {
     let n = seat_nodes(model)?;
     Some(n[0].add(n[1]).add(n[2]).add(n[3]).scale(0.25).add(SEAT_FROM_LIMBS))

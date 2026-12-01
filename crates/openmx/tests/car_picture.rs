@@ -107,7 +107,12 @@ fn each_car_parks_on_its_own_track_and_is_drawn_driven() {
     let mut assets = Assets::default();
     for (track, machine, model) in CARS {
         let drawn = Car::load(&mut assets, &archives, model).unwrap_or_else(|| panic!("{model} is not on the disc"));
-        let seat = drawn.seat(&assets).expect("the seat");
+        let seat = if model.starts_with("monstertruck") {
+            car::truck_seat(&assets.models[&drawn.model].model).expect("the truck's foot nodes")
+        } else {
+            let kind = if model.starts_with("baja") { game_sim::car::Kind::Baja } else { game_sim::car::Kind::Buggy };
+            car::seat(&game_sim::car::Car::read_bytes(&archives[0].read(kind.phy()).expect("the car's .phy"), kind))
+        };
         let key = format!("car:{model}");
 
         // Parked: solid where the Sim holds it in play (F72), on the ground under the file's spot,
