@@ -795,6 +795,7 @@ fn search_of(ee: &Ee, w: &World) -> Search {
         no_groups: ee.u32_at(s + search_at::NO_GROUPS) != 0,
         built: ee.u32_at(s + search_at::BUILT) != 0,
         capacity: ee.i32_at(s + search_at::CAPACITY),
+        gathered: false,
     }
 }
 

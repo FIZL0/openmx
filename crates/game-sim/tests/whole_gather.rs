@@ -1,6 +1,6 @@
 //! **S505a: the bike's nearby search says when it gathered afresh.** The ride's truck list
 //! ([`game_sim::ride::Ride::nearby_trucks`]) is refilled only on a whole gather, so the gather itself
-//! reports one ([`flight_search::refresh_knocked`]): a gather forced in place, after the list named
+//! reports one (`broad_phase::Search::gathered`): a gather forced in place, after the list named
 //! more collidables than the world now has, keeps its centre and bound but is a whole gather too. And
 //! a car put away leaves the kept list ([`truck_wheel::drop_put_away`]).
 
@@ -68,15 +68,36 @@ fn a_gather_forced_in_place_is_a_whole_gather() {
     let here = node(0.0, 0.0);
     let field = Some(([F(-500.0), F(-500.0)], [F(500.0), F(500.0)]));
     let mut search = flight_search::search();
+    let mut gathered = |props: &Props, search: &mut game_sim::broad_phase::Search| {
+        flight_search::refresh_knocked(Some(props), None, Knocks::default(), field, &rays, &here, search, &[]);
+        std::mem::take(&mut search.gathered)
+    };
     let many = posts(36);
-    assert!(flight_search::refresh_knocked(Some(&many), None, Knocks::default(), field, &rays, &here, &mut search, &[]), "the first gather");
+    assert!(gathered(&many, &mut search), "the first gather");
     let (centre, bound) = (search.centre, search.bound);
     let most = search.nearby.found.iter().map(|c| c.object).max().expect("posts gathered");
-    assert!(!flight_search::refresh_knocked(Some(&many), None, Knocks::default(), field, &rays, &here, &mut search, &[]), "the same place only measures again");
+    assert!(!gathered(&many, &mut search), "the same place only measures again");
     let few = posts(2);
     assert!(most >= flight_search::FIRST + few.props.len(), "the list names a post past the shrunk world's: {most}");
-    assert!(flight_search::refresh_knocked(Some(&few), None, Knocks::default(), field, &rays, &here, &mut search, &[]), "the forced gather");
+    assert!(gathered(&few, &mut search), "the forced gather");
     assert_eq!((search.centre, search.bound), (centre, bound), "gathered in place: the old centre and bound");
+}
+
+/// The wheel scene's own forced gather on the bike's search (a fresh bike's seed) reports itself
+/// too, so the ride's next once-a-tick gather, which only measures the list again, still refills
+/// the truck list.
+#[test]
+fn a_scene_seed_gather_reports_itself() {
+    flight_search::forget_worlds();
+    let rays = rays();
+    let here = node(0.0, 0.0);
+    let field = Some(([F(-500.0), F(-500.0)], [F(500.0), F(500.0)]));
+    let many = posts(36);
+    let mut search = flight_search::search();
+    drop(flight_search::Scene::ridden(Some(&many), None, Knocks::default(), field, &rays, &here, &mut search, false));
+    assert!(search.built, "the scene seeded the list");
+    flight_search::refresh_knocked(Some(&many), None, Knocks::default(), field, &rays, &here, &mut search, &[]);
+    assert!(search.gathered, "the seed is still reported after a gather that only measured again");
 }
 
 /// A car put away (its slot empty, or no longer physical) leaves the kept list.
@@ -86,4 +107,28 @@ fn a_put_away_car_leaves_the_list() {
     let mut listed = vec![0, 2, 5];
     truck_wheel::drop_put_away(&mut listed, &trucks);
     assert!(listed.is_empty(), "{listed:?}");
+}
+
+/// A car still in its slot but put away (no longer physical) leaves the list, so the slot woken again
+/// is not listed till a whole gather; a physical one stays. free06's company truck.
+#[test]
+fn a_put_away_car_in_its_slot_leaves_the_list() {
+    use game_render::disc::Disc;
+    use game_sim::physics_car::{self, PhysicsCar};
+    let Some(mut disc) = Disc::open_configured().map_err(|why| ps2_oracle::skip(&why)).ok() else { return };
+    let parts: Vec<_> = ["Tracks\\free06.res", "Tracks\\free06_2.res"].iter().filter_map(|n| disc.res(n).ok()).collect();
+    let read = |want: &str| parts.iter().find_map(|r| r.read_suffix(want).ok()).unwrap_or_else(|| panic!("{want} in free06"));
+    let model = "ctruck.psg";
+    let (pco, psg) = (read(&physics_car::pco_file(model)), read(&game_sim::props::model_file("ctruck")));
+    let (rays, shape) = (read(&game_sim::props::rays_file(model)), read(&game_sim::props::shape_file(model)));
+    let truck = |physical: bool| {
+        let mut t = PhysicsCar::load(&pco, &psg, Some(&rays), Some(&shape), None).expect("the truck");
+        t.physical = physical;
+        Some(t)
+    };
+    let trucks = Trucks { cars: vec![truck(true), truck(false), truck(true)], meshes: vec![None; 3] };
+    let mut listed = vec![0, 1];
+    truck_wheel::drop_put_away(&mut listed, &trucks);
+    assert_eq!(listed, [0], "the put-away car's slot dropped, the physical one kept; slot 2 never listed");
+    assert_eq!(truck_wheel::woken(&trucks), [0, 2], "a whole gather takes in every physical car");
 }

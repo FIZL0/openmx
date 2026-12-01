@@ -625,6 +625,11 @@ pub struct Search {
     pub built: bool,
     /// `+0x34`: the most candidates gathered.
     pub capacity: i32,
+    /// The port's own (S505a): set by every whole [`gather`], not by a [`resort`], and cleared by
+    /// whoever reads it. The ride takes the trucks woken now into its list when it finds it set
+    /// ([`crate::ride::Ride::nearby_trucks`]), whichever search gathered: the once-a-tick gather, or a
+    /// scene's forced one in place (a fresh bike's seed, or a list naming more than the world has).
+    pub gathered: bool,
 }
 
 /// The list's distances measured again from `centre`, nothing added or dropped.
@@ -637,13 +642,6 @@ pub fn resort(objects: &[Collidable], broad: &Broad, search: &mut Search, centre
     }
 }
 
-/// Whether [`gather`] would gather `search` afresh around `probe` (S505a): no list kept, or the
-/// probe's reach has left the bound of where it was gathered. Else it only measures the list again.
-pub fn gathers_afresh(objects: &[Collidable], broad: &Broad, search: &Search, probe: usize) -> bool {
-    let moved = length(vsub3(broad.places[probe].centre, search.centre));
-    !(search.built && moved + objects[probe].radius < search.bound)
-}
-
 /// Fill `search` around `probe`: unless the probe's reach is still within the bound of where the list
 /// was gathered (then only [`resort`]), query the box of side `2 × least` around it and keep, up to the
 /// capacity, every collidable the pair filter lets through (those marked [`more_flags::WITHIN_BOUND`]
@@ -651,7 +649,8 @@ pub fn gathers_afresh(objects: &[Collidable], broad: &Broad, search: &Search, pr
 /// cells reach past the centre, at most the larger of the probe's reach and `extra`, at least `least`.
 pub fn gather(objects: &mut [Collidable], broad: &mut Broad, search: &mut Search, probe: usize, kind: u32) {
     let centre = broad.places[probe].centre;
-    if !gathers_afresh(objects, broad, search, probe) {
+    let moved = length(vsub3(centre, search.centre));
+    if search.built && moved + objects[probe].radius < search.bound {
         resort(objects, broad, search, centre);
         return;
     }
@@ -693,6 +692,7 @@ pub fn gather(objects: &mut [Collidable], broad: &mut Broad, search: &mut Search
     }
     q.end(broad);
     search.built = true;
+    search.gathered = true;
 }
 
 /// `probe` against the world directly, for a collision object without a nearby search; returns how far

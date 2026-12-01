@@ -1504,8 +1504,7 @@ pub fn refresh_ridden(
 
 /// [`refresh_ridden`] with the knockable props in the world (F8, [`Knocks`]): a regather lists them
 /// at their places in the query's walk, among the scene's and the plants' in the static tree, asleep
-/// or awake (F68), and a kept list measures them again. Says whether the list was gathered afresh
-/// (S505a, [`gather_knocked`]).
+/// or awake (F68), and a kept list measures them again.
 #[allow(clippy::too_many_arguments)]
 pub fn refresh_knocked(
     props: Option<&Props>,
@@ -1516,15 +1515,13 @@ pub fn refresh_knocked(
     node: &Frame,
     search: &mut broad_phase::Search,
     ignore: &[u32],
-) -> bool {
+) {
     let (centre, radius) = reach(rays, &matrix(node));
-    gather_knocked(props, trees, knocks, field, centre, radius, search, ignore)
+    gather_knocked(props, trees, knocks, field, centre, radius, search, ignore);
 }
 
 /// [`refresh_knocked`] with the body rays' reach given, `centre` and `radius`, as the probe's
-/// collidable holds it (`+0x40`, `+0x60`). Says whether the list was gathered afresh rather than
-/// only measured again (S505a): one forgotten for naming more collidables than the world now has is
-/// gathered again in place, at the same centre and bound.
+/// collidable holds it (`+0x40`, `+0x60`).
 #[allow(clippy::too_many_arguments)]
 pub fn gather_knocked(
     props: Option<&Props>,
@@ -1535,16 +1532,15 @@ pub fn gather_knocked(
     radius: F,
     search: &mut broad_phase::Search,
     ignore: &[u32],
-) -> bool {
+) {
     let props = props.map_or(&[][..], |p| &p.props[..]);
     kept_world(props, trees, None, &[], knocks, field, centre, radius, true, |broad, built, generation| {
         let mut objects = lend(generation, built);
         let own = std::mem::replace(&mut objects[RAY].categories, Categories { mode: 1, list: ignore.to_vec() });
-        let afresh = refill(&mut objects, broad, search);
+        refill(&mut objects, broad, search);
         objects[RAY].categories = own;
         give_back(generation, objects);
-        afresh
-    })
+    });
 }
 
 /// **The world the plane's search takes at `node`** (V96): [`World::wooded_near`] around the ray
@@ -1573,16 +1569,13 @@ pub fn near_world<'w>(
 }
 
 /// The gather, after forgetting a list that names more collidables than this world has (it was
-/// gathered in another one). Says whether the list was gathered afresh, not only measured again
-/// (S505a): a forced gather in place, at the same centre and bound, is one too.
-fn refill(objects: &mut [Collidable], broad: &mut Broad, search: &mut broad_phase::Search) -> bool {
+/// gathered in another one).
+fn refill(objects: &mut [Collidable], broad: &mut Broad, search: &mut broad_phase::Search) {
     if search.nearby.found.iter().any(|c| objects.len() <= c.object) {
         search.built = false;
         search.nearby.found.clear();
     }
-    let afresh = broad_phase::gathers_afresh(objects, broad, search, RAY);
     broad_phase::gather(objects, broad, search, RAY, 3);
-    afresh
 }
 
 impl<'a> Scene<'a> {

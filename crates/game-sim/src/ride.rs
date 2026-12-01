@@ -1971,13 +1971,13 @@ impl Ride {
         });
         let ignore: &[u32] = if ghost { &[flight_search::GHOST] } else { &[] };
         let set = self.props.as_deref().map(|l| &l.0);
-        let afresh = crate::prop_wheel::riding(set, |knocks, _| {
-            flight_search::refresh_knocked(props, trees, knocks, bounds, rays, &node, search, ignore)
+        crate::prop_wheel::riding(set, |knocks, _| {
+            flight_search::refresh_knocked(props, trees, knocks, bounds, rays, &node, search, ignore);
         });
         let trucks = self.props.as_deref().map(|l| &l.1);
-        if afresh {
-            // A whole gather (not only the distances measured again) takes in the trucks woken now,
-            // a gather forced in place at the same centre and bound too (S505a).
+        if std::mem::take(&mut search.gathered) {
+            // A whole gather (not only the distances measured again) takes in the trucks woken now:
+            // this one, or a scene's forced in place since the last tick (S505a).
             self.nearby_trucks = trucks.map(crate::truck_wheel::woken).unwrap_or_default();
         } else if let Some(trucks) = trucks {
             // A car put away since leaves the list: its slot woken again is not listed till a gather.

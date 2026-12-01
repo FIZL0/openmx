@@ -1248,7 +1248,7 @@ wire!(crate::contact::Collider { damp, damp_linear, damp_angular, mass, inv_mass
 wire!(crate::contact::Response { stiffness, damping, restitution, angular, friction, spring_mask, friction_mask });
 wire!(crate::contact::Contact { kind, from, on_body, normal, point, arm, other_arm, surface, other, mover });
 wire!(crate::contact::Node { rows, origin });
-wire!(crate::broad_phase::Search { nearby, centre, bound, least, extra, no_groups, built, capacity });
+wire!(crate::broad_phase::Search { nearby, centre, bound, least, extra, no_groups, built, capacity, gathered });
 wire!(crate::world_search::Nearby { found, prepare });
 wire!(crate::world_search::Candidate { object, distance });
 wire!(crate::contact_search::Record { search_ground, search, sweep_back, touching, touching_other, on_ground, on_object, damp, rest_linear, rest_angular, offset, lead, push_out, facing, swept_from, swept_to, node, contacts, capacity, nearby, rays, sweeps, struck });
