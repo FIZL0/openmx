@@ -2557,6 +2557,15 @@ impl<P: sim_world::World> Game for World<P> {
                 p.frame(dt, game_sim::biplane::Pad::default(), &mut self.place, t);
             }
         }
+        // S494c: and the parked helicopters the same ([`World::helis_out`]), after the planes, as a
+        // Sim's own step has them (S494a); their hulls after the planes'.
+        let mut helis = self.helis_out();
+        if let Some(hs) = helis.as_mut() {
+            let t = &self.seats[0].sim.tables.ride;
+            for h in hs.iter_mut() {
+                h.frame(dt, &mut self.place, t);
+            }
+        }
         // Writing one: the pass's own `dt` and the reports it is about to read, which is what a
         // replay of this tape will be handed (`game_sim::replay::Recorder`).
         // A tape is the first player's, so a pass where they wait for their pad is not on it: the
@@ -2606,6 +2615,9 @@ impl<P: sim_world::World> Game for World<P> {
         // And the shared parked planes' after them (S494b): plane `k` named `seats + cars + k`.
         let cars = parked.as_ref().map_or(0, Vec::len);
         hulls.extend(planes.iter().flatten().enumerate().filter_map(|(k, p)| p.hull(self.seats.len() + cars + k)));
+        // And the shared parked helicopters' after them (S494c): helicopter `k` named `seats + cars + planes + k`.
+        let fliers = cars + planes.as_ref().map_or(0, Vec::len);
+        hulls.extend(helis.iter().flatten().enumerate().filter_map(|(k, h)| h.hull(self.seats.len() + fliers + k)));
         let met = game_sim::rider_contact::contacts_met(&riders(&self.seats, &on), &hulls, dt, &self.place);
         drop(hulls);
         let (mut lists, mut mirrors) = match met {
@@ -2666,6 +2678,8 @@ impl<P: sim_world::World> Game for World<P> {
                     .chain(parked.iter().flatten().enumerate().map(|(k, p)| p.flown(n + k, from, &self.place)))
                     // And the shared parked planes' after them (S494b).
                     .chain(planes.iter().flatten().enumerate().map(|(k, p)| p.flown(n + cars + k, from, &self.place)))
+                    // And the shared parked helicopters' after them (S494c).
+                    .chain(helis.iter().flatten().enumerate().map(|(k, h)| h.flown(n + fliers + k, from, &self.place)))
                     .collect();
                 b
             });
@@ -2814,8 +2828,14 @@ impl<P: sim_world::World> Game for World<P> {
             }
             // And to the shared parked planes (S494b).
             if let (Some(ps), Some(b)) = (planes.as_mut(), bump.as_ref()) {
-                for f in b.planes.iter().filter(|f| f.seat >= n + cars) {
+                for f in b.planes.iter().filter(|f| f.seat >= n + cars && f.seat < n + fliers) {
                     ps[f.seat - n - cars].pushed(f);
+                }
+            }
+            // And to the shared parked helicopters (S494c).
+            if let (Some(hs), Some(b)) = (helis.as_mut(), bump.as_ref()) {
+                for f in b.planes.iter().filter(|f| f.seat >= n + fliers) {
+                    hs[f.seat - n - fliers].pushed(f);
                 }
             }
         }
@@ -2837,6 +2857,11 @@ impl<P: sim_world::World> Game for World<P> {
         if let Some(ps) = planes {
             for s in &mut self.seats {
                 s.sim.parked_planes.clone_from(&ps);
+            }
+        }
+        if let Some(hs) = helis {
+            for s in &mut self.seats {
+                s.sim.parked_helis.clone_from(&hs);
             }
         }
         true
@@ -3050,6 +3075,22 @@ impl<P: sim_world::World> World<P> {
             return None;
         }
         Some(std::mem::take(&mut self.seats[0].sim.parked_planes))
+    }
+
+    /// S494c: the parked helicopters out of the seats for a pass of several, as [`World::planes_out`]
+    /// the planes: seat 0's, which every seat holds between passes; `None` when that one does not
+    /// share them. The others' are dropped either way, as the planes' are.
+    fn helis_out(&mut self) -> Option<Vec<game_sim::parked_heli::ParkedHeli>> {
+        if self.seats.len() < 2 {
+            return None;
+        }
+        for s in &mut self.seats[1..] {
+            s.sim.parked_helis.clear();
+        }
+        if self.seats[0].sim.parked_helis.is_empty() || self.seats.iter().any(|s| !s.sim.others.is_empty()) {
+            return None;
+        }
+        Some(std::mem::take(&mut self.seats[0].sim.parked_helis))
     }
 
     /// F72: the shared parked cars back in every seat after the pass, those that stepped to rest
@@ -4123,6 +4164,78 @@ mod split_contact {
         println!("seat 1's bike at z {bike}, the plane pushed {} ft", last.z() - rest.z());
         assert!(bike < rest.z(), "the bike rode through the plane: z {bike}, the plane's body at z {}", rest.z());
         assert!(last.z() - rest.z() > 0.1, "the plane moved {} ft along the bike's way", last.z() - rest.z());
+    }
+
+    /// S494c: split screen's seats share one parked helicopter (as S494b the plane), and a seat's bike
+    /// strikes and pushes it as a lone seat's does in its Sim's own step (S494a). The disc's helicopter
+    /// is settled 25 ft up the bike's way, nose to the bike as S494a's ride has it (tail first, the
+    /// bike rides under the boom and through); the bike rolls into it at 30 ft/s. Alone, and as seat 1
+    /// with seat 0 standing 100 ft off, the bike and the helicopter go the same way tick for tick,
+    /// both seats' Sims hold the one helicopter, and it is pushed along the bike's way.
+    #[test]
+    fn a_split_seats_bike_pushes_the_shared_parked_helicopter_as_a_lone_seats() {
+        use game_render::disc::Disc;
+        use game_sim::bike_col::{self, BikeCol};
+        let Ok(mut disc) = Disc::open_configured() else {
+            eprintln!("skipped: no disc configured");
+            return;
+        };
+        let res = disc.res("Tracks\\free09_ss_2.res").expect("the split track's archive");
+        let read = |name: String| res.read_suffix(&name).unwrap_or_else(|e| panic!("{e}"));
+        let col = std::sync::Arc::new(
+            BikeCol::load(&read(bike_col::rays_file(bike_col::MODEL)), &read(bike_col::shape_file(bike_col::MODEL)))
+                .expect("the bike's collision files"),
+        );
+        let bikes: Vec<String> =
+            disc.entries().iter().map(|e| e.name.clone()).filter(|n| n.to_ascii_lowercase().starts_with("bike\\")).collect();
+        let phy = bikes.iter().find_map(|b| disc.res(b).ok()?.read_suffix("race125p.phy").ok()).expect("race125p.phy");
+        let tables = game_sim::ride::Tables::build();
+        let phy = game_sim::phy::Phy::read_bytes(&phy, &tables.curve);
+        let name = disc.entries().iter().find(|e| e.name.eq_ignore_ascii_case("machine.res")).expect("machine.res").name.clone();
+        let machines = disc.res(&name).expect("machine.res");
+        let spots = crate::vehicle::in_play(b"[Machines]\nNumberOfMachines = 1\n[Machine1]\nType = Helicopter\nPosition = 0, 5, 25\nDirection = 0, 0, -1\n");
+        let rider = |x: f32| {
+            let mut sim = Sim::new(0x494c);
+            std::sync::Arc::make_mut(&mut sim.phy).collisions = phy.collisions;
+            let mounts = game_sim::stock::mounts(&sim.phy);
+            sim.rider = Rider::new(&sim.phy, mounts, Vf::new(x, 1.0, 0.0, 1.0), game_sim::stock::FACING, Default::default());
+            sim.rider.sense.wrecks_enabled = false;
+            sim.rider.carries_bike_col(std::sync::Arc::clone(&col));
+            sim
+        };
+        // Per tick: the bike's z and the helicopter's body.
+        let ride = |two: bool| {
+            let me = usize::from(two);
+            let sims = if two { vec![rider(100.0), rider(0.0)] } else { vec![rider(0.0)] };
+            let mut world = split(sims);
+            let flying = vec![false; me + 1];
+            let in_play = crate::vehicle::InPlay::settled(&spots, &flying, &mut |n| machines.read_suffix(n).ok(), &mut world.place, &tables)
+                .with_fliers(&spots, &[true], &flying, &mut |n| machines.read_suffix(n).ok(), &mut world.place, &tables);
+            for s in &mut world.seats {
+                s.garage.in_play = in_play.fresh();
+            }
+            world.simulate(DT, Input::default(), &mut Default::default());
+            assert!(world.seats.iter().all(|s| s.sim.parked_helis.len() == 1), "every seat's Sim holds the helicopter");
+            world.seats[me].sim.rider.ride.chassis.vel = Vf::new(0.0, 0.0, 30.0, 0.0);
+            let mut track = Vec::new();
+            for _ in 0..45 {
+                world.simulate(DT, Input::default(), &mut Default::default());
+                let at = |i: usize| world.seats[i].sim.parked_helis.first().map(|h| h.ride.body.position);
+                assert_eq!(at(0), at(me), "the seats hold one helicopter");
+                track.push((world.seats[me].sim.rider.ride.position().z(), world.seats[me].sim.parked_helis[0].ride.body.position));
+            }
+            track
+        };
+        let (alone, seat1) = (ride(false), ride(true));
+        for (t, ((a, ap), (s, sp))) in alone.iter().zip(&seat1).enumerate() {
+            assert!((a - s).abs() < 1e-4, "tick {t}: seat 1's bike at z {s}, the lone seat's {a}");
+            assert!([ap.x() - sp.x(), ap.y() - sp.y(), ap.z() - sp.z()].iter().all(|d| d.abs() < 1e-4), "tick {t}: the shared helicopter at {sp:?}, the lone seat's {ap:?}");
+        }
+        let (rest, last) = (alone[0].1, alone[44].1);
+        let bike = seat1[44].0;
+        println!("seat 1's bike at z {bike}, the helicopter pushed {} ft", last.z() - rest.z());
+        assert!(bike < rest.z(), "the bike rode through the helicopter: z {bike}, its body at z {}", rest.z());
+        assert!(last.z() - rest.z() > 0.1, "the helicopter moved {} ft along the bike's way", last.z() - rest.z());
     }
 
     /// MD179: a split-screen bike meets the other seat's quad as it meets a car (F26). Seat 1 takes
