@@ -1,0 +1,177 @@
+//! S511 — a downed rider's wreck bike meets the riding bikes when every seat is a Sim of its own
+//! (split screen's and online's seats), as S502 has it for one Sim's riders.
+//!
+//! - `seat_2s_wreck_bike_files_mirrors_on_seat_1s_list`: seat 2's wreck bike, ticked among the seats'
+//!   bikes ([`ridden_wreck::wreck_reaches`], [`ridden_wreck::wreck_meets`]), puts kind-1 mirrors on
+//!   seat 1's record; handed to seat 1's Sim ([`Sim::struck_wrecks`]), its step files them at the
+//!   head of its list, naming the wreck bike's body among the other sides.
+//! - `seat_2s_wreck_bike_pushes_seat_1`: ten ticks of the seats' walk with the strike ride seat 1 off
+//!   where it stood, where the same walk with seat 1 out of the bikes' world leaves it.
+
+use game_render::disc::Disc;
+use game_sim::bike_col::{self, BikeCol};
+use game_sim::phy::{Part, Phy, Wrecks};
+use game_sim::ride::{Controls, Crash, Tables, WRECK_INERTIA};
+use game_sim::rider::Rider;
+use game_sim::rider_contact::{self, Bump};
+use game_sim::ridden_wreck::{self, Struck};
+use game_sim::trick::{Set, Wreck};
+use game_sim::world::Flat;
+use game_sim::Sim;
+use ps2_float::{F, Vf};
+use ps2_oracle::skip;
+use std::sync::Arc;
+
+const DT: F = F(game_sim::tick::DeltaTime::CAP_30);
+
+/// race125p.phy, the bike's collision files and the wreck bike's part, off the disc.
+fn disc(tables: &Tables) -> Option<(Phy, Arc<BikeCol>, Part)> {
+    let mut disc = match Disc::open_configured() {
+        Ok(d) => d,
+        Err(why) => {
+            skip(&why);
+            return None;
+        }
+    };
+    let res = disc.res("Tracks\\free09_ss_2.res").expect("the split track's archive");
+    let read = |name: String| res.read_suffix(&name).unwrap_or_else(|e| panic!("{e}"));
+    let col = BikeCol::load(&read(bike_col::rays_file(bike_col::MODEL)), &read(bike_col::shape_file(bike_col::MODEL)))
+        .expect("the bike's collision files");
+    let part = Part::read_bytes(&read("wreckbike.phy".into()), "PhysicsPart1");
+    let bikes: Vec<String> = disc
+        .entries()
+        .iter()
+        .map(|e| e.name.clone())
+        .filter(|n| {
+            let n = n.to_ascii_lowercase();
+            n.starts_with("bike\\") && n.ends_with(".res")
+        })
+        .collect();
+    let phy = bikes
+        .iter()
+        .find_map(|b| disc.res(b).ok()?.read_suffix("race125p.phy").ok())
+        .expect("race125p.phy in a bike archive");
+    Some((Phy::read_bytes(&phy, &tables.curve), Arc::new(col), part))
+}
+
+/// Seat 1 riding at the spawn and seat 2 down 1.5 ft along x, its wreck bike entered from its bike
+/// sliding at 6 ft a second at seat 1; wrecks off. Seat 1 carries the bike's collision files when
+/// `seat_1_col`.
+fn seats(phy: &Phy, col: &Arc<BikeCol>, part: &Part, seat_1_col: bool) -> Vec<Sim> {
+    let seat = |seed: u32| {
+        let mut sim = Sim::new(seed);
+        Arc::make_mut(&mut sim.phy).collisions = phy.collisions;
+        sim.rider.sense.wrecks_enabled = false;
+        sim
+    };
+    let mut first = seat(0x5511);
+    if seat_1_col {
+        first.rider.carries_bike_col(Arc::clone(col));
+    }
+    let mut second = seat(0x5512);
+    let mounts = game_sim::stock::mounts(&second.phy);
+    let s = game_sim::stock::SPAWN;
+    let at = Vf::new(s.x() + 1.5, s.y(), s.z(), 1.0);
+    let mut r = Rider::new(&second.phy, mounts, at, game_sim::stock::FACING, Set::default());
+    r.sense.wrecks_enabled = false;
+    r.carries_wreck(*part, Wrecks::default(), WRECK_INERTIA);
+    r.carries_bike_col(Arc::clone(col));
+    r.ride.chassis.vel = Vf::new(-6.0, 0.0, 0.0, 0.0);
+    r.state.wreck = Some(Wreck(5));
+    r.crash = Some(Crash::begin(&r.ride, Wreck(5), part, WRECK_INERTIA, &Wrecks::default(), None));
+    second.rider = r;
+    vec![first, second]
+}
+
+/// Every seat's downed wreck bike among the seats' bikes, the last seat first, as the shell's walk
+/// ticks them ahead of the seats' steps.
+fn wrecks(sims: &mut [Sim], world: &mut Flat) -> Vec<Struck> {
+    let on = vec![true; sims.len()];
+    let mut wrecked = Vec::new();
+    for i in (0..sims.len()).rev() {
+        let reach = {
+            let riders: Vec<(&Rider, &Phy)> = sims.iter().map(|s| (&s.rider, &*s.phy)).collect();
+            ridden_wreck::wreck_reaches(&riders, &on, i, &*world)
+        };
+        if let Some(s) = reach.and_then(|r| ridden_wreck::wreck_meets(&mut sims[i].rider, i, r, DT, world)) {
+            wrecked.push(s);
+        }
+    }
+    wrecked
+}
+
+/// One tick of the seats' walk, the last seat first: each seat's bump with the wreck bikes' strikes
+/// handed in, stepped, and its pushes written back. Seat 1's bump after its step.
+fn walk(sims: &mut [Sim], world: &mut Flat) -> Option<Bump> {
+    let on = vec![true; sims.len()];
+    let mut lists = rider_contact::among_in(sims, &on, DT, &*world);
+    let wrecked = wrecks(sims, world);
+    let mut first = None;
+    for seat in (0..sims.len()).rev() {
+        let own = lists.as_mut().map(|l| std::mem::take(&mut l[seat])).unwrap_or_default();
+        let struck = ridden_wreck::struck_on(&wrecked, seat);
+        let mut bump = (!own.is_empty() || struck).then(|| rider_contact::bump_among_in(sims, seat, own, &*world));
+        if struck && bump.is_some() {
+            sims[seat].struck_wrecks = wrecked.clone();
+        }
+        sims[seat].step_among(DT, &Controls::default(), world, bump.as_mut(), &[]);
+        if let Some(b) = &bump {
+            rider_contact::bumped_among(sims, b);
+        }
+        if seat == 0 {
+            first = bump;
+        }
+    }
+    first
+}
+
+#[test]
+fn seat_2s_wreck_bike_files_mirrors_on_seat_1s_list() {
+    let tables = Tables::build();
+    let Some((phy, col, part)) = disc(&tables) else { return };
+    let mut sims = seats(&phy, &col, &part, true);
+    let mut world = Flat::default();
+    let (mut ticks, mut filed) = (0, 0);
+    for _ in 0..10 {
+        let mut probe = sims.clone();
+        let struck = wrecks(&mut probe, &mut world);
+        assert!(probe[1].rider.crash.as_ref().unwrap().bike.flown, "seat 2's step would tick its wreck bike again");
+        let mirrors = struck.first().map(|s| s.mirrors[0].clone()).unwrap_or_default();
+        assert!(struck.iter().all(|s| s.mirrors[1].is_empty()), "seat 2's wreck bike struck its own bike");
+        assert!(mirrors.iter().all(|c| c.kind == 1), "a mirror on seat 1's record is not of kind 1");
+        let bump = walk(&mut sims, &mut world);
+        if !mirrors.is_empty() {
+            ticks += 1;
+            let b = bump.expect("seat 1 stepped with no list though struck");
+            let by = b.cars.last().expect("the wreck bike's body is not among seat 1's other sides");
+            assert_eq!((by.collection, by.object), (usize::MAX, 1), "the last other side is not seat 2's wreck bike");
+            let named = b.vehicles.len() + b.planes.len() + b.props.len() + b.cars.len() - 1;
+            assert!(b.contacts.len() >= mirrors.len().min(rider_contact::CAPACITY));
+            for c in &b.contacts[..mirrors.len().min(rider_contact::CAPACITY)] {
+                assert_eq!((c.kind, c.other), (1, Some(named)), "a mirror on seat 1's list does not name the wreck bike");
+            }
+            filed += mirrors.len();
+        }
+        assert!(sims.iter().all(|s| s.struck_wrecks.is_empty()), "a seat's step left the strikes for the next tick");
+    }
+    eprintln!("ticks seat 2's wreck bike struck seat 1's bike: {ticks}, mirrors filed: {filed}");
+    assert!(ticks > 0, "seat 2's wreck bike never struck seat 1's bike");
+}
+
+#[test]
+fn seat_2s_wreck_bike_pushes_seat_1() {
+    let tables = Tables::build();
+    let Some((phy, col, part)) = disc(&tables) else { return };
+    let mut world = Flat::default();
+    let [a, b] = [true, false].map(|seat_1_col| {
+        let mut sims = seats(&phy, &col, &part, seat_1_col);
+        let start = sims[0].rider.ride.position();
+        for _ in 0..10 {
+            walk(&mut sims, &mut world);
+        }
+        (sims[0].rider.ride.position().x() - start.x()).abs()
+    });
+    eprintln!("seat 1 moved {a} ft along x struck, {b} ft out of the bikes' world");
+    assert!(b < 0.01, "out of the bikes' world it moved {b} ft");
+    assert!(a > b + 0.01, "seat 2's wreck bike did not push seat 1: {a} ft");
+}

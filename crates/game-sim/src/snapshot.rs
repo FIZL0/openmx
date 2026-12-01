@@ -77,7 +77,7 @@ const MAGIC: [u8; 4] = *b"OMX1";
 pub fn encode(sim: &Sim) -> Vec<u8> {
     let mut out = Vec::with_capacity(16 * 1024);
     out.extend_from_slice(&MAGIC);
-    let Sim { ticks, rng, tables: _, phy: _, bindings: _, input, rider, plane, car, quad, others, markers, home: _, traffic, event, race, ai, seek: _, notes: _, dust: _, tracks: _, parked: _, parked_cars, parked_planes, parked_helis, ridden_guests: _, parked_cars_held: _, bike_order } = sim;
+    let Sim { ticks, rng, tables: _, phy: _, bindings: _, input, rider, plane, car, quad, others, markers, home: _, traffic, event, race, ai, seek: _, notes: _, dust: _, tracks: _, parked: _, parked_cars, parked_planes, parked_helis, ridden_guests: _, parked_cars_held: _, bike_order, struck_wrecks: _ } = sim;
     ticks.put(&mut out);
     rng.put(&mut out);
     input.put(&mut out);
@@ -674,6 +674,8 @@ pub fn decode(sim: &mut Sim, bytes: &[u8]) -> Result<(), String> {
         parked_cars_held: sim.parked_cars_held,
         // The riders' bikes' list order (S513), as the state has it.
         bike_order,
+        // And the other seats' wreck bikes' strikes (S511), spent within the tick.
+        struck_wrecks: std::mem::take(&mut sim.struck_wrecks),
     };
     Ok(())
 }

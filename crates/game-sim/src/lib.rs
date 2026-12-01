@@ -213,6 +213,12 @@ pub struct Sim {
     /// put-backs. In the state hash and on the wire only once a put-back has moved it from player
     /// order; a state with P2 first (C10's 2p state, S504) is seeded with [`node_order::NodeOrder::saved`].
     pub bike_order: node_order::NodeOrder,
+    /// The other seats' wreck bikes' strikes on this Sim's bike (S511, [`ridden_wreck::wreck_meets`]):
+    /// split screen's and online's seats are Sims of their own, whose downed riders' wreck bikes the
+    /// shell ticks among every seat's bike ahead of the bikes' frames; the seat's step files their
+    /// mirrors on its bike's list after its own strikes ([`ridden_wreck::file_struck`]). Made and
+    /// spent within one tick, so not in the state hash or on the wire.
+    pub struck_wrecks: Vec<ridden_wreck::Struck>,
 }
 
 /// On a world that wraps (MD29), the copy of the point `at` nearest `from`, one width over on each
@@ -334,6 +340,7 @@ impl Sim {
             ridden_guests: Vec::new(),
             parked_cars_held: false,
             bike_order: node_order::NodeOrder::default(),
+            struck_wrecks: Vec::new(),
         }
     }
 
@@ -1115,6 +1122,11 @@ impl Sim {
         // Whether the plane's hull is in the bikes' world, ahead of the parked cars' (S486).
         let hulled = self.plane.as_ref().is_some_and(|p| p.hull(0).is_some());
         let mut cars: Vec<Vec<contact::Contact>> = (0..self.players()).map(|i| if i == 0 { Vec::new() } else { self.car_contacts(i, world, dt) }).collect();
+        // The downed riders' wreck bikes among the riding bikes (S511), as on the ground (S502), ahead
+        // of every rider's frame and after the plane's: player 1's bike is out of the world, and one
+        // the plane's lane ticked already is left as it left it.
+        let on: Vec<bool> = (0..self.players()).map(|j| j != 0).collect();
+        let wrecked: Vec<ridden_wreck::Struck> = (1..self.players()).rev().filter_map(|i| self.wreck_meets_riders_on(i, &on, dt, world)).collect();
         for i in (1..self.players()).rev() {
             let at = self.rider_of(i).ride.transform().0[3];
             let firsts = [struck.get(i).cloned().unwrap_or_default()];
@@ -1124,7 +1136,8 @@ impl Sim {
             // vehicles, the plane's body and the parked cars'.
             let strike = self.prop_strike_after(i, self.players() + 1 + self.parked_cars.len(), dt, &*world);
             let probed = self.traffic.probed.iter().any(|p| p.1 == i);
-            let mut bump = Some(list).filter(|l| !l.is_empty() || !strike.contacts.is_empty() || probed).map(|l| {
+            let struck = ridden_wreck::struck_on(&wrecked, i);
+            let mut bump = Some(list).filter(|l| !l.is_empty() || !strike.contacts.is_empty() || probed || struck).map(|l| {
                 let mut b = self.bump_in(i, l, &*world);
                 b.planes = self.plane.as_ref().map(|p| p.flown(0, at, &*world)).into_iter().collect();
                 // The parked cars' bodies after the plane's, as their hulls follow its (S486); a
@@ -1142,6 +1155,8 @@ impl Sim {
             if let Some(b) = bump.as_mut() {
                 self.strike_into(b, strike, dt, world, movers);
                 self.cars_probed(i, b);
+                // And the wreck bikes' mirrors, ahead of its own entries (S511).
+                ridden_wreck::file_struck(b, i, &wrecked, at, &*world);
             }
             let rivals: Vec<ride::Rival> = (1..self.players())
                 .filter(|&j| j != i)
@@ -1301,6 +1316,7 @@ impl Clone for Sim {
             ridden_guests: self.ridden_guests.clone(),
             parked_cars_held: self.parked_cars_held,
             bike_order: self.bike_order.clone(),
+            struck_wrecks: self.struck_wrecks.clone(),
         }
     }
 }

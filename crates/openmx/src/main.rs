@@ -2640,7 +2640,13 @@ impl<P: sim_world::World> Game for World<P> {
         // quad's pad at its turn, then one frame of them all among each other.
         let abreast = quads.len() > 1;
         let mut held_quads: Vec<HeldQuad> = Vec::new();
+        // S511: the downed riders' wreck bikes among the riding bikes, once the flown planes' frames
+        // are done and ahead of every other seat's pass ([`wrecks_among`]).
+        let mut wrecked: Option<Vec<game_sim::ridden_wreck::Struck>> = None;
         for (step, &me) in order.iter().enumerate() {
+            if wrecked.is_none() && !flying[me] {
+                wrecked = Some(wrecks_among(&mut self.seats, &on, &on_all, parked.as_deref(), dt, &mut self.place));
+            }
             // P350: a race over several seats is the first's Sim's: the others' riders are told to it
             // before its pass, where theirs left them.
             if me == 0 {
@@ -2653,7 +2659,8 @@ impl<P: sim_world::World> Game for World<P> {
             // bump unread, so it has none: written back after its pass, its stale chassis would
             // undo what the AI riders' frames and the race (`race_guests_out`) did.
             let unread = me == 0 && !race_ai(&self.seats).is_empty();
-            let mut bump = own.filter(|_| !unread).map(|l| game_sim::rider_contact::struck_first(&firsts, l, at, &self.place)).filter(|l| !l.is_empty()).map(|l| {
+            let wreck_struck = wrecked.as_deref().is_some_and(|w| game_sim::ridden_wreck::struck_on(w, me));
+            let mut bump = own.filter(|_| !unread).map(|l| game_sim::rider_contact::struck_first(&firsts, l, at, &self.place)).filter(|l| !l.is_empty() || wreck_struck).map(|l| {
                 let phys = seats_phys(&self.seats);
                 let mut b = game_sim::rider_contact::bump_riders(&phys, me, l, &self.place);
                 let from = self.seats[me].sim.rider.ride.transform().0[3];
@@ -2760,6 +2767,10 @@ impl<P: sim_world::World> Game for World<P> {
                 (Some(_), Some(m), Some(cars)) if !cars.is_empty() => Some(game_sim::car::cars_in_car(cars, m)),
                 _ => None,
             };
+            // S511: the wreck bikes' strikes on its bike, for its step to file on its list.
+            if wreck_struck && bump.is_some() {
+                self.seats[me].sim.struck_wrecks = wrecked.clone().unwrap_or_default();
+            }
             let among = vehicle::Among { bump: bump.as_mut(), rivals: &rivals, bikes: &bikes, met: met.as_mut(), props: props.as_mut().map(|p| (p, me)) };
             // F75b: the first seat's Sim walks its AI riders' bikes in its own step, so on the bike the
             // shared cars are lent to it for its pass, held outside it (`Sim::parked_cars_held`): its
@@ -2884,6 +2895,38 @@ fn seats_riders_mut(seats: &mut [Seat]) -> Vec<&mut rider::Rider> {
         all.extend(sim.others.iter_mut().map(|p| &mut p.rider));
     }
     all
+}
+
+/// S511: every seat's downed rider's wreck bike among the riding bikes, the last seat first, as a
+/// Sim's own step ticks its riders' (S502, `Sim::wreck_meets_riders`): ahead of every bike's frame and
+/// after the flown planes', every seat's bike and the first seat's AI riders' (`on_all`) where they
+/// stand. A seat in the ride on its bike (`on`) only, and one in reach of a shared parked car is left
+/// to the parked cars' lane in its pass (F75). What their rays put on each seat's record, by seat.
+fn wrecks_among(
+    seats: &mut [Seat],
+    on: &[bool],
+    on_all: &[bool],
+    parked: Option<&[game_sim::car::Parked]>,
+    dt: F,
+    place: &mut dyn sim_world::World,
+) -> Vec<game_sim::ridden_wreck::Struck> {
+    let n = seats.len();
+    let mut wrecked = Vec::new();
+    for i in (0..n).rev().filter(|&i| on[i]) {
+        let reach = {
+            let rider = &seats[i].sim.rider;
+            let by_cars = |c: &game_sim::ride::Crash|game_sim::ridden_wreck::by_parked(parked.unwrap_or(&[]), n, c.bike.origin(), &*place);
+            if rider.crash.as_ref().is_none_or(by_cars) {
+                continue;
+            }
+            let phys = seats_phys(seats);
+            game_sim::ridden_wreck::wreck_reaches(&phys, on_all, i, &*place)
+        };
+        if let Some(s) = reach.and_then(|r| game_sim::ridden_wreck::wreck_meets(&mut seats[i].sim.rider, i, r, dt, place)) {
+            wrecked.push(s);
+        }
+    }
+    wrecked
 }
 
 /// Seat `me`'s flown plane and the riders of the other seats `on` holds in the ride (S276,

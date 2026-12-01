@@ -128,6 +128,32 @@ struct Held {
     wanted: Wanted,
 }
 
+/// S511: every seat's downed rider's wreck bike among the riding bikes, the last seat first, as a
+/// Sim's own step ticks its riders' (S502, `Sim::wreck_meets_riders`): ahead of every bike's step and
+/// after the flown planes'. A seat in the ride (`touching`) on its bike only, and one in reach of its
+/// Sim's parked cars is left to its own step's parked cars' lane (S486). What their rays put on each
+/// seat's record, by seat: the same on every machine, as every seat's state is.
+fn wrecks_among(sims: &mut [Sim], touching: &[bool], dt: F, world: &mut dyn World) -> Vec<game_sim::ridden_wreck::Struck> {
+    let n = sims.len();
+    let on: Vec<bool> = sims.iter().zip(touching).map(|(s, &t)| t && s.plane.is_none() && s.car.is_none() && s.quad.is_none()).collect();
+    let mut wrecked = Vec::new();
+    for i in (0..n).rev().filter(|&i| on[i]) {
+        let reach = {
+            let s = &sims[i];
+            let by_cars = |c: &game_sim::ride::Crash| game_sim::ridden_wreck::by_parked(&s.parked_cars, 1, c.bike.origin(), &*world);
+            if s.rider.crash.as_ref().is_none_or(by_cars) {
+                continue;
+            }
+            let riders: Vec<(&game_sim::rider::Rider, &game_sim::phy::Phy)> = sims.iter().map(|s| (&s.rider, &*s.phy)).collect();
+            game_sim::ridden_wreck::wreck_reaches(&riders, &on, i, &*world)
+        };
+        if let Some(s) = reach.and_then(|r| game_sim::ridden_wreck::wreck_meets(&mut sims[i].rider, i, r, dt, world)) {
+            wrecked.push(s);
+        }
+    }
+    wrecked
+}
+
 /// The held flying seats' steps finished (N22a1): their planes in one [`vehicle::fly_together`], in
 /// the walk's order, then each seat's flight back in its lane, its markers, and its plane's pushes
 /// on the bikes and the mirrors for their lists, as [`Rides::step`] has a lone plane's. The downed
@@ -294,14 +320,21 @@ impl Game for Rides<'_> {
         // split screen's: every quad seat's hands at its turn, then one frame of them all.
         let abreast = quadded.len() > 1;
         let mut held_quads: Vec<(usize, Controls, Option<game_sim::flight::Met>)> = Vec::new();
+        // S511: the downed riders' wreck bikes among the riding bikes, once the flown planes' frames
+        // are done and ahead of every other seat's step ([`wrecks_among`]).
+        let mut wrecked: Option<Vec<game_sim::ridden_wreck::Struck>> = None;
         for seat in order {
             if !aloft[seat] && !held.is_empty() {
                 fly_held(self.sims, &mut *self.world, dt, &spots, &riding, &touching, std::mem::take(&mut held), &mut struck, props.as_mut());
             }
+            if wrecked.is_none() && !aloft[seat] {
+                wrecked = Some(wrecks_among(self.sims, &touching, dt, &mut *self.world));
+            }
             let at = self.sims[seat].rider.ride.transform().0[3];
             let firsts: Vec<Vec<game_sim::contact::Contact>> = struck.iter_mut().map(|s| s.get_mut(seat).map(std::mem::take).unwrap_or_default()).collect();
             let own = lists.as_mut().map(|l| std::mem::take(&mut l[seat]));
-            let mut bump = own.map(|l| rider_contact::struck_first(&firsts, l, at, &*self.world)).filter(|l| !l.is_empty()).map(|l| {
+            let wreck_struck = wrecked.as_deref().is_some_and(|w| game_sim::ridden_wreck::struck_on(w, seat));
+            let mut bump = own.map(|l| rider_contact::struck_first(&firsts, l, at, &*self.world)).filter(|l| !l.is_empty() || wreck_struck).map(|l| {
                 let mut b = rider_contact::bump_among_in(self.sims, seat, l, &*self.world);
                 let from = self.sims[seat].rider.ride.transform().0[3];
                 b.planes = (flown.iter().filter_map(|&j| Some(self.sims[j].plane.as_ref()?.flown(j, from, &*self.world))))
@@ -421,6 +454,10 @@ impl Game for Rides<'_> {
                     struck[k] = m.struck;
                 }
                 continue;
+            }
+            // S511: the wreck bikes' strikes on its bike, for its step to file on its list.
+            if wreck_struck && bump.is_some() {
+                sim.struck_wrecks = wrecked.clone().unwrap_or_default();
             }
             match props.as_mut() {
                 Some(p) => sim.step_shared(dt, &hands, self.world, bump.as_mut(), &rivals, p, seat),
