@@ -2771,6 +2771,11 @@ impl<P: sim_world::World> Game for World<P> {
             if wreck_struck && bump.is_some() {
                 self.seats[me].sim.struck_wrecks = wrecked.clone().unwrap_or_default();
             }
+            // The first seat's Sim with AI riders walks them itself, and files the strikes on its own
+            // players (it and its AI riders) in its own walk's order.
+            if unread && let Some(w) = wrecked.as_deref() {
+                self.seats[me].sim.struck_wrecks = wrecks_for_first(w, n, race_ai(&self.seats).len());
+            }
             let among = vehicle::Among { bump: bump.as_mut(), rivals: &rivals, bikes: &bikes, met: met.as_mut(), props: props.as_mut().map(|p| (p, me)) };
             // F75b: the first seat's Sim walks its AI riders' bikes in its own step, so on the bike the
             // shared cars are lent to it for its pass, held outside it (`Sim::parked_cars_held`): its
@@ -2927,6 +2932,20 @@ fn wrecks_among(
         }
     }
     wrecked
+}
+
+/// S511: [`wrecks_among`]'s strikes as the first seat's Sim numbers its players: its own rider, then
+/// its `ai` AI riders, which [`seats_phys`] puts after the `seats`. Only those that struck one of them.
+fn wrecks_for_first(wrecked: &[game_sim::ridden_wreck::Struck], seats: usize, ai: usize) -> Vec<game_sim::ridden_wreck::Struck> {
+    wrecked
+        .iter()
+        .map(|s| {
+            let at = |j: usize| s.mirrors.get(j).cloned().unwrap_or_default();
+            let mirrors = std::iter::once(at(0)).chain((0..ai).map(|k| at(seats + k))).collect();
+            game_sim::ridden_wreck::Struck { by: s.by.clone(), mirrors }
+        })
+        .filter(|s| s.mirrors.iter().any(|m| !m.is_empty()))
+        .collect()
 }
 
 /// Seat `me`'s flown plane and the riders of the other seats `on` holds in the ride (S276,

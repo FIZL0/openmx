@@ -1280,12 +1280,13 @@ impl Sim {
         rivals: &[crate::ride::Rival],
         mut shared: Option<(&mut crate::prop_seats::Shared, usize)>,
     ) -> Frame {
-        // The other seats' wreck bikes' strikes (S511): spent this tick, whichever step runs.
-        let wrecked = std::mem::take(&mut self.struck_wrecks);
         let alone = bump.is_none() && rivals.is_empty() && shared.is_none();
         if alone || !self.others.is_empty() || self.plane.is_some() {
+            // Its own walk of several riders files the other seats' wreck bikes' strikes (S511).
             return self.step(dt, controls, world);
         }
+        // The other seats' wreck bikes' strikes (S511): spent this tick.
+        let wrecked = std::mem::take(&mut self.struck_wrecks);
         // The props' step waits for the bike's strike and push (S197a, [`crate::prop_contact`]).
         // Shared, the first seat stepped this tick runs their collide pass, in its traffic's place.
         let mut prop_movers = match shared.as_mut() {
