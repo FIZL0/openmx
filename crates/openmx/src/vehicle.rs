@@ -2688,7 +2688,7 @@ impl CarRide {
         let mut m = game_sim::car::Machine::new(&self.car, &self.model, at, facing, up);
         m.drive(true);
         self.struck = self.rays.clone().map(|rays| {
-            let mut c = game_sim::car::collision_of_model(&self.car, &self.model, &m.body, rays);
+            let mut c = game_sim::car::collision_of_model(&self.car, &self.model, &m.body, facing, up, rays);
             c.refresh(&m.body, world);
             c
         });
