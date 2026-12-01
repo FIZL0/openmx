@@ -938,6 +938,8 @@ impl Sim {
     pub fn step_all_posed(&mut self, dt: F, controls: &[Controls], world: &mut dyn World,
                           pose: &mut dyn FnMut(usize, &mut rider::Rider, &Controls)) -> Vec<crate::rider::Frame> {
         assert_eq!(controls.len(), self.players(), "one set of controls per player");
+        // The other seats' wreck bikes' strikes on this Sim's riders (S511), spent this tick.
+        let handed = std::mem::take(&mut self.struck_wrecks);
         if (self.others.is_empty() && !self.parks_fliers_or_cars()) || self.plane.is_some() {
             return vec![self.step(dt, &controls[0], world)];
         }
@@ -976,7 +978,9 @@ impl Sim {
         }
         // The downed riders' wreck bikes among the riding bikes (S502), ahead of every rider's frame:
         // their worlds step before the riders', and the mirrors go on the struck riders' lists.
-        let wrecked: Vec<ridden_wreck::Struck> = (0..self.players()).rev().filter_map(|i| self.wreck_meets_riders(i, dt, world)).collect();
+        // The other seats' wreck bikes ticked before this Sim's step (S511), so theirs first.
+        let mut wrecked = handed;
+        wrecked.extend((0..self.players()).rev().filter_map(|i| self.wreck_meets_riders(i, dt, world)));
         for (i, c) in controls.iter().enumerate().rev() {
             // And its body rays against the knockable props (S197a), where the riders walked before
             // it left them: what it strikes is woken, and pushed in its frame.
@@ -1103,6 +1107,8 @@ impl Sim {
         world: &mut dyn World,
         movers: &mut prop_set::PropMovers,
     ) {
+        // The other seats' wreck bikes' strikes on this Sim's riders (S511), spent this tick.
+        let handed = std::mem::take(&mut self.struck_wrecks);
         if self.others.is_empty() {
             return;
         }
@@ -1118,7 +1124,8 @@ impl Sim {
         // of every rider's frame and after the plane's: player 1's bike is out of the world, and one
         // the plane's lane ticked already is left as it left it.
         let on: Vec<bool> = (0..self.players()).map(|j| j != 0).collect();
-        let wrecked: Vec<ridden_wreck::Struck> = (1..self.players()).rev().filter_map(|i| self.wreck_meets_riders_on(i, &on, dt, world)).collect();
+        let mut wrecked = handed;
+        wrecked.extend((1..self.players()).rev().filter_map(|i| self.wreck_meets_riders_on(i, &on, dt, world)));
         for i in (1..self.players()).rev() {
             let at = self.rider_of(i).ride.transform().0[3];
             let firsts = [struck.get(i).cloned().unwrap_or_default()];

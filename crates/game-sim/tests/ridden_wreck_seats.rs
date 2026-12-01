@@ -158,6 +158,52 @@ fn seat_2s_wreck_bike_files_mirrors_on_seat_1s_list() {
     assert!(ticks > 0, "seat 2's wreck bike never struck seat 1's bike");
 }
 
+/// Seat 1's Sim with a second rider of its own (an AI rider's place) riding far off: it walks its
+/// riders itself ([`Sim::step_all`]), and files the strikes handed to it in its own players' order
+/// (its rider, then the second, which the seats' list puts after the seats). With `hand` off the
+/// wreck bike still ticks, but nothing is handed in. How far seat 1 moves along x in ten ticks.
+fn walked_itself(phy: &Phy, col: &Arc<BikeCol>, part: &Part, hand: bool) -> f32 {
+    let mut sims = seats(phy, col, part, true);
+    let s = game_sim::stock::SPAWN;
+    let at = Vf::new(s.x() + 300.0, s.y(), s.z(), 1.0);
+    let mut far = Rider::new(&sims[0].phy, game_sim::stock::mounts(&sims[0].phy), at, game_sim::stock::FACING, Set::default());
+    far.sense.wrecks_enabled = false;
+    far.carries_bike_col(Arc::clone(col));
+    let p = (*sims[0].phy).clone();
+    sims[0].add_player(p, far);
+    let start = sims[0].rider.ride.position();
+    let mut world = Flat::default();
+    let mut handed = 0;
+    for _ in 0..10 {
+        let reach = {
+            let riders: Vec<(&Rider, &Phy)> = [(&sims[0].rider, &*sims[0].phy), (&sims[1].rider, &*sims[1].phy), (&sims[0].others[0].rider, &*sims[0].others[0].phy)].into();
+            ridden_wreck::wreck_reaches(&riders, &[true; 3], 1, &world)
+        };
+        let struck: Vec<Struck> = reach.and_then(|r| ridden_wreck::wreck_meets(&mut sims[1].rider, 1, r, DT, &mut world)).into_iter().collect();
+        if hand {
+            // The seats' order (seat 1, seat 2, the AI rider) as seat 1's Sim numbers its players.
+            sims[0].struck_wrecks = struck.iter().map(|s| Struck { by: s.by.clone(), mirrors: vec![s.mirrors[0].clone(), s.mirrors[2].clone()] }).collect();
+            handed += struck.iter().map(|s| s.mirrors[0].len()).sum::<usize>();
+        }
+        sims[0].step_all(DT, &[Controls::default(); 2], &mut world);
+        assert!(sims[0].struck_wrecks.is_empty(), "the walk left the strikes for the next tick");
+        sims[1].step_among(DT, &Controls::default(), &mut world, None, &[]);
+    }
+    if hand {
+        assert!(handed > 0, "seat 2's wreck bike never struck seat 1's bike");
+    }
+    (sims[0].rider.ride.position().x() - start.x()).abs()
+}
+
+#[test]
+fn a_seat_walking_its_own_riders_files_the_strikes() {
+    let tables = Tables::build();
+    let Some((phy, col, part)) = disc(&tables) else { return };
+    let [a, b] = [true, false].map(|hand| walked_itself(&phy, &col, &part, hand));
+    eprintln!("seat 1 moved {a} ft along x handed the strikes, {b} ft not");
+    assert!(a > b + 0.01, "the strikes handed to seat 1's walk did not push it: {a} ft against {b}");
+}
+
 #[test]
 fn seat_2s_wreck_bike_pushes_seat_1() {
     let tables = Tables::build();
