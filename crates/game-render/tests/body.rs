@@ -440,8 +440,9 @@ fn gesture_for(slot: usize) -> (u8, Dir) {
 /// in. It fades out of it at the bike's own blend rate, a third of a second on this `.phy`, and
 /// from then on the body rides.
 ///
-/// This is here because the shell's `--shot` writes the first frame and a reader who sees a rider
-/// with its arms out should be able to find out why without re-deriving it.
+/// This is the bike's driving ([`Body::pose`]). The shell poses the body through its own machine
+/// ([`Body::ride`]), whose first restart starts from the pose it asks for and not the bind pose (B53,
+/// `the_first_frame_of_the_shells_own_ride_is_seated`).
 #[test]
 fn the_first_frame_of_a_ride_fades_out_of_the_bind_pose() {
     let Some(mut disc) = disc() else { return };
@@ -922,6 +923,68 @@ fn a_frame_of_the_shells_own_driving_poses_the_body_on_the_bike() {
          the furthest joint {moved:.3} off its bind place",
         r.ride.chassis.speed.0 * 0.681_818
     );
+}
+
+/// **B53.** The first frame of the shell's own ride draws the rider seated, hands on the grips and feet
+/// on the pegs, and not the bind pose the body was modelled in.
+///
+/// The restart on a ride's first frame puts the cross-fade ramp at 1, so that frame is all of the pose
+/// the snapshot holds; before anything has posed the body, [`Body::posed_by`] settles it into the pose
+/// the frame asks for first, so the snapshot is that pose. The original covers its own first ticks
+/// with the loading screen's fade, and its first frame in the open is seated (`research/b53`).
+#[test]
+fn the_first_frame_of_the_shells_own_ride_is_seated() {
+    let Some(mut disc) = disc() else { return };
+    let bike = member(&disc, &format!("{A_BIKE}.res")).expect("the disc has no bike archive");
+    let chassis = disc.res(&bike).and_then(|r| r.read_suffix("bike.psg")).expect("the chassis");
+    let chassis = Skeleton::of(&Model::parse(&chassis).expect("the chassis parses"));
+    let set = stunts(&mut disc);
+    let tables = rider::Tables::build();
+    let p = phy(&mut disc, &tables);
+    let mut body = body(&mut disc, &set, &p);
+    let mounts = (p.front.body_tire_force_position, p.rear.body_tire_force_position);
+    let mut r = rider::Rider::new(
+        &p,
+        mounts,
+        Vf::new(0.0, 1.0, 0.0, 1.0),
+        Vf::new(0.0, 0.0, 1.0, 0.0),
+        set.clone(),
+    );
+    r.sense.wrecks_enabled = false;
+    r.body_rates = game_render::vehicle::params();
+    let bind = body.rig.world();
+    let anchors: Vec<&str> = FOOT_ANCHORS.iter().chain(HAND_ANCHORS.iter()).copied().collect();
+    let skeleton = body.rig.set.skeleton.clone();
+    let apart = |world: &[game_render::mat::M4], name: &str| -> f32 {
+        let i = skeleton.find(name).expect("the rider has this anchor");
+        let at = world[i].0[3];
+        let want = chassis.at(name).expect("the chassis has this anchor");
+        ((at[0] - want.x).powi(2) + (at[1] - want.y).powi(2) + (at[2] - want.z).powi(2)).sqrt()
+    };
+
+    let mut floor = Flat::default();
+    let hands = Controls { gas: F::ONE, ..Controls::default() };
+    r.frame(&p, &tables, &hands, FRAME, &mut floor);
+    let frame = body.ride(FRAME, &mut r, &hands, rider::Gate::default());
+    assert!(frame.restart || r.body_clocked.snapshot, "the first frame of a ride restarts the motion");
+    assert!(body.posed, "the first frame wrote no pose");
+    let world = body.rig.world();
+    for name in &anchors {
+        println!("  {name}: {:.3} from the chassis's, bind {:.3}", apart(&world, name), apart(&bind, name));
+    }
+    let worst = anchors.iter().map(|n| apart(&world, n)).fold(0.0, f32::max);
+    let worst_bind = anchors.iter().map(|n| apart(&bind, n)).fold(0.0, f32::max);
+    // The V18 test's tolerance, three seconds into a ride, here on the first frame.
+    assert!(worst < 1.5, "the first frame has an anchor {worst} from the chassis's (bind {worst_bind})");
+
+    // And the fade that follows is from that pose, so the next frames stay on the bike.
+    for k in 1..20 {
+        r.frame(&p, &tables, &hands, FRAME, &mut floor);
+        body.ride(FRAME, &mut r, &hands, rider::Gate::default());
+        let world = body.rig.world();
+        let worst = anchors.iter().map(|n| apart(&world, n)).fold(0.0, f32::max);
+        assert!(worst < 1.5, "frame {k} has an anchor {worst} from the chassis's");
+    }
 }
 
 // ---------------------------------------------------------------------------------------------------
