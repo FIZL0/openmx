@@ -736,8 +736,9 @@ pub struct Body {
     ///
     /// The first frame of a ride is *not* one of those: it asks for the grounded idle and gets it,
     /// but a restart puts the cross-fade ramp at 1, so what it draws is all of the pose the rider
-    /// was in, which is the bind pose. That fade is the driving's and is left alone; see
-    /// `tests/body.rs`.
+    /// was in, which is the bind pose. [`Body::pose`] leaves that fade alone (`tests/body.rs`, V8);
+    /// [`Body::posed_by`], which the shell draws, seeds the snapshot with the first frame's own pose
+    /// instead (B53), so a ride's first frame shows the rider seated, hands on the grips.
     pub posed: bool,
     /// **MD41:** the bike under this rider has no clip for the trick the body is in, or the body is
     /// still fading out of one ([`crate::vehicle::Chassis::bare_under`]), so the bike does not move
@@ -936,6 +937,30 @@ impl Body {
         player: &game_sim::motion::Player,
         clocked: game_sim::rider_anim::Clocked,
     ) -> bool {
+        // **B53:** before anything has posed the body, the snapshot a restart takes is the bind
+        // pose, and a ride's first frames would draw the rider fading out of it: hands off the grips,
+        // body low behind the seat. The original's first drawn frame comes after its load screen; the
+        // port's shell draws frame 0. So the first pose is written once with nothing of the
+        // snapshot in it, and the restart below snapshots that: the fade starts from the pose the
+        // frame asked for.
+        if !self.posed && self.drawn.is_none() {
+            let unfaded = match frame.blend {
+                vehicle_anim::Blend::One { phase, clip, .. } => vehicle_anim::Blend::One { phase, ramp: F::ZERO, clip },
+                vehicle_anim::Blend::Two { phase, mix, a, b, .. } => {
+                    vehicle_anim::Blend::Two { phase, mix, ramp: F::ZERO, a, b }
+                }
+                vehicle_anim::Blend::Four { phase, mix, cross, a, b, c, d, .. } => {
+                    vehicle_anim::Blend::Four { phase, mix, cross, ramp: F::ZERO, a, b, c, d }
+                }
+                vehicle_anim::Blend::Pair { phase_a, phase_b, mix, a, b, .. } => {
+                    vehicle_anim::Blend::Pair { phase_a, phase_b, mix, ramp: F::ZERO, a, b }
+                }
+                vehicle_anim::Blend::Free => vehicle_anim::Blend::Free,
+            };
+            if self.rig.set.apply_vehicle_crossed(unfaded, player, clocked.played.fade) {
+                self.rig.set.rewind(&mut self.rig.snapshot);
+            }
+        }
         if frame.restart || clocked.snapshot {
             let Body { rig, drawn, .. } = self;
             match drawn {

@@ -495,6 +495,46 @@ fn the_first_frame_of_a_ride_fades_out_of_the_bind_pose() {
     assert!(settled > 3.0, "the fade never got out of the bind pose: {settled} away");
 }
 
+/// **B53.** The shell's own driving (`Body::ride`) draws a ride's first frame seated, not fading out
+/// of the bind pose: the first pose seeds the snapshot, so frame 0 is within a few inches of the pose
+/// a sixth of a second later, and far from the bind pose.
+#[test]
+fn the_shells_first_frame_of_a_ride_is_seated() {
+    let Some(mut disc) = disc() else { return };
+    let set = stunts(&mut disc);
+    let tables = rider::Tables::build();
+    let p = phy(&mut disc, &tables);
+    let mut body = body(&mut disc, &set, &p);
+    let bind = body.rig.world();
+    let mounts = (p.front.body_tire_force_position, p.rear.body_tire_force_position);
+    let mut r = rider::Rider::new(&p, mounts, Vf::new(0.0, 1.0, 0.0, 1.0), Vf::new(0.0, 0.0, 1.0, 0.0), set.clone());
+    r.sense.wrecks_enabled = false;
+    r.body_rates = game_render::vehicle::params();
+    r.no_start_line();
+    let mut world = Flat::default();
+    let hands = Controls::default();
+    let furthest = |a: &[game_render::mat::M4], b: &[game_render::mat::M4]| -> f32 {
+        a.iter()
+            .zip(b)
+            .map(|(x, y)| {
+                let (x, y) = (x.0[3], y.0[3]);
+                ((x[0] - y[0]).powi(2) + (x[1] - y[1]).powi(2) + (x[2] - y[2]).powi(2)).sqrt()
+            })
+            .fold(0.0, f32::max)
+    };
+    let mut first = None;
+    for _ in 0..10 {
+        r.frame(&p, &tables, &hands, FRAME, &mut world);
+        body.ride(FRAME, &mut r, &hands, rider::Gate::default());
+        first.get_or_insert_with(|| body.rig.world());
+    }
+    let first = first.unwrap();
+    let (from_bind, from_later) = (furthest(&first, &bind), furthest(&first, &body.rig.world()));
+    println!("frame 0 is {from_bind:.3} ft from the bind pose and {from_later:.3} ft from frame 9");
+    assert!(from_bind > 1.0, "frame 0 is still the bind pose: {from_bind} ft from it");
+    assert!(from_later < 0.3, "frame 0 is not the pose the ride settles into: {from_later} ft off it");
+}
+
 /// **V10.** The body falls back through its own five levels of detail as the camera pulls away, and
 /// the triangles it costs fall with it.
 ///
