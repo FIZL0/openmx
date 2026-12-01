@@ -558,6 +558,7 @@ impl GpuWindow {
         height: usize,
         draw: impl FnOnce(&mut Renderer, &Target) -> T,
     ) -> Result<Option<T>, String> {
+        self.waited = Duration::ZERO;
         if self.rest() || !self.focused {
             return Ok(None);
         }
