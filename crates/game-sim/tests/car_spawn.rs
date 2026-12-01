@@ -71,13 +71,21 @@ fn bits3(v: Vf) -> [u32; 3] {
     [v.x().to_bits(), v.y().to_bits(), v.z().to_bits()]
 }
 
-fn near(a: f32, b: f32, tol: f32) -> bool {
-    (a - b).abs() <= tol * b.abs().max(1.0)
+/// The tire mounts and both inverse inertias (the body's and its collision object's) of a car the
+/// port built are the image's car `c`'s to the bit: both off the model placed at the spawn (S512).
+fn assert_mounts_and_inertia(ee: &Ee, c: u32, m: &Machine, col: &game_sim::car::Collision) {
+    let b = ee.u32_at(c + car_at::BODY);
+    assert_eq!(bits3(m.body.inv_inertia), bits3(quad(ee, b + 0x120)), "inv_inertia {:?}", m.body.inv_inertia);
+    let want = quad(ee, ee.u32_at(c + 0x170) + 0x80);
+    assert_eq!(bits3(col.collider.inv_inertia), bits3(want), "collision inv_inertia {:?} want {want:?}", col.collider.inv_inertia);
+    for (k, o) in car_at::TIRES.into_iter().enumerate() {
+        let want = quad(ee, ee.u32_at(c + o) + 0x80);
+        assert_eq!(bits3(m.wheels[k].mount), bits3(want), "tire {k} mount {:?} want {want:?}", m.wheels[k].mount);
+    }
 }
 
-/// Every word the constructor and loader set that a parked car has not moved since: bit for bit
-/// where the port builds them the original's way, and inside the model round trip's rounding where
-/// it does not ([`Machine::new`]).
+/// Every word the constructor and loader set that a parked car has not moved since, bit for bit,
+/// the tire mounts and inertias too (S512: off the model placed at the spawn, [`Machine::new`]).
 #[test]
 fn a_fresh_car_is_built_as_the_original_parks_it() {
     let Some(kit) = Kit::load().map_err(|why| skip(&why)).ok() else { return };
@@ -99,10 +107,9 @@ fn a_fresh_car_is_built_as_the_original_parks_it() {
         assert_eq!(bits3(m.last_cofg), bits3(quad(&ee, c + car_at::LAST_COFG)), "{kind:?} last cofg");
         assert_eq!(bits3(m.gravity), bits3(quad(&ee, c + car_at::GRAVITY)), "{kind:?} gravity");
         assert_eq!(m.controls.yaw_rate_limit.0, ee.f32_at(c + car_at::YAW_LIMIT), "{kind:?} yaw limit");
-        let want = quad(&ee, b + 0x120);
-        for i in 0..3 {
-            assert!(near(m.body.inv_inertia.0[i], want.0[i], 1e-4), "{kind:?} inv_inertia {:?} want {want:?}", m.body.inv_inertia);
-        }
+        let rays = track::Rays::parse(&res.read(kind.rays()).unwrap()).unwrap();
+        let col = collision_of_model(&car, &model, &m.body, quad(&ee, c + car_at::FACING), quad(&ee, c + car_at::UP), Rays::of(&rays));
+        assert_mounts_and_inertia(&ee, c, &m, &col);
         // The launch's timer has run down since the spawn; the rest is the file's.
         let l = |i: u32| ee.f32_at(c + car_at::LAUNCH + 4 * i);
         assert_eq!([m.launch.start.0, m.launch.time.0, m.launch.max_scale.0, m.launch.max_scale_speed.0], [l(1), l(2), l(3), l(4)], "{kind:?} launch");
@@ -113,10 +120,6 @@ fn a_fresh_car_is_built_as_the_original_parks_it() {
             let t = ee.u32_at(c + car_at::TIRES[k]);
             assert_eq!(m.wheels[k].top_wheel_speed.0, ee.f32_at(t + 0xa0), "{kind:?} tire {k} top wheel speed");
             assert_eq!(m.wheels[k].s.friction_scale.0, ee.f32_at(t + 0x9b4), "{kind:?} tire {k} friction scale");
-            let want = quad(&ee, t + 0x80);
-            for i in 0..3 {
-                assert!((m.wheels[k].mount.0[i] - want.0[i]).abs() < 2e-3, "{kind:?} tire {k} mount {:?} want {want:?}", m.wheels[k].mount);
-            }
         }
         if car.top_wheel_speed(0).is_none() {
             assert_eq!(m.wheels[0].top_wheel_speed, UNDRIVEN_TOP_WHEEL_SPEED);
@@ -192,8 +195,8 @@ const LOAD_DT: f32 = 0.03333;
 /// The put-back leaves a few of each tire's words from the image's own settle (its slip tangent,
 /// last velocity, force and torque, last compression, side ratio, the low-speed grip latch and the
 /// wheel's angle); a freshly built tire has them zero, as the port's are, so the test zeroes them.
-/// The tire mounts and the inertia are the original's: the port's are off by its model round trip
-/// ([`Machine::new`], under 0.002 ft and 1e-5 apart), which moves the bodies apart from touchdown.
+/// The port's own tire mounts and inertias are the original's to the bit (S512: off the placed
+/// model, [`Machine::new`]); they are not taken off the image.
 #[test]
 fn a_parked_truck_settles_and_sleeps_as_the_original() {
     let Some(kit) = Kit::load().map_err(|why| skip(&why)).ok() else { return };
@@ -233,12 +236,10 @@ fn a_parked_truck_settles_and_sleeps_as_the_original() {
     // The spawn: the ground under machine.txt's spot plus the model's middle.
     let spawn = parked_spawn(world, &model, Vf::new(4594.0, 135.0, 3838.0, 1.0));
     assert_eq!(bits3(spawn), bits3(quad(&ee, c + car_at::SPAWN)), "spawn {spawn:?}");
-    let mut m = Machine::new(&car, &model, spawn, quad(&ee, c + car_at::FACING), quad(&ee, c + car_at::UP));
-    for (k, o) in car_at::TIRES.into_iter().enumerate() {
-        m.wheels[k].mount = quad(&ee, ee.u32_at(c + o) + 0x80);
-    }
-    m.body.inv_inertia = quad(&ee, b + 0x120);
-    let mut col = collision_of_model(&car, &model, &m.body, Rays::of(&rays));
+    let (nose, up) = (quad(&ee, c + car_at::FACING), quad(&ee, c + car_at::UP));
+    let mut m = Machine::new(&car, &model, spawn, nose, up);
+    let mut col = collision_of_model(&car, &model, &m.body, nose, up, Rays::of(&rays));
+    assert_mounts_and_inertia(&ee, c, &m, &col);
     let fresh = (m.clone(), col.clone());
 
     let words = |m: &Machine| {
@@ -288,8 +289,9 @@ fn a_parked_truck_comes_to_rest_where_the_original_parks_it() {
     on_free09(&mut disc, |world| {
     let (acos, curve) = (AcosTable::build(), CurveTable::build());
     let spawn = parked_spawn(world, &model, Vf::new(4594.0, 135.0, 3838.0, 1.0));
-    let mut m = Machine::new(&car, &model, spawn, Vf::new(0.0, 0.0, -1.0, 0.0), Vf::new(0.0, 1.0, 0.0, 0.0));
-    let mut col = collision_of_model(&car, &model, &m.body, Rays::of(&rays));
+    let (nose, up) = (Vf::new(0.0, 0.0, -1.0, 0.0), Vf::new(0.0, 1.0, 0.0, 0.0));
+    let mut m = Machine::new(&car, &model, spawn, nose, up);
+    let mut col = collision_of_model(&car, &model, &m.body, nose, up, Rays::of(&rays));
     let slept = m.settle(&car, world, &mut col, F(LOAD_DT), &acos, &curve, 400);
     eprintln!("the port's truck slept on frame {slept:?} at {:?}, turned {:?}", m.body.position, m.body.quat);
     assert!(slept.is_some_and(|f| (40..80).contains(&f)), "slept on {slept:?}");
@@ -394,11 +396,8 @@ fn free07s_parked_baja_rolls_on_as_the_original() {
     // Turned bit for bit: squared once, from the file's nose and the ground's up, as the load's put-back.
     let turn = quad(&ee, b + 0x170);
     assert_eq!(m.body.quat.to_bits(), turn.to_bits(), "turned {:?} want {turn:?}", m.body.quat);
-    for (k, o) in car_at::TIRES.into_iter().enumerate() {
-        m.wheels[k].mount = quad(&ee, ee.u32_at(c + o) + 0x80);
-    }
-    m.body.inv_inertia = quad(&ee, b + 0x120);
-    let mut col = collision_of_model(&car, &model, &m.body, Rays::of(&rays));
+    let mut col = collision_of_model(&car, &model, &m.body, nose, up, Rays::of(&rays));
+    assert_mounts_and_inertia(&ee, c, &m, &col);
 
     let mut passed = [None; 2];
     let (mut last_x, mut worst) = (0.0f32, 0.0f32);

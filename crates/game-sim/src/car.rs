@@ -2863,9 +2863,82 @@ pub struct CarModel {
     pub tire_nodes: [Vf; 4],
     /// The root's box widened by every node under it ([`crate::prop_world::node_bounds`]).
     pub bounds: crate::props::NodeBox,
+    /// Every node in file order (a parent before its children): its local matrix, its parent and
+    /// its own box, for [`CarModel::placed`].
+    pub nodes: Vec<ModelNode>,
+    /// Where each [`TIRE_NODES`] node is in [`CarModel::nodes`].
+    pub tire_index: [usize; 4],
+}
+
+/// One node of a [`CarModel`]: its matrix in its parent's frame, its parent (none for the root)
+/// and its own box.
+#[derive(Clone, Debug, PartialEq)]
+pub struct ModelNode {
+    pub local: crate::math::Mat4,
+    pub parent: Option<usize>,
+    pub own: crate::props::NodeBox,
+}
+
+/// A node's world matrix off its local and its parent's world, as the scene's world update takes it
+/// (0x001b1750): rows 0-2 `p0·l.x + p1·l.y + p2·l.z`; row 3 starts from `p3` and adds the same.
+fn node_world(local: &crate::math::Mat4, parent: &crate::math::Mat4) -> crate::math::Mat4 {
+    use ps2_float::vu::{Lane, lanes, v4};
+    let p = parent.0.map(|r| lanes(r.0));
+    let row = |l: Vf, base: Option<[Lane; 4]>| {
+        Vf(v4(core::array::from_fn(|k| {
+            let acc = match base {
+                // `vaddax` off vf0's x: p3 + 0.
+                Some(b) => (b[k] + 0.0).madd(p[0][k], l.x()),
+                None => p[0][k] * l.x(),
+            };
+            acc.madd(p[1][k], l.y()).madd(p[2][k], l.z())
+        })))
+    };
+    let l = local.0;
+    crate::math::Mat4([row(l[0], None), row(l[1], None), row(l[2], None), row(l[3], Some(p[3]))])
+}
+
+/// A world point brought into a node's frame through its world matrix (0x001b3180): `p − t`, then
+/// each row of the rotation dotted with it (`vmulax`/`vmadday`/`vmaddz` on the transposed rows),
+/// `w` kept.
+fn into_frame(world: &crate::math::Mat4, p: Vf) -> Vf {
+    use ps2_float::vu::{lanes, v4};
+    let [r0, r1, r2, t] = world.0;
+    let d = p.merge(ps2_float::vu::Dest::XYZ, p.sub(t));
+    let r = [lanes(r0.0), lanes(r1.0), lanes(r2.0)];
+    let mut out = lanes(d.0);
+    for (k, o) in out.iter_mut().take(3).enumerate() {
+        *o = (r[k][0] * d.x()).madd(r[k][1], d.y()).madd(r[k][2], d.z());
+    }
+    Vf(v4(out))
 }
 
 impl CarModel {
+    /// What the car's constructor takes off its model once the model is placed with its root at
+    /// `root` (S512): each tire node's place brought back into the root's frame (0x001b2870), and the
+    /// root's bounds over the placed worlds. The round trip rounds them, so they differ from
+    /// [`CarModel::tire_nodes`] and [`CarModel::bounds`] in the last bits.
+    pub fn placed(&self, root: &crate::math::Mat4) -> ([Vf; 4], crate::props::NodeBox) {
+        use crate::prop_world::BoundsNode;
+        let mut worlds: Vec<crate::math::Mat4> = Vec::with_capacity(self.nodes.len());
+        for n in &self.nodes {
+            let w = match n.parent {
+                Some(p) => node_world(&n.local, &worlds[p]),
+                None => *root,
+            };
+            worlds.push(w);
+        }
+        let tires = self.tire_index.map(|i| {
+            let t = worlds[i].0[3];
+            into_frame(root, Vf::new(t.x(), t.y(), t.z(), 1.0))
+        });
+        fn tree(i: usize, nodes: &[ModelNode], worlds: &[crate::math::Mat4]) -> BoundsNode {
+            let children = (i + 1..nodes.len()).filter(|&k| nodes[k].parent == Some(i)).map(|k| tree(k, nodes, worlds)).collect();
+            BoundsNode { own: Some(nodes[i].own), world: worlds[i], children }
+        }
+        (tires, crate::prop_world::node_bounds(&tree(0, &self.nodes, &worlds)))
+    }
+
     /// A car's model out of its `.psg` bytes. An error for a file that is no `.psg`, or that lacks
     /// one of the four tire nodes.
     pub fn read(psg: &[u8]) -> Result<CarModel, String> {
@@ -2892,6 +2965,7 @@ impl CarModel {
         let mut parents = Vec::with_capacity(count);
         let mut names = Vec::with_capacity(count);
         let mut worlds: Vec<Mat4> = Vec::with_capacity(count);
+        let mut locals: Vec<Mat4> = Vec::with_capacity(count);
         for i in 0..count {
             let parent = word(at(i) + PARENT)? as i32;
             let name = psg.get(at(i)..at(i) + NAME).ok_or("a .psg cut short in its nodes")?;
@@ -2909,6 +2983,7 @@ impl CarModel {
             };
             parents.push(parent);
             worlds.push(world);
+            locals.push(local);
         }
         if count == 0 || parents[0] != -1 {
             return Err("a .psg whose first node is not its root".into());
@@ -2926,12 +3001,17 @@ impl CarModel {
         let own = |i: usize| -> Result<NodeBox, String> { Ok(NodeBox { centre: three(at(i) + CENTRE)?, half_extent: three(at(i) + HALF)? }) };
         let bounds = crate::prop_world::node_bounds(&tree(0, &parents, &worlds, &own)?);
         let mut tire_nodes = [Vf::default(); 4];
+        let mut tire_index = [0; 4];
         for (k, want) in TIRE_NODES.iter().enumerate() {
             let i = names.iter().position(|n| n == want).ok_or_else(|| format!("the model has no {want} node"))?;
             let t = worlds[i].0[3];
             tire_nodes[k] = Vf::new(t.x(), t.y(), t.z(), 1.0);
+            tire_index[k] = i;
         }
-        Ok(CarModel { tire_nodes, bounds })
+        let nodes = (0..count)
+            .map(|i| Ok(ModelNode { local: locals[i], parent: usize::try_from(parents[i]).ok(), own: own(i)? }))
+            .collect::<Result<Vec<_>, String>>()?;
+        Ok(CarModel { tire_nodes, bounds, nodes, tire_index })
     }
 }
 
@@ -2950,19 +3030,22 @@ impl Machine {
     /// up's last bits drift; a second put-back is this called with [`crate::flight::spawn_axes`] of
     /// the first's pair.
     ///
-    /// The original takes each node's place with the model already placed at the spot and turns it
-    /// back into the root's frame; this takes it with the root unplaced, so a mount differs from the
-    /// original's by that round trip's rounding (under 0.002 ft on the three parked cars, the most on the buggy, whose spot leans).
+    /// The mounts and the inertia's bounds are taken as the original takes them, with the model
+    /// placed at the spot ([`spawn_root`]) and turned back into the root's frame
+    /// ([`CarModel::placed`], S512): the round trip's rounding moves a mount up to 0.002 ft and the
+    /// inertia 1e-5 off the unplaced model's, and both are the original's to the bit on recording2's
+    /// truck and R52's leaning baja.
     pub fn new(car: &Car, model: &CarModel, at: Vf, facing: Vf, up: Vf) -> Machine {
         let part = &car.mass_properties;
         let quat = crate::flight::spawn_turn(facing, up);
-        let h = model.bounds.half_extent;
+        let position = Vf::new(at.x(), at.y(), at.z(), 1.0);
+        let (tire_places, bounds) = model.placed(&spawn_root(at, facing, up));
+        let h = bounds.half_extent;
         let two = F(2.0);
         let dims = Vf::new((F(h.x()) * two).0, (F(h.y()) * two).0, (F(h.z()) * two).0, 1.0);
         let inertia = part.inertia(dims);
         let recip = |v: f32| (F::ONE / F(v)).0;
         let cofg = car.cofg_ai;
-        let position = Vf::new(at.x(), at.y(), at.z(), 1.0);
         let body = crate::biplane::Body {
             enabled: true,
             inv_mass: F::ONE / part.mass,
@@ -2977,7 +3060,7 @@ impl Machine {
             ..Default::default()
         };
         let wheels = [0, 1, 2, 3].map(|k| {
-            let node = model.tire_nodes[k];
+            let node = tire_places[k];
             Wheel {
                 s: TireState { friction_scale: F::ONE, ..Default::default() },
                 mount: Vf::new((F(node.x()) + car.tires[k].width).0, node.y(), node.z(), 1.0),
@@ -3118,7 +3201,7 @@ impl Machine {
     ///
     /// Proved on recording2's truck put back at its spawn and stepped by the original's own node
     /// update at 0.03333 s a frame: the body bit for bit each frame and asleep on the same frame
-    /// (56), with the tire mounts and inertia the original's (see [`Machine::new`]).
+    /// (56).
     pub fn settle(
         &mut self,
         car: &Car,
@@ -3317,7 +3400,7 @@ impl Parked {
         let spawn = parked_spawn(world, model, at);
         let up = parked_up(world, at);
         let machine = Machine::new(&car, model, spawn, facing, up);
-        let collision = collision_of_model(&car, model, &machine.body, rays);
+        let collision = collision_of_model(&car, model, &machine.body, facing, up, rays);
         // The load's put-back squared the store once.
         let (nose, up) = crate::flight::spawn_axes(facing, up);
         let rest = node_matrix(&machine.body);
@@ -3350,7 +3433,7 @@ impl Parked {
     pub fn put_back(&mut self) {
         let Store { at, nose, up } = self.store;
         self.machine = Machine::new(&self.car, &self.model, at, nose, up);
-        self.collision = collision_of_model(&self.car, &self.model, &self.machine.body, (*self.collision.rays).clone());
+        self.collision = collision_of_model(&self.car, &self.model, &self.machine.body, nose, up, (*self.collision.rays).clone());
         let (nose, up) = crate::flight::spawn_axes(nose, up);
         self.store = Store { at, nose, up };
         self.rest = node_matrix(&self.machine.body);
@@ -3846,10 +3929,22 @@ pub fn collision(car: &Car, body: &crate::biplane::Body, inertia: Vf, rays: crat
     c
 }
 
-/// The collision object for a car [`Machine::new`] built off `model`: its response tuned by the body's
-/// inertia worked out as the constructor works it (the model's whole bounds, [`Part::inertia`]).
-pub fn collision_of_model(car: &Car, model: &CarModel, body: &crate::biplane::Body, rays: crate::flight_search::Rays) -> Collision {
-    let h = model.bounds.half_extent;
+/// **Where the constructor places the model's root** (S512): at the spot, by the look-at of the nose
+/// and up squared ([`crate::flight::spawn_axes`]) and squared again keeping the nose
+/// ([`crate::math::basis`]). On a leaning spawn this is not the body's turn as a matrix: the turn goes
+/// through a quaternion, and R52's baja's mounts come out 1-3 ulps off with it; with this they are
+/// the original's to the bit.
+pub fn spawn_root(at: Vf, facing: Vf, up: Vf) -> crate::math::Mat4 {
+    let (facing, up) = crate::flight::spawn_axes(facing, up);
+    crate::math::basis(Vf::new(at.x(), at.y(), at.z(), 1.0), facing, up, true, true)
+}
+
+/// The collision object for a car [`Machine::new`] built off `model` with the nose `facing` and the
+/// `up` it was given: its response tuned by the body's inertia worked out as the constructor works
+/// it (the model's whole bounds with the model placed at the body's spot, [`spawn_root`],
+/// [`CarModel::placed`], [`Part::inertia`]).
+pub fn collision_of_model(car: &Car, model: &CarModel, body: &crate::biplane::Body, facing: Vf, up: Vf, rays: crate::flight_search::Rays) -> Collision {
+    let h = model.placed(&spawn_root(body.position, facing, up)).1.half_extent;
     let two = F(2.0);
     let dims = Vf::new((F(h.x()) * two).0, (F(h.y()) * two).0, (F(h.z()) * two).0, 1.0);
     collision(car, body, car.mass_properties.inertia(dims), rays)

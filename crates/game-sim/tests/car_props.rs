@@ -89,7 +89,7 @@ fn a_car_knocks_a_ball_along_its_way() {
         let start = Vf::new(spot.x(), spot.y() + 4.0, spot.z(), 1.0);
         let mut m = Machine::new(&car, &model, start, way, Vf::new(0.0, 1.0, 0.0, 0.0));
         m.drive(true);
-        let mut col = game_sim::car::collision_of_model(&car, &model, &m.body, Rays::of(&rays));
+        let mut col = game_sim::car::collision_of_model(&car, &model, &m.body, way, Vf::new(0.0, 1.0, 0.0, 0.0), Rays::of(&rays));
         col.refresh(&m.body, &mut ground);
         col.record.search_ground = m.searches_terrain(&mut ground);
         let dt = F(1.0 / 30.0);
