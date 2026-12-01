@@ -2379,9 +2379,9 @@ fn parked_drawn<'s>(seat: &'s Seat, before: &[M4], cut: bool, blend: &pace::Blen
 
 /// Every seat's car driver (S245), as [`heli_pilots`] the helicopter's: the rider's own body posed
 /// by the car's steer clip at the lean its steer eases (S265, [`game_render::car::driver_palette`];
-/// the plane's clips where the rider's archive lacks it), its root in the car's seat
-/// ([`game_render::car::seat`]) and its limbs held to the model's seat nodes. `None` for a seat not
-/// driving one.
+/// the plane's clips, held to the model's seat nodes, where the rider's archive lacks it), its root
+/// in the car's seat ([`game_render::car::seat`], B52) and the clip played there unheld, as the
+/// original plays it. `None` for a seat not driving one.
 fn car_drivers(seats: &[Seat], rigs: &mut [Rig], assets: &Assets, before: &[Option<M4>], cut: &[bool], blend: &pace::Blend) -> Vec<Option<Pilot>> {
     seats
         .iter()
@@ -2393,14 +2393,22 @@ fn car_drivers(seats: &[Seat], rigs: &mut [Rig], assets: &Assets, before: &[Opti
             let was = before.get(p).copied().flatten().filter(|_| !cut.get(p).copied().unwrap_or(true));
             let at = car_drawn(car, was, blend)?;
             let loaded = &assets.models.get(&drawn.model)?.model;
-            let pelvis = game_render::car::seat(loaded)?;
-            let anchors = game_render::car::SEAT.map(|n| game_render::car::node_at(loaded, n).map(|v| v.sub(pelvis)));
             let body = rig.body.as_mut()?;
             let clip = game_render::car::steer_clip(car_draw::model_name(car.machine, car.livery));
             let (phase, _) = rig.pilot_lean.weights();
-            let palette = match game_render::car::driver_palette(body, &anchors, clip, phase) {
-                Some(p) => p,
-                None => biplane::pilot_palette(body, &anchors, rig.pilot_lean.weights())?,
+            let (pelvis, palette) = match game_render::car::driver_palette(body, &[None; 4], clip, phase) {
+                Some(p) if car.machine == vehicle::Machine::Monster => (game_render::car::truck_seat(loaded).unwrap_or_else(|| game_render::car::seat(&car.car)), p),
+                Some(p) => (game_render::car::seat(&car.car), p),
+                None => {
+                    // The plane's clips are made about the pilot's own root: sat between the seat
+                    // nodes as the plane's pilot sits between its own, and held to them.
+                    let limbs = game_render::car::SEAT.map(|n| game_render::car::node_at(loaded, n));
+                    let [a, b, c, d] = limbs;
+                    let middle = a?.add(b?).add(c?).add(d?).scale(0.25);
+                    let pelvis = middle.add(game_render::car::SEAT_FROM_LIMBS);
+                    let anchors = limbs.map(|v| v.map(|v| v.sub(pelvis)));
+                    (pelvis, biplane::pilot_palette(body, &anchors, rig.pilot_lean.weights())?)
+                }
             };
             let mut root = M4::IDENTITY;
             root.0[3] = [pelvis.x, pelvis.y, pelvis.z, 1.0];
