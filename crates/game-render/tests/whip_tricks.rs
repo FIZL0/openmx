@@ -161,6 +161,9 @@ struct Seen {
     spin_yaw: f32,
     /// The heading the 360 took off on, 0..2π ([`game_sim::air::Spin::start`]).
     spin_start: f32,
+    /// The 360 is shown ([`game_sim::air::Spin::shown`], S467): its clip runs, or it started and the
+    /// 360 has not ended yet — which on this ramp is the landing.
+    shown: bool,
 }
 
 impl Seen {
@@ -253,6 +256,7 @@ fn ride(kit: &mut Kit, script: &[(usize, Controls)], frames: usize) -> Vec<Seen>
             clip: r.ride.tricks.as_ref().map_or(0, |t| t.spin.clip),
             spin_yaw: r.ride.tricks.as_ref().map_or(0.0, |t| t.spin.torque.y()),
             spin_start: r.ride.tricks.as_ref().map_or(0.0, |t| t.spin.start.0),
+            shown: r.ride.tricks.as_ref().is_some_and(|t| t.spin.shown()),
         });
     }
     out
@@ -301,7 +305,7 @@ fn hands(trick: [bool; 3], extra: [bool; 2], stick: (f32, f32)) -> Controls {
 /// its own clip for, one it has not, and a 360. Through every one of them the bike runs the state
 /// the body runs, and the rider sits on the bike where the same trick started square puts it, every
 /// frame, within [`APART`] — the pelvis over the seat and the hands where that trick has them,
-/// which for a clip that keeps them on is the grips. The 360 is [`a_360_fades_back_to_the_airborne_row`].
+/// which for a clip that keeps them on is the grips. The 360 is [`a_360_holds_its_row_to_the_landing`].
 #[test]
 fn a_whipped_trick_keeps_the_rider_on_the_bike() {
     let Some(first) = kit() else { return };
@@ -349,44 +353,51 @@ fn a_whipped_trick_keeps_the_rider_on_the_bike() {
     }
 }
 
-/// **V69:** a 360 and its fade back to the airborne row, with MX vs. ATV's gesture (MD30: R1 held
-/// into the lip, the stick left then right on it, centred). The clips part the hands from the
-/// grips — 0.3 to 0.4 ft while the 360's clips play and about 0.44 on the exit's fade (MD248: the
-/// original's half second, linear; 0.82 on MD78's quarter-second smooth step), because each
+/// **V69:** a 360 and its exit fade, with MX vs. ATV's gesture (MD30: R1 held into the lip, the stick
+/// left then right on it, centred). Since S467 the 360's row is held while the 360 is shown
+/// ([`game_sim::air::Spin::shown`]), which on this ramp is to the landing (K87): no fade back to the
+/// airborne row in the air; the row hands over to a ground row the frame after the wheels come down,
+/// and the exit's fade (MD248: the original's half second, linear) runs on the ground. The clips part
+/// the hands from the grips — measured 0.86 ft at worst, 0.81 on the exit's fade — because each
 /// skeleton blends its own two poses and a blend of two poses with the hands on the bars is not a
 /// pose with the hands on the bars. The body is riding through all of it
 /// ([`game_sim::rider_anim::Mode::Riding`], the 360 is no pose off the clip table), so what holds the
 /// drawn hands on is the riding ragdoll's pins.
 #[test]
-fn a_360_fades_back_to_the_airborne_row() {
+fn a_360_holds_its_row_to_the_landing() {
     let Some(mut kit) = kit() else { return };
     let r1 = hands([false, false, true], [false; 2], (0.0, 0.0));
     let left = hands([false, false, true], [false; 2], (-1.0, 0.0));
     let right = hands([false, false, true], [false; 2], (1.0, 0.0));
-    let spin = ride(&mut kit, &[(130, r1.clone()), (150, left), (158, right), (166, r1), (180, Controls::default())], FRAMES);
-    let turning: Vec<usize> = (0..FRAMES).filter(|&k| spin[k].body == game_sim::vehicle_anim::SPIN_RIGHT).collect();
+    // Past the landing by the exit's whole fade.
+    let frames = FRAMES + EXIT;
+    let spin = ride(&mut kit, &[(130, r1.clone()), (150, left), (158, right), (166, r1), (180, Controls::default())], frames);
+    let turning: Vec<usize> = (0..frames).filter(|&k| spin[k].body == game_sim::vehicle_anim::SPIN_RIGHT).collect();
     assert!(turning.len() > 30, "the body played threesixtyR for {} frames", turning.len());
     let from = turning[0];
     let down = from + spin[from..].iter().position(|s| s.on_ground).expect("a landing");
-    // The exit: the 360's clips over, the airborne row fading back in, still in the air.
-    let exit: Vec<usize> = (from..down)
-        .filter(|&k| spin[k].body == game_sim::vehicle_anim::AIR && spin[k - 1].body != game_sim::vehicle_anim::AIR)
-        .collect();
-    assert!(!exit.is_empty(), "the 360's clip never faded back to the airborne row before the landing at {down}");
+    // S467: the 360 row holds to the landing — no fade back in the air on this ramp.
+    assert!((from..down).all(|k| spin[k].body == game_sim::vehicle_anim::SPIN_RIGHT),
+            "the 360 left its row in the air before the landing at {down}");
+    // The exit: the first frame out of the 360's row, at the landing.
+    let exit = from + spin[from..].iter().position(|s| s.body != game_sim::vehicle_anim::SPIN_RIGHT).expect("an exit");
+    assert!((down..=down + 1).contains(&exit), "the 360 left its row at {exit}, the landing at {down}");
     let mut clips = (0.0f32, 0usize);
-    for (k, s) in spin.iter().enumerate().take(down).skip(from) {
+    for (k, s) in spin.iter().enumerate().take(exit + EXIT).skip(from) {
         assert_eq!(s.bike, s.body, "the 360 at {k}: the bike runs {} under a body in {}", s.bike, s.body);
         if s.off() > clips.0 {
             clips = (s.off(), k);
         }
     }
-    println!("the 360: {} frames of threesixtyR from {from}, the exit's fade from {:?}, landing at {down}; the clips take a hand {:.2} ft off its grip at {}",
-             turning.len(), exit, clips.0, clips.1);
+    let fade = (exit..exit + EXIT).map(|k| spin[k].off()).fold(0.0, f32::max);
+    println!("the 360: {} frames of threesixtyR from {from}, landing at {down}, out of its row at {exit} into {}; the clips take a hand {:.2} ft off its grip at {}, {fade:.2} at worst on the exit's fade",
+             turning.len(), spin[exit].body, clips.0, clips.1);
     // The exit's blend parts the clips' hands from the bars.
-    // MD248: the exit's fade is the original's half second, 30 frames here.
-    assert!(clips.0 > 0.4 && exit.iter().any(|&e| (e..e + 30).contains(&clips.1)),
-            "the clips' worst is no longer the exit's fade: {:.2} ft at {}", clips.0, clips.1);
+    assert!(fade > 0.4, "the exit's fade keeps the hands within {fade:.2} ft of the grips");
 }
+
+/// MD248: the 360's exit fade is the original's half second, 30 frames here.
+const EXIT: usize = 30;
 
 /// The stick for each of [`game_sim::trick::slot_of`]'s directions: up, down, left, right.
 const DIRS: [(f32, f32); 4] = [(0.0, -1.0), (0.0, 1.0), (-1.0, 0.0), (1.0, 0.0)];
@@ -602,9 +613,11 @@ fn a_360_taking_off_under_two_pi_plays_its_clip_twice() {
         let d = (spin[k].heading - spin[k - 1].heading + std::f32::consts::PI).rem_euclid(tau) - std::f32::consts::PI;
         path[k] = path[k - 1] + if spin[k].on_ground { 0.0 } else { d };
     }
-    // The body plays the clip exactly while the 360's clip state is set, in the air.
+    // The body plays the clip exactly while the 360 is shown, in the air (S467: from its clip's
+    // first start to the 360's end, here the landing).
     for k in up..down {
-        assert_eq!(spin[k].body == game_sim::vehicle_anim::SPIN_RIGHT, spin[k].clip != 0, "frame {k}: body {} under clip state {}", spin[k].body, spin[k].clip);
+        assert_eq!(spin[k].body == game_sim::vehicle_anim::SPIN_RIGHT, spin[k].shown,
+                   "frame {k}: body {} with the 360 shown {} (clip state {})", spin[k].body, spin[k].shown, spin[k].clip);
     }
     let starts: Vec<usize> = (up..down).filter(|&k| spin[k].clip == 1).collect();
     assert_eq!(starts.len(), 2, "the clip started at {starts:?}");
@@ -715,6 +728,7 @@ fn whip_with_doll(kit: &mut Kit) -> Vec<Doll> {
                 clip: 0,
                 spin_yaw: 0.0,
                 spin_start: 0.0,
+                shown: false,
             },
             doll_pelvis: v3(f32::NAN, f32::NAN, f32::NAN),
             doll_off: [f32::NAN; 2],
@@ -819,6 +833,8 @@ fn a_360_throws_the_rider_off_the_pegs() {
     let root = kit.chassis.nodes.root.unwrap();
     // Per frame: the body's state, the bike's, the clip's pelvis and feet against the bike.
     let mut seen = Vec::new();
+    // Per frame: the wheels are down.
+    let mut grounded = Vec::new();
     for k in 0..FRAMES {
         if let Some((_, c)) = script.iter().find(|(at, _)| *at == k) {
             now = c.clone();
@@ -835,6 +851,7 @@ fn a_360_throws_the_rider_off_the_pegs() {
         let bike = kit.chassis.world[root];
         let off = |i: usize| into(&bike, at(&drawn[feet[i]])).sub(into(&bike, g[i].unwrap())).len();
         seen.push((r.body.veh.state, kit.chassis.stance.driver.state, into(&bike, at(&drawn[pelvis])), off(0).max(off(1))));
+        grounded.push(r.ride.air.on_ground);
     }
     let spin: Vec<usize> = (0..FRAMES).filter(|&k| seen[k].0 == SPIN_RIGHT).collect();
     let (first, _) = (spin[0], spin[spin.len() - 1]);
@@ -845,5 +862,8 @@ fn a_360_throws_the_rider_off_the_pegs() {
     let lifted = spin.iter().map(|&k| seen[k].3).fold(0.0, f32::max);
     assert!(out.x.abs() > 0.8 && out.y < -0.5, "the pelvis swings {out:?} ft off the seat");
     assert!(lifted > 1.5, "the feet come {lifted} ft off the pegs");
-    assert!((first..FRAMES).any(|k| seen[k].0 == AIR), "the 360 hands back to the airborne row");
+    // S467: the 360's row holds to the landing, and hands back to a ground row there, not the airborne one.
+    let exit = first + seen[first..].iter().position(|s| s.0 != SPIN_RIGHT).expect("the 360 hands back");
+    println!("the 360's row from {first} to {exit}, landed at {:?}, then state {}", grounded.iter().skip(first).position(|&g| g).map(|d| first + d), seen[exit].0);
+    assert!(grounded[exit] && seen[exit].0 != AIR, "the 360 hands back to state {} at {exit}, on the ground {}", seen[exit].0, grounded[exit]);
 }

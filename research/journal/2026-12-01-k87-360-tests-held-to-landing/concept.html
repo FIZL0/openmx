@@ -1,0 +1,80 @@
+<title>K87 360 Test Fix</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<style>
+:root{--bg:#fafafa;--fg:#1d1d1f;--mut:#666;--card:#fff;--line:#ddd;--air:#3b82f6;--spin:#f59e0b;--gnd:#10b981;--rec:#10b981}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#16161a;--fg:#e8e8ea;--mut:#9a9aa2;--card:#202026;--line:#33333b;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#16161a;--fg:#e8e8ea;--mut:#9a9aa2;--card:#202026;--line:#33333b;color-scheme:dark}
+body{background:var(--bg);color:var(--fg);font:15px/1.5 system-ui,sans-serif;padding-block:16px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+main{max-width:720px;margin:auto}
+h1{font-size:1.3rem;margin:.2em 0}h2{font-size:1.05rem;margin:1.2em 0 .3em}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px 14px;margin:10px 0}
+.rec{border:2px solid var(--rec)}
+.tag{display:inline-block;font-size:.75rem;padding:1px 7px;border-radius:9px;background:var(--rec);color:#fff;margin-left:6px}
+.mut{color:var(--mut);font-size:.9rem}
+ul{padding-left:1.2em;margin:.3em 0}
+code{font-size:.85em;overflow-wrap:anywhere}
+.tl{display:flex;height:22px;border-radius:5px;overflow:hidden;font-size:.7rem;color:#fff;margin:4px 0 2px}
+.tl div{display:flex;align-items:center;justify-content:center;white-space:nowrap;overflow:hidden}
+.a{background:var(--air)}.s{background:var(--spin)}.g{background:var(--gnd)}
+.lbl{font-size:.8rem;color:var(--mut)}
+</style>
+<main>
+<h1>K87: the three red 360 tests in whip_tricks</h1>
+<p class="mut">These tests run only when the trick pack is in <code>mods/tricks</code>. The gate has no pack, so there they skip and look green.</p>
+
+<h2>What's wrong</h2>
+<ul>
+<li>Ran with the pack: 3 red, 4 green. The same three the task names.</li>
+<li>The cause is <b>S467</b> (11-18), not MD248's fade.</li>
+<li>S467 copied the original: once the 360's clip starts, rider and bike stay in the 360 row <b>until the landing</b>. Coming round no longer ends it.</li>
+<li>All three tests still expect the old rule: the clip ends, then a fade back to the airborne row while still in the air.</li>
+</ul>
+
+<div class="card">
+<div class="lbl">Before S467 (what the tests expect)</div>
+<div class="tl"><div class="a" style="flex:2">air</div><div class="s" style="flex:5">360 clip</div><div class="a" style="flex:2">air fade</div><div class="g" style="flex:1">land</div></div>
+<div class="lbl">Now (proved against the original on state04)</div>
+<div class="tl"><div class="a" style="flex:2">air</div><div class="s" style="flex:7">360 clip, held to the landing</div><div class="g" style="flex:1">land</div></div>
+<p class="mut">Failures: "never faded back to the airborne row before the landing at 304"; "frame 268: body plays the 360 under clip state 0"; "the 360 hands back to the airborne row".</p>
+</div>
+
+<h2>Options</h2>
+
+<div class="card rec">
+<b>A. Point the three tests at the new rule</b><span class="tag">recommended</span>
+<ul>
+<li>Same ride, new checks:
+<ul>
+<li>Fade test: the 360 row holds to the landing. The hands' worst distance off the grips is measured over the 30 frames <i>after</i> landing, where the exit fade now is.</li>
+<li>Clip-twice test: the body plays the 360 exactly while the 360 is shown (clip running, or started and not yet ended). Still two clip starts.</li>
+<li>Pegs test: the 360 hands back to the ground row on landing, not the airborne row.</li>
+</ul></li>
+<li>Files: <code>crates/game-render/tests/whip_tricks.rs</code> only.</li>
+<li>Trade-off: small and safe. The "fade back in the air" check goes, because the original never does that on this jump.</li>
+</ul>
+</div>
+
+<div class="card">
+<b>B. A, and make the pack tests run in the gate</b>
+<ul>
+<li>Do A. Also give every slot a <code>mods/tricks</code> (a link to the main checkout's copy), so these tests stop skipping.</li>
+<li>Files: A's file, plus the slot setup in the runner.</li>
+<li>Trade-off: stops this from going stale again. But it is runner work, and gates get about 10 s longer.</li>
+</ul>
+</div>
+
+<div class="card">
+<b>C. Delete the three 360 tests</b>
+<ul>
+<li>The 360's timing is already proved tick by tick in <code>mxvatv_stunt_cross</code>.</li>
+<li>Files: <code>crates/game-render/tests/whip_tricks.rs</code>.</li>
+<li>Trade-off: least work. Loses the only checks, with the real pack, that the rider leaves the pegs and the hands part from the bars.</li>
+</ul>
+</div>
+
+<h2>Recommendation: A</h2>
+<ul>
+<li>It is what the task asks: green with the pack, matching the proved behaviour.</li>
+<li>B's skip problem is real, but it is its own task.</li>
+</ul>
+</main>
