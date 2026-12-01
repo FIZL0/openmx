@@ -34,10 +34,12 @@
 //! one, by the turn that takes the target from where it was in the bind pose to where it is now, so
 //! such a car at rest is drawn exactly as the model is.
 //!
-//! **The driver.** The seat is where the plane's and the helicopter's pilots sit to the model's four
-//! limb nodes ([`SEAT`]), carried to the car ([`seat`]). The `.phy`'s `[Animation]`
-//! `PelvisBoxPosition` is not that place (as the plane's and the Kiowa's are not, P216b): it is an
-//! offset the rider's own body step reads.
+//! **The driver** (B52). The driver's root sits at the `.phy`'s `CofG` plus its `[Animation]`
+//! `PelvisBoxPosition` ([`seat`]), as the helicopter's and the plane's pilots do
+//! (`crate::kiowa::PILOT_SEAT`), and the car's steer clip is played there unheld
+//! ([`driver_palette`] with no anchors): the clips are made in the car's own space, so the hands
+//! meet the wheel without a hold. Proved bone for bone on the driven buggy's and baja's images
+//! (`openmx/tests/car_driver_seat.rs`). The monster truck's is the port's own ([`truck_seat`]).
 
 use crate::disc::Res;
 use crate::mat::{M4, V3, v3};
@@ -77,12 +79,13 @@ pub const CART_HUBS: [&str; 2] = ["LeftHub", "RightHub"];
 /// How far the original swings an upper arm for a foot of compression, over its length.
 const ARM_SWING: f32 = 1.25;
 
-/// The four nodes the driver's limbs are held to: the two feet, then the two hands, as the plane's
-/// and the helicopter's.
+/// The model's four seat nodes: the two feet, then the two hands, as the plane's and the
+/// helicopter's. MX Unleashed's car driver is not held to them ([`seat`]); MX vs. ATV's is.
 pub const SEAT: [&str; 4] = ["Dummy_Foot_L_pos", "Dummy_Foot_R_pos", "Dummy_Hand_L_pos", "Dummy_Hand_R_pos"];
 
 /// Where a pilot's root sits from the middle of the four [`SEAT`] nodes, in the machine's space: the
 /// plane's measured seat (`crate::biplane::PILOT_SEAT`, 0, 3.5, -3) less the middle of its four.
+/// MX vs. ATV's cars seat their driver by it; MX Unleashed's are seated by their `.phy` ([`seat`]).
 pub const SEAT_FROM_LIMBS: V3 = v3(0.061, -0.168, -1.176);
 
 /// One tire as the pose reads it.
@@ -144,20 +147,29 @@ impl Car {
         assets.models.get(&self.model).map_or(Vec::new(), |l| pose(&l.model, tires))
     }
 
-    /// Where the driver's root sits in the car's space ([`seat`]).
-    pub fn seat(&self, assets: &Assets) -> Option<V3> {
-        seat(&assets.models.get(&self.model)?.model)
-    }
 }
 
-/// Where the driver's root sits in the car's space: the middle of the four [`SEAT`] nodes and
-/// [`SEAT_FROM_LIMBS`]. `None` for a model without all four.
-pub fn seat(model: &Model) -> Option<V3> {
-    let mut sum = v3(0.0, 0.0, 0.0);
-    for name in SEAT {
-        sum = sum.add(node_at(model, name)?);
-    }
-    Some(sum.scale(0.25).add(SEAT_FROM_LIMBS))
+/// Where the driver's root sits in the car's space (B52): the `.phy`'s `CofG` plus its
+/// `[Animation]` `PelvisBoxPosition`. The original's driver request hands the body the car's centre
+/// of mass as its base and the pelvis box as its offset, and the model's origin is the centre of
+/// mass less `CofG`, as the helicopter's (`crate::kiowa::PILOT_SEAT`). The buggy's is (0, -0.25,
+/// -0.5), under the model's floor: the steer clips carry the body up into the seat.
+pub fn seat(phy: &game_sim::car::Car) -> V3 {
+    let (c, p) = (phy.mass_properties.cofg, phy.animation.pelvis_box_position);
+    v3(c.x() + p.x(), c.y() + p.y(), c.z() + p.z())
+}
+
+/// The baja's driver's root ([`seat`]) less the middle of the baja's two foot nodes, in its space.
+pub const SEAT_FROM_FEET: V3 = v3(1.8185, -3.888, -2.496);
+
+/// Where the monster truck's driver's root sits in its space (B52): the middle of its two foot nodes
+/// and [`SEAT_FROM_FEET`], so the baja's clip, which the truck's driver plays ([`BAJA_STEER`]), puts
+/// the feet on the truck's floor as it puts them on the baja's. The port's own: the truck's
+/// [`seat`] (7.75 ft up) sits the driver on the cab's roof, and no image of a driven truck shows the
+/// original's yet. `None` for a model without its foot nodes.
+pub fn truck_seat(model: &Model) -> Option<V3> {
+    let (l, r) = (node_at(model, SEAT[0])?, node_at(model, SEAT[1])?);
+    Some(l.add(r).scale(0.5).add(SEAT_FROM_FEET))
 }
 
 /// The buggy's driver's clip (S265): the rider build hands a kind 3 machine's record `buggy_steer`

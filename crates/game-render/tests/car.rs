@@ -82,12 +82,11 @@ fn every_car_loads_and_poses_by_its_tires() {
             assert_eq!(skinned.len(), loaded.tris.len(), "{name}: skinned");
         }
 
-        // The driver's seat: inside the car's box, between the feet and the hands, on the left.
-        let seat = drawn.seat(&assets).expect("the seat nodes");
-        let feet = car::node_at(&model, car::SEAT[0]).unwrap();
-        let hands = car::node_at(&model, car::SEAT[2]).unwrap();
-        assert!(seat.y > feet.y - 0.5 && seat.y < hands.y, "{name}: seat {seat:?}, feet {feet:?}, hands {hands:?}");
-        assert!(seat.z < feet.z && seat.z < hands.z, "{name}: the seat is not behind the wheel: {seat:?}");
+        // The four seat nodes, feet below hands (where the driver sits: openmx/tests/car_driver_seat.rs).
+        let feet = car::node_at(&model, car::SEAT[0]).expect("the foot node");
+        let hands = car::node_at(&model, car::SEAT[2]).expect("the hand node");
+        assert!(car::SEAT.iter().all(|n| car::node_at(&model, n).is_some()), "{name}: a seat node is missing");
+        assert!(feet.y < hands.y, "{name}: feet {feet:?}, hands {hands:?}");
     }
 }
 
