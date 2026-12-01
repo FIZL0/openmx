@@ -334,7 +334,7 @@ if __name__ == "__main__":
         differ(*a[:3], least=least)
     elif sys.argv[1:2] == ["pack"]:
         # xbox_textures.py pack TEXTURES_SRC XBOX_DIR OUT [--no-same-size] [--keep NAME ...]  (OUT: mods/xbox-textures)
-        a = sys.argv[2:]; ks = a[a.index("--keep") + 1:] if "--keep" in a else []
+        a = sys.argv[2:]; ks = [k for k in a[a.index("--keep") + 1:] if k != "--no-same-size"] if "--keep" in a else []
         pack(*a[:3], keep=ks, same_size=False if "--no-same-size" in a else None)
     else:
         main(*sys.argv[1:4])
