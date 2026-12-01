@@ -2910,7 +2910,7 @@ impl CarRide {
     pub fn restrike(&mut self, world: &mut dyn World) {
         let Some(m) = self.driven.as_ref() else { return };
         self.struck = self.rays.clone().map(|rays| {
-            let mut c = game_sim::car::collision_of_model(&self.car, &self.model, &m.body, rays);
+            let mut c = game_sim::car::collision_of_model(&self.car, &self.model, &m.body, facing, up, rays);
             c.refresh(&m.body, world);
             c
         });

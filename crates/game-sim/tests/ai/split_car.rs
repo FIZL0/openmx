@@ -450,7 +450,9 @@ fn f76_the_ports_car_strikes_and_stops_the_bike_as_r22s() {
 
     // The search: the car's own entries on the bike, and their mirrors at the head of its list.
     let mut body = s.body.expect("the car's collide on the strike");
-    let mut collision = game_sim::car::collision_of_model(&car, &model, &body, rays);
+    // The car's nose and up as its turn holds them (the spawn's pair is not to hand here).
+    let turn = game_sim::math::quat_to_mat4(body.quat, body.position);
+    let mut collision = game_sim::car::collision_of_model(&car, &model, &body, turn.0[2], turn.0[1], rays);
     let mut met = game_sim::flight::Met {
         colliders: [BIKE_REC, PARKED_BIKE_REC].map(|r| collider_of(&ee, r)).into(),
         vehicles: s.vehicles.clone(),
