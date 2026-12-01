@@ -126,6 +126,14 @@ pub fn woken(trucks: &Trucks) -> Vec<usize> {
     trucks.physical().map(|(k, _)| k).collect()
 }
 
+/// **A kept truck list with the cars put away since dropped** (S505a): each slot of `listed` whose car
+/// is no longer physical. The put-away takes the `f.col` off the world's lists, so the car woken again
+/// in the same slot is not in the bike's kept list until a whole gather takes it in ([`woken`]); the
+/// list is checked once a tick, so a car put away and woken again within one tick stays listed.
+pub fn drop_put_away(listed: &mut Vec<usize>, trucks: &Trucks) {
+    listed.retain(|&k| trucks.cars.get(k).and_then(Option::as_ref).is_some_and(|p| p.physical));
+}
+
 /// One truck's `f.col`, where its body stands it.
 struct Posed<'a> {
     car: usize,

@@ -637,6 +637,13 @@ pub fn resort(objects: &[Collidable], broad: &Broad, search: &mut Search, centre
     }
 }
 
+/// Whether [`gather`] would gather `search` afresh around `probe` (S505a): no list kept, or the
+/// probe's reach has left the bound of where it was gathered. Else it only measures the list again.
+pub fn gathers_afresh(objects: &[Collidable], broad: &Broad, search: &Search, probe: usize) -> bool {
+    let moved = length(vsub3(broad.places[probe].centre, search.centre));
+    !(search.built && moved + objects[probe].radius < search.bound)
+}
+
 /// Fill `search` around `probe`: unless the probe's reach is still within the bound of where the list
 /// was gathered (then only [`resort`]), query the box of side `2 × least` around it and keep, up to the
 /// capacity, every collidable the pair filter lets through (those marked [`more_flags::WITHIN_BOUND`]
@@ -644,8 +651,7 @@ pub fn resort(objects: &[Collidable], broad: &Broad, search: &mut Search, centre
 /// cells reach past the centre, at most the larger of the probe's reach and `extra`, at least `least`.
 pub fn gather(objects: &mut [Collidable], broad: &mut Broad, search: &mut Search, probe: usize, kind: u32) {
     let centre = broad.places[probe].centre;
-    let moved = length(vsub3(centre, search.centre));
-    if search.built && moved + objects[probe].radius < search.bound {
+    if !gathers_afresh(objects, broad, search, probe) {
         resort(objects, broad, search, centre);
         return;
     }
