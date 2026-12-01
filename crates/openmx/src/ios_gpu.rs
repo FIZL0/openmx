@@ -297,6 +297,9 @@ pub struct GpuWindow {
     pub screen: (usize, usize),
     /// How long the last [`GpuWindow::draw`] waited on the surface.
     pub waited: Duration,
+    /// How long the last [`GpuWindow::draw`] rested while the app was away (P397), up to
+    /// [`AWAY_REST`]: the frame's away stage, not its present.
+    pub rested: Duration,
     /// The display's refresh in hertz, where it says: the rate the screen was asked for
     /// ([`GpuWindow::screen_rate`]), else its top.
     pub refresh: Option<f32>,
@@ -426,6 +429,7 @@ impl GpuWindow {
             scale,
             screen,
             waited: Duration::ZERO,
+            rested: Duration::ZERO,
             refresh,
             top: refresh,
             modes: caps.present_modes,
@@ -605,7 +609,9 @@ impl GpuWindow {
     /// nothing at 3700-13556 fps in the user's 0.10.3 logs. Away, wait for it to come back, at most
     /// [`AWAY_REST`], and draw nothing.
     fn rest(&mut self) -> bool {
+        let rest_at = Instant::now();
         openmx_ios::rest_while_away(AWAY_REST);
+        self.rested = rest_at.elapsed();
         // Back while it rested: this frame is drawn.
         if openmx_ios::is_away() {
             if self.resting.is_none() {

@@ -2227,6 +2227,18 @@ fn memory_now() -> Option<String> {
     None
 }
 
+/// How long the window's last draw rested while the app was away (P397), for the frame's away
+/// stage: only the iPhone's window rests inside its draw.
+#[cfg_attr(not(target_os = "ios"), allow(unused_variables))]
+fn gpu_rested(w: &gpuwin::GpuWindow) -> Duration {
+    #[cfg(target_os = "ios")]
+    {
+        w.rested
+    }
+    #[cfg(not(target_os = "ios"))]
+    Duration::ZERO
+}
+
 /// The points a world's pieces are streamed in around (MD17), with each point's copies one width
 /// off on each wrapped axis (MD43): a piece near a rider's copy is a piece drawn across the seam.
 fn wrapped_near(wrap: Option<game_render::wrap::Wrap>, near: &[[f32; 2]]) -> Vec<[f32; 2]> {
@@ -14305,6 +14317,7 @@ async fn ride(mut args: Args, shell: Option<&mut Shell>) -> Result<Leave, String
                 }
             };
             let mut waited = Duration::ZERO;
+            let mut rested = Duration::ZERO;
             let out = match (&mut offscreen, window.as_mut().and_then(|w| w.gpu())) {
                 (Some((r, texture)), _) => {
                     let t = texture.take().filter(|t| (t.width(), t.height()) == (fw, fh)).unwrap_or_else(|| r.offscreen(fw, fh));
@@ -14336,6 +14349,7 @@ async fn ride(mut args: Args, shell: Option<&mut Shell>) -> Result<Leave, String
                         d
                     })?;
                     waited = w.waited;
+                    rested = gpu_rested(w);
                     // Judged on the GPU's own time where it has timestamps (V122); without, on the
                     // draw's wall time, leaving out frames the CPU made late.
                     let gpu_times = w.renderer.gpu_times();
@@ -14363,7 +14377,7 @@ async fn ride(mut args: Args, shell: Option<&mut Shell>) -> Result<Leave, String
                 }
                 _ => None,
             };
-            perf.add(Stage::Draw, draw_at.elapsed().saturating_sub(waited));
+            perf.add(Stage::Draw, draw_at.elapsed().saturating_sub(waited + rested));
             perf.add(Stage::Present, waited);
             frame_waited = waited;
             // P311: an app in the background still draws, slowly: not the device's pace.
@@ -14380,6 +14394,8 @@ async fn ride(mut args: Args, shell: Option<&mut Shell>) -> Result<Leave, String
             }
             // The GPU's whole frame, its ground's choosing and drawing among it, is its present.
             stages.mark(stages::Stage::Present);
+            // P397: the iPhone's rest while the app is away, drawn frame or not, is no present.
+            stages.shift(stages::Stage::Present, stages::Stage::Away, rested);
             if let Some(d) = out {
                 // The work P150's warm-up moves to the load, as counts, which wall time under load
                 // cannot show (K43): near sets the ride's ticks cut, ground parts this frame wrote.
