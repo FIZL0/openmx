@@ -7,6 +7,7 @@
 //!   ✕ ○ □ △         0 1 2 3     OK and back in the menus; ○ △ tricks in a ride
 //!   CLUTCH / MODIFIER  L1 / R1  the clutch, the third trick button
 //!   CAMERA / PAUSE  Select / Start
+//!   the small d-pad 12–15       the session markers: ◀ ▶ pick one, ▼ held puts it down, ▲ held rides back (P398)
 //!
 //! The pad is read as one more controller ([`crate::ios`] lists it while it is shown), so the shell
 //! takes it through the same pad layer and bindings as a real one. A finger keeps the control it
@@ -41,7 +42,7 @@ pub struct Touch {
     pub at: (f32, f32),
 }
 
-/// The standard mapping's button numbers of the pad's ten buttons, in [`LAYOUT`]'s order.
+/// The standard mapping's button numbers of the pad's fourteen buttons.
 const CROSS: usize = 0;
 const CIRCLE: usize = 1;
 const SQUARE: usize = 2;
@@ -52,7 +53,14 @@ const L2: usize = 6;
 const R2: usize = 7;
 const SELECT: usize = 8;
 const START: usize = 9;
-const BUTTONS: usize = 10;
+const UP: usize = 12;
+const DOWN: usize = 13;
+const LEFT: usize = 14;
+const RIGHT: usize = 15;
+/// The standard mapping's numbers up to the d-pad's last (10 and 11, the sticks' clicks, unused).
+const BUTTONS: usize = 16;
+/// How many buttons [`LAYOUT`] places.
+const PLACED: usize = 14;
 
 /// What a button looks like: a pedal (a rounded box), a face (a circle with its symbol), a small
 /// pill along the top.
@@ -61,6 +69,8 @@ enum Look {
     Pedal(&'static str),
     Face,
     Small(&'static str),
+    /// A d-pad cell: a square with an arrow.
+    Arrow,
 }
 
 /// Where a button sits, in `u`: its right and bottom edges `x`, `y` in from the safe area's
@@ -74,7 +84,7 @@ enum Place {
 }
 
 /// The buttons: which, where, how big (`u`), what they look like. touch.js's `layout`.
-const LAYOUT: [(usize, Place, [f32; 2], Look); BUTTONS] = [
+const LAYOUT: [(usize, Place, [f32; 2], Look); PLACED] = [
     (R2, Place::Right { x: 0.35, y: 0.35 }, [1.9, 2.5], Look::Pedal("GAS")),
     (L2, Place::Right { x: 2.5, y: 0.35 }, [1.6, 1.7], Look::Pedal("BRAKE")),
     (CROSS, Place::Right { x: 1.6, y: 3.1 }, [1.15, 1.15], Look::Face),
@@ -85,7 +95,19 @@ const LAYOUT: [(usize, Place, [f32; 2], Look); BUTTONS] = [
     (L1, Place::UnderScore(0.4), [1.6, 0.7], Look::Small("CLUTCH")),
     (SELECT, Place::TopMiddle(-2.6), [1.6, 0.7], Look::Small("CAMERA")),
     (START, Place::TopMiddle(-0.8), [1.6, 0.7], Look::Small("PAUSE")),
+    // P398: a small d-pad over MODIFIER, left of the faces, for the session markers (Left/Right
+    // pick one, Up/Down held place it and ride back to it), which live on the d-pad alone.
+    (UP, Place::Right { x: DPAD_X + CELL, y: DPAD_Y + 2.0 * CELL }, [CELL, CELL], Look::Arrow),
+    (DOWN, Place::Right { x: DPAD_X + CELL, y: DPAD_Y }, [CELL, CELL], Look::Arrow),
+    (LEFT, Place::Right { x: DPAD_X + 2.0 * CELL, y: DPAD_Y + CELL }, [CELL, CELL], Look::Arrow),
+    (RIGHT, Place::Right { x: DPAD_X, y: DPAD_Y + CELL }, [CELL, CELL], Look::Arrow),
 ];
+
+/// The d-pad, in `u`: its right edge in from the safe area's, left of BRAKE (4.1) and □ (4.0);
+/// its foot up from the bottom, over MODIFIER's top (1.55) and both slops; a cell's side.
+const DPAD_X: f32 = 4.4;
+const DPAD_Y: f32 = 1.9;
+const CELL: f32 = 0.72;
 
 /// How far past a button's edge a touch still hits it, in `u`.
 const SLOP: f32 = 0.15;
@@ -314,6 +336,7 @@ impl TouchPad {
                 Look::Pedal(_) => 0.35 * u,
                 Look::Face => r[2] / 2.0,
                 Look::Small(_) => 0.3 * u,
+                Look::Arrow => 0.15 * u,
             };
             let fill = if self.pressed[b] || !self.holding[b].is_empty() { white(102) } else { [0, 0, 0, 85] };
             // The small ones are a little see-through.
@@ -334,6 +357,7 @@ impl TouchPad {
                     ink_type.text(&mut out, image, Weight::Heavy, word, cx - w / 2.0, baseline, size, 0.0, ink);
                 }
                 Look::Face => symbol(&mut out, b, (cx, cy), 0.22 * u, line * 1.2, ink),
+                Look::Arrow => arrow(&mut out, b, (cx, cy), 0.17 * u, line * 1.2, ink),
             }
         }
         out
@@ -359,6 +383,22 @@ fn symbol(out: &mut Vec<Sprite>, b: usize, (cx, cy): (f32, f32), r: f32, line: f
             }
         }
     }
+}
+
+/// A d-pad cell's arrow: a chevron pointing its way, `r` from its middle.
+fn arrow(out: &mut Vec<Sprite>, b: usize, (cx, cy): (f32, f32), r: f32, line: f32, colour: [u8; 4]) {
+    let (dx, dy) = match b {
+        UP => (0.0, -1.0),
+        DOWN => (0.0, 1.0),
+        LEFT => (-1.0, 0.0),
+        _ => (1.0, 0.0),
+    };
+    // The tip, and the two back corners either side of the way it points.
+    let tip = [cx + dx * r, cy + dy * r];
+    let back = |side: f32| [cx - dx * r * 0.6 + dy * side * r, cy - dy * r * 0.6 - dx * side * r];
+    let half = line / 2.0;
+    menu_art::bar(out, back(1.0), tip, half, half, colour);
+    menu_art::bar(out, back(-1.0), tip, half, half, colour);
 }
 
 #[cfg(test)]
@@ -545,6 +585,32 @@ mod tests {
         p.touch(down(5, at), 4.0, &mut clicks);
         p.touch(up(5, at), 4.1, &mut clicks);
         assert_eq!(p.take_drags().len(), 2);
+    }
+
+    /// P398: the d-pad is the standard mapping's 12–15, which the phones' pad layer reads as the
+    /// hat; a held ▼ or ▲ stays down read after read, for the markers' hold, and a tap on ◀ or ▶
+    /// is one read's press.
+    #[test]
+    fn the_d_pad_holds_for_the_markers_and_taps_to_pick() {
+        let mut p = phone();
+        let mut clicks = Vec::new();
+        let at = centre(&p, DOWN);
+        p.touch(down(1, at), 0.0, &mut clicks);
+        for _ in 0..12 {
+            let b = p.read().0;
+            assert_eq!((b[UP], b[DOWN], b[LEFT], b[RIGHT]), (0.0, 1.0, 0.0, 0.0), "▼ held");
+        }
+        p.touch(up(1, at), 0.4, &mut clicks);
+        assert_eq!(p.read().0[DOWN], 0.0);
+        let at = centre(&p, RIGHT);
+        p.touch(down(2, at), 1.0, &mut clicks);
+        p.touch(up(2, at), 1.01, &mut clicks);
+        assert_eq!(p.read().0[RIGHT], 1.0);
+        assert_eq!(p.read().0[RIGHT], 0.0);
+        assert!(clicks.is_empty(), "the d-pad is no click on the menus");
+        // The arrows stand where their names say.
+        let (u, d, l, r) = (centre(&p, UP), centre(&p, DOWN), centre(&p, LEFT), centre(&p, RIGHT));
+        assert!(u.1 < l.1 && l.1 == r.1 && r.1 < d.1 && l.0 < u.0 && u.0 == d.0 && d.0 < r.0);
     }
 
     #[test]
