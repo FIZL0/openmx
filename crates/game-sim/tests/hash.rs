@@ -637,7 +637,9 @@ fn the_size_of_the_state_type_is_pinned() {
     // walked as `nearby_trucks` only while not empty, so the leaves do not move; on the wire.
     // 12680 since S513: the riders' bikes' list order (`Sim::bike_order`), one `bike_order` blob only
     // once a put-back moves it from player order, on the wire behind its own tag.
+    // 12704 since S511: the other seats' wreck bikes' strikes (`Sim::struck_wrecks`), handed in by
+    // the shell and spent within the tick, so not walked and not on the wire.
     #[cfg(target_pointer_width = "64")]
-    assert_eq!(size_of::<Sim>(), 12680, "Sim grew or shrank: does its walk still cover every field?");
+    assert_eq!(size_of::<Sim>(), 12704, "Sim grew or shrank: does its walk still cover every field?");
     assert_eq!(Dump::of(&Sim::new(0)).fields.len(), 909, "the walk's leaf count moved with it");
 }
