@@ -471,6 +471,7 @@ impl Rider {
         }
         ride.back_search = None;
         ride.nearby = None;
+        ride.nearby_trucks.clear();
         for m in &mut self.drawn {
             m.0[3] = moved(m.0[3]);
         }
