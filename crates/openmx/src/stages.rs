@@ -50,10 +50,13 @@ pub enum Stage {
     /// Sleeping out the rest of a picture under `--draw-fps` (a headless ride's 60 a second). The
     /// ticks a frame runs are in `Input` to `Camera`, however many the wall clock owed it (P52).
     Pace,
+    /// The iPhone's rest while the app is away (P397): its window waits up to 100 ms inside its draw
+    /// for the app to come back, which is no frame's work.
+    Away,
 }
 
 /// Every stage, for naming them in order.
-pub const STAGES: [Stage; 16] = [
+pub const STAGES: [Stage; 17] = [
     Stage::Input,
     Stage::Menu,
     Stage::Sim,
@@ -70,6 +73,7 @@ pub const STAGES: [Stage; 16] = [
     Stage::Present,
     Stage::Log,
     Stage::Pace,
+    Stage::Away,
 ];
 
 impl Stage {
@@ -91,7 +95,14 @@ impl Stage {
             Stage::Present => "present",
             Stage::Log => "log",
             Stage::Pace => "pace",
+            Stage::Away => "away",
         }
+    }
+
+    /// Whether the stage is the frame's work: all but [`Stage::Pace`] and [`Stage::Away`], which
+    /// wait for the clock or for the app to come back.
+    fn is_work(self) -> bool {
+        !matches!(self, Stage::Pace | Stage::Away)
     }
 }
 
@@ -113,7 +124,7 @@ pub struct Stages {
     slow: Option<String>,
 }
 
-/// The slowest frame's work — every stage but [`Stage::Pace`] — and what it spent it on, and how many
+/// The slowest frame's work — every stage but [`Stage::Pace`] and [`Stage::Away`] — and what it spent it on, and how many
 /// frames' work went past a 60 Hz display's picture.
 #[derive(Clone, Copy, Default)]
 struct Worst {
@@ -125,7 +136,7 @@ struct Worst {
 
 impl Worst {
     fn work(spent: &[Duration; STAGES.len()]) -> Duration {
-        STAGES.iter().zip(spent).filter(|(s, _)| **s != Stage::Pace).map(|(_, d)| *d).sum()
+        STAGES.iter().zip(spent).filter(|(s, _)| s.is_work()).map(|(_, d)| *d).sum()
     }
 
     fn take(&mut self, frame: &[Duration; STAGES.len()]) {
@@ -143,7 +154,7 @@ impl Worst {
 
     /// `worst 3.20 ms (ground 2.10, hud 0.80), 0 over 16.7`: the slowest frame, its two dearest stages.
     fn format(&self) -> String {
-        let mut dear: Vec<(Stage, Duration)> = STAGES.iter().copied().zip(self.spent).filter(|(s, _)| *s != Stage::Pace).collect();
+        let mut dear: Vec<(Stage, Duration)> = STAGES.iter().copied().zip(self.spent).filter(|(s, _)| s.is_work()).collect();
         dear.sort_by_key(|(_, d)| std::cmp::Reverse(*d));
         let ms = |d: Duration| d.as_secs_f64() * 1000.0;
         let parts: Vec<String> = dear.iter().take(2).map(|(s, d)| format!("{} {:.2}", s.name(), ms(*d))).collect();
@@ -153,7 +164,7 @@ impl Worst {
     /// `peaks: sim 2.10 ground 0.40 ...`: every stage's dearest frame but the pace's.
     fn peaks(&self) -> String {
         let parts: Vec<String> =
-            STAGES.iter().zip(self.peak).filter(|(s, _)| **s != Stage::Pace).map(|(s, d)| format!("{} {:.2}", s.name(), d.as_secs_f64() * 1000.0)).collect();
+            STAGES.iter().zip(self.peak).filter(|(s, _)| s.is_work()).map(|(s, d)| format!("{} {:.2}", s.name(), d.as_secs_f64() * 1000.0)).collect();
         format!("peaks: {}", parts.join(" "))
     }
 }
@@ -335,6 +346,22 @@ mod tests {
         let line = s.brief();
         assert!(line.starts_with("ms a frame: sim 2.00, all 2.02; worst "), "{line}");
         assert!(s.brief().starts_with("ms a frame: , all 0.00; "));
+    }
+
+    /// P397: the iPhone's away rest, shifted out of the present, is named on its own in the line
+    /// and is no frame's work: neither the worst frame nor a slow one.
+    #[test]
+    fn an_away_rest_is_its_own_stage_and_no_work() {
+        let mut s = Stages::new();
+        let present = STAGES.iter().position(|&x| x == Stage::Present).unwrap();
+        s.this[present] = Duration::from_millis(105);
+        s.spent[present] = Duration::from_millis(105);
+        s.total[present] = Duration::from_millis(105);
+        s.shift(Stage::Present, Stage::Away, Duration::from_millis(100));
+        s.frame();
+        assert!(s.take_slow().is_none());
+        let line = s.brief();
+        assert!(line.starts_with("ms a frame: present 5.00 away 100.00, all 105.00; worst 5.00 ms (present 5.00, "), "{line}");
     }
 
     /// K79: the mark is the count the text showed plus the text's own length, even where a counter
