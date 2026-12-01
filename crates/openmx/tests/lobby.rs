@@ -1780,3 +1780,25 @@ fn the_lobby_pick_carries_the_handling_mod_through_the_flier_and_quad_setters() 
     assert_eq!(menu.lobby.pick.packs, "machine/mxvatv_fliers");
     assert!(menu.lobby.repick, "the changed pick goes out");
 }
+
+/// B54: a store install leaves `store.json` beside the mod's `mod.json`; the pack and track hashes
+/// leave it out, so the same mod from the store and from the player's own disc match online. One
+/// further down the folder is the mod's own file and still counts.
+#[test]
+fn a_store_installs_store_json_is_left_out_of_the_mod_hashes() {
+    let mods = std::env::temp_dir().join(format!("openmx-b54-{}", std::process::id())).join("mods");
+    let _ = std::fs::remove_dir_all(&mods);
+    let dir = mods.join("machines").join("b54_fliers");
+    std::fs::create_dir_all(dir.join("sub")).unwrap();
+    std::fs::write(dir.join("mod.json"), r#"{"kind": "machine", "id": "b54_fliers", "name": "B54 fliers", "version": "1.0.0"}"#).unwrap();
+    std::fs::write(dir.join("plane.phy"), "wings").unwrap();
+    let own = (lobby::folder_hash(&dir).unwrap(), lobby::mod_track_hash(&dir).unwrap(), lobby::installed_packs(&mods, &mut HashMap::new()));
+    std::fs::write(dir.join("store.json"), r#"{"id": "b54_fliers", "sha256": "ab", "verified": true}"#).unwrap();
+    let store = (lobby::folder_hash(&dir).unwrap(), lobby::mod_track_hash(&dir).unwrap(), lobby::installed_packs(&mods, &mut HashMap::new()));
+    assert_eq!(own, store, "store.json changes no hash");
+    assert_eq!(store.2.len(), 1);
+    std::fs::write(dir.join("sub").join("store.json"), "{}").unwrap();
+    assert_ne!(lobby::folder_hash(&dir).unwrap(), own.0, "a store.json further down is the mod's own");
+    assert_ne!(lobby::mod_track_hash(&dir).unwrap(), own.1);
+    let _ = std::fs::remove_dir_all(mods.parent().unwrap());
+}

@@ -109,9 +109,13 @@ fn read_track(track: &str) -> Option<u64> {
     Some(fnv(&bytes))
 }
 
+/// The note a store install leaves beside a mod's `mod.json` (`modstore::STAMP`, B54): left out of
+/// every mod hash, so a store install and the same mod built from the player's own disc match.
+const STORE_STAMP: &str = "store.json";
+
 /// A track mod's files (MD6), hashed: every file under its folder in path order, each as its path
 /// (from the folder, `/`-separated, lower case, as the folder archive looks names up) and a zero,
-/// then its bytes.
+/// then its bytes — all but the store's `store.json` at its top ([`STORE_STAMP`]).
 pub fn mod_track_hash(dir: &Path) -> Result<u64, String> {
     fn walk(dir: &Path, under: &str, out: &mut Vec<(String, PathBuf)>) -> Result<(), String> {
         for e in std::fs::read_dir(dir).map_err(|e| format!("{}: {e}", dir.display()))? {
@@ -120,7 +124,7 @@ pub fn mod_track_hash(dir: &Path) -> Result<u64, String> {
             let name = if under.is_empty() { name } else { format!("{under}/{name}") };
             if path.is_dir() {
                 walk(&path, &name, out)?;
-            } else {
+            } else if name != STORE_STAMP {
                 out.push((name, path));
             }
         }
@@ -200,7 +204,7 @@ pub fn folder_hash(folder: &Path) -> Result<u64, String> {
 }
 
 /// Every file under a pack's folder by its path from the folder (`/`-separated, lower case), in that
-/// order: what [`pack_hash`] hashes.
+/// order, less the store's `store.json` at its top ([`STORE_STAMP`]): what [`pack_hash`] hashes.
 fn pack_files(dir: &Path) -> Result<Vec<(String, PathBuf)>, String> {
     fn walk(dir: &Path, under: &str, out: &mut Vec<(String, PathBuf)>) -> Result<(), String> {
         for e in crate::files::list(dir).map_err(|e| format!("{}: {e}", dir.display()))? {
@@ -208,7 +212,7 @@ fn pack_files(dir: &Path) -> Result<Vec<(String, PathBuf)>, String> {
             let name = if under.is_empty() { name } else { format!("{under}/{name}") };
             if e.dir {
                 walk(&e.path, &name, out)?;
-            } else {
+            } else if name != STORE_STAMP {
                 out.push((name, e.path));
             }
         }
