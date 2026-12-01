@@ -736,8 +736,9 @@ pub struct Body {
     ///
     /// The first frame of a ride is *not* one of those: it asks for the grounded idle and gets it,
     /// but a restart puts the cross-fade ramp at 1, so what it draws is all of the pose the rider
-    /// was in, which is the bind pose. That fade is the driving's and is left alone; see
-    /// `tests/body.rs`.
+    /// was in. Through [`Body::pose`] (the bike's driving) that is the bind pose; through
+    /// [`Body::posed_by`] it is the pose asked for, because the body's first restart settles into
+    /// it before the snapshot is taken (B53). See `tests/body.rs`.
     pub posed: bool,
     /// **MD41:** the bike under this rider has no clip for the trick the body is in, or the body is
     /// still fading out of one ([`crate::vehicle::Chassis::bare_under`]), so the bike does not move
@@ -768,6 +769,20 @@ pub const BARE_FAR: f32 = 1.6;
 /// ([`Body::bare`]): all of it within [`BARE_NEAR`], none from [`BARE_FAR`], a straight line between.
 pub fn bare_reach(off: f32) -> f32 {
     ((BARE_FAR - off) / (BARE_FAR - BARE_NEAR)).clamp(0.0, 1.0)
+}
+
+/// **B53:** `blend` with its fade ramp at zero: the clips it names alone, none of the snapshotted pose.
+fn settled(blend: vehicle_anim::Blend) -> vehicle_anim::Blend {
+    use vehicle_anim::Blend;
+    let mut blend = blend;
+    match &mut blend {
+        Blend::Free => {}
+        Blend::One { ramp, .. }
+        | Blend::Two { ramp, .. }
+        | Blend::Four { ramp, .. }
+        | Blend::Pair { ramp, .. } => *ramp = F::ZERO,
+    }
+    blend
 }
 
 impl Body {
@@ -936,6 +951,17 @@ impl Body {
         player: &game_sim::motion::Player,
         clocked: game_sim::rider_anim::Clocked,
     ) -> bool {
+        if (frame.restart || clocked.snapshot) && !self.posed {
+            // **B53:** the body's first restart. Nothing has posed it, so the pose a restart fades
+            // from is the bind pose, and the first sixth of a second of a ride would draw the rider
+            // with its arms out, low behind the seat. The original never shows that: its loading
+            // screen fades out over a ride's first ticks, and its first frame in the open has the
+            // rider seated with its hands on the grips (`research/b53/first_frames.py`). The shell
+            // has no such fade, so the body starts where the original's is when it shows: in the
+            // pose this frame asks for, the fade taken from there. The pose is the picture's; the
+            // body's clocks and states are the simulation's and are not touched.
+            self.rig.set.apply_vehicle(settled(frame.blend), player);
+        }
         if frame.restart || clocked.snapshot {
             let Body { rig, drawn, .. } = self;
             match drawn {
