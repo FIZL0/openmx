@@ -14268,12 +14268,15 @@ async fn ride(mut args: Args, shell: Option<&mut Shell>) -> Result<Leave, String
                         if w.renderer.render_scale != was {
                             println!("render scale: {} (auto)", w.renderer.render_scale);
                         }
-                    } else if let Some(f) = render_scale
-                        && w.renderer.render_scale != f
-                    {
-                        // The ladder stopped (the Auto preset turned off): the fixed scale again.
-                        w.renderer.render_scale = f;
-                        println!("render scale: {f} (settings)");
+                    } else {
+                        auto_scale.stop();
+                        if let Some(f) = render_scale
+                            && w.renderer.render_scale != f
+                        {
+                            // The ladder stopped (the Auto preset turned off): the fixed scale again.
+                            w.renderer.render_scale = f;
+                            println!("render scale: {f} (settings)");
+                        }
                     }
                     if shooting {
                         let t = w.renderer.offscreen(fw, fh);

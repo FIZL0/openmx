@@ -77,6 +77,12 @@ impl AutoScale {
         }
     }
 
+    /// The ladder is not running (a scale picked by hand): the next [`AutoScale::under`] starts it
+    /// over from its top, not from where it stopped.
+    pub fn stop(&mut self) {
+        self.top = f32::NAN;
+    }
+
     /// One frame's GPU time, timed on the GPU, and the scale it was drawn at (a frame or few back,
     /// so maybe not this one's); the scale to draw the next at.
     pub fn gpu(&mut self, spent: Duration, drawn_at: f32) -> f32 {
@@ -347,6 +353,18 @@ mod tests {
             auto.gpu(hot, 0.4);
         }
         assert_eq!(auto.scale, 0.4);
+        // Stopped and started again under the same top: from the top, not where it stopped.
+        auto.stop();
+        auto.under(0.4);
+        assert_eq!(auto.scale, 0.4);
+        auto.under(0.75);
+        for _ in 0..WINDOW {
+            auto.gpu(hot, 0.75);
+        }
+        assert_eq!(auto.scale, AUTO_MIN);
+        auto.stop();
+        auto.under(0.75);
+        assert_eq!(auto.scale, 0.75);
         // Back to an Auto scale: whole again, climbing to whole.
         auto.under(1.0);
         assert_eq!(auto.scale, 1.0);
