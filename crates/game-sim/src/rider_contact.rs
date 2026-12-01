@@ -314,8 +314,8 @@ pub fn gather(seats: &[Seat<'_>], dt: F) -> Vec<Vec<Contact>> {
 }
 
 /// [`gather`] with the bikes searched in `order` (players) instead of player order: the original
-/// searches in its collision node's list order, which a machine's objects leave and join as riders
-/// wreck and change machines, so a later state may hold P2 first (S504, the 2p state). The entries are the
+/// searches in its collision node's list order, which the riders' put-backs move
+/// ([`crate::node_order`], S513), so a later state may hold P2 first (S504, the 2p state). The entries are the
 /// same; a rider struck by a bike searched earlier has its mirrors ahead of its own rays.
 pub fn gather_in(seats: &[Seat<'_>], order: &[usize], dt: F) -> Vec<Vec<Contact>> {
     gather_ordered(seats, order, &[], dt, &|_, at| at).0
@@ -778,8 +778,41 @@ fn contacts_of(riders: &[(&Rider, bool)], dt: F, near: Near<'_>) -> Option<Vec<V
     if riders.iter().all(|(r, _)| r.bike_col.is_none()) {
         return None;
     }
+    let order: Vec<usize> = (0..riders.len()).collect();
+    contacts_in(riders, &order, dt, near)
+}
+
+/// [`contacts_of`], the bikes searched in `order` (players, [`gather_in`]).
+fn contacts_in(riders: &[(&Rider, bool)], order: &[usize], dt: F, near: Near<'_>) -> Option<Vec<Vec<Contact>>> {
+    contacts_ordered(riders, &[], order, dt, near).map(|(lists, _)| lists)
+}
+
+/// `riders`' contacts with `hulls` in their world ([`gather_met`]), the bikes searched in `order`
+/// (players), or `None` when no rider carries its collision files.
+#[allow(clippy::type_complexity)]
+fn contacts_ordered(
+    riders: &[(&Rider, bool)],
+    hulls: &[Hull<'_>],
+    order: &[usize],
+    dt: F,
+    near: Near<'_>,
+) -> Option<(Vec<Vec<Contact>>, Vec<Vec<Contact>>)> {
+    if riders.iter().all(|(r, _)| r.bike_col.is_none()) {
+        return None;
+    }
     let seats: Vec<Seat<'_>> = riders.iter().map(|&(r, seated)| seat_of(r, seated)).collect();
-    Some(gather_near(&seats, dt, near))
+    Some(gather_ordered(&seats, order, hulls, dt, near))
+}
+
+/// What stands in a rider's slot of the node's list ([`crate::node_order`]): its bike while it rides
+/// one with its collision files, its wreck bike while it is down, nothing without the files.
+pub fn slot_of(r: &Rider) -> crate::node_order::Slot {
+    use crate::node_order::Slot;
+    match (r.bike_col.is_some(), r.state.wreck.is_some()) {
+        (false, _) => Slot::Away,
+        (true, false) => Slot::Riding,
+        (true, true) => Slot::Down,
+    }
 }
 
 /// The bump of player `me`, every other player's chassis where it is nearest `me`'s (`near`, MD44):
@@ -827,14 +860,22 @@ impl crate::Sim {
     /// stepped; `None` when no bike carries its collision files, which is every session before S78.
     pub fn bike_contacts(&self, dt: F) -> Option<Vec<Vec<Contact>>> {
         let riders: Vec<(&Rider, bool)> = (0..self.players()).map(|i| (self.rider_of(i), true)).collect();
-        contacts_of(&riders, dt, &here)
+        contacts_in(&riders, &self.bike_order.of(riders.len()), dt, &here)
     }
 
     /// [`crate::Sim::bike_contacts`] on `world`: across its seams when it wraps (MD44,
     /// [`gather_near`]).
     pub fn bike_contacts_in(&self, dt: F, world: &dyn World) -> Option<Vec<Vec<Contact>>> {
         let riders: Vec<(&Rider, bool)> = (0..self.players()).map(|i| (self.rider_of(i), true)).collect();
-        contacts_of(&riders, dt, &|from, at| crate::nearest_copy(world, from, at))
+        contacts_in(&riders, &self.bike_order.of(riders.len()), dt, &|from, at| crate::nearest_copy(world, from, at))
+    }
+
+    /// **The riders' bikes' list order after the last tick** (S513, [`crate::node_order`]): every
+    /// put-back since the last pass takes its rider out of the list swap-last and puts it on the
+    /// end, as the original's does. The bike gathers search in that order.
+    pub fn follow_bike_order(&mut self) {
+        let now: Vec<crate::node_order::Slot> = (0..self.players()).map(|i| slot_of(self.rider_of(i))).collect();
+        self.bike_order.follow(&now);
     }
 
     /// **[`crate::Sim::bike_contacts_in`] with the parked cars' hulls in the riders' world** (S485,
@@ -857,7 +898,8 @@ impl crate::Sim {
             // And the parked helicopters' after the planes' (S494a).
             .chain(self.parked_helis.iter().enumerate().filter_map(|(k, h)| h.hull(n + cars + planes + k)))
             .collect();
-        match contacts_met(&riders, &hulls, dt, world) {
+        let order = self.bike_order.of(n);
+        match contacts_ordered(&riders, &hulls, &order, dt, &|from, at| crate::nearest_copy(world, from, at)) {
             Some((lists, mirrors)) => (Some(lists), mirrors),
             None => (None, Vec::new()),
         }

@@ -36,11 +36,15 @@
 //! landing on P1 (128315) and a side swipe (129028), each a [`NAMED`] contact. The 2p state's node
 //! lists P2's bike before P1's, S93's the other way (they swap in the middle of the long ride), and the
 //! search goes in that order, so the port is given it ([`rider_contact::gather_in`]).
+//!
+//! S513: what moves that order is the riders' put-backs ([`game_sim::node_order`]), which the port's
+//! sim follows; [`the_ports_list_order_is_every_images`] follows each capture's wrecks to every image.
 
 use game_render::disc::Disc;
 use game_sim::bike_col::{self, BikeCol};
 use game_sim::contact::{Collider, Contact, Node, Ridden, Vehicle};
 use game_sim::math::Mat4;
+use game_sim::node_order::{NodeOrder, Slot};
 use game_sim::phy::Phy;
 use game_sim::ride::Tables;
 use game_sim::rider_contact::{self, Bump, Seat};
@@ -672,8 +676,8 @@ fn the_port_finds_the_originals_contacts() {
             "{}: the riders' objects are not the node's last two",
             named.image
         );
-        // the search goes in list order: P1 first in S93's images, P2 first in the 2p state's (S513: the
-        // port's sim always searches in player order, so it would part from the head-on and the swipe)
+        // the search goes in list order: P1 first in S93's images, P2 first in the 2p state's (the
+        // port's sim follows it, [`the_ports_list_order_is_every_images`])
         let order: Vec<usize> = objects.iter().filter_map(|o| recs.iter().position(|r| r == o)).collect();
         let port = rider_contact::gather_in(&seats, &order, F(dt));
         for &o in &objects {
@@ -890,5 +894,128 @@ fn the_original_tick_into_the_wreck_is_row_3414() {
     }
     for k in 0..2 {
         assert_eq!((cap.u32(row, &format!("p1_c{k}.kind")), cap.u32(row, &format!("p1_c{k}.other"))), (1, recs[1]), "P1's entry {k}");
+    }
+}
+
+/// Every ride with its images in frame order, its first the image the order starts from: S93's two
+/// from their start states (frame 0: before the capture's first row), S158's and S504's from their
+/// first image.
+const RIDES: [(&str, &State, &[(&str, u32)]); 6] = [
+    (
+        "split/splitscreen",
+        &SPLIT,
+        &[("splitscreen", 0), ("s93-long-3402", 3402), ("s93-long-3413", 3413), ("s93-long-4661", 4661), ("s93-long-5074", 5074), ("s93-long-5505", 5505)],
+    ),
+    ("split/splitscreen2", &SPLIT, &[("splitscreen2_shortcolision", 0), ("s93-short-5997", 5997)]),
+    (
+        "2p/s158-rear",
+        &TWO_P,
+        &[
+            ("s158/rear-128372", 128372),
+            ("s158/rear-128374", 128374),
+            ("s158/rear-128376", 128376),
+            ("s158/rear-128377", 128377),
+            ("s158/rear-128378", 128378),
+            ("s158/rear-128379", 128379),
+            ("s158/rear-128380", 128380),
+            ("s158/rear-128381", 128381),
+            ("s158/rear-128391", 128391),
+            ("s158/rear-128392", 128392),
+            ("s158/rear-128413", 128413),
+        ],
+    ),
+    (
+        "2p/s504-head_on",
+        &TWO_P,
+        &[
+            ("s504/head_on-128249", 128249),
+            ("s504/head_on-128251", 128251),
+            ("s504/head_on-128253", 128253),
+            ("s504/head_on-128254", 128254),
+            ("s504/head_on-128255", 128255),
+            ("s504/head_on-128256", 128256),
+        ],
+    ),
+    (
+        "2p/s504-landing",
+        &TWO_P,
+        &[
+            ("s504/landing-128309", 128309),
+            ("s504/landing-128311", 128311),
+            ("s504/landing-128313", 128313),
+            ("s504/landing-128314", 128314),
+            ("s504/landing-128315", 128315),
+            ("s504/landing-128316", 128316),
+        ],
+    ),
+    (
+        "2p/s504-swipe",
+        &TWO_P,
+        &[
+            ("s504/swipe-129022", 129022),
+            ("s504/swipe-129024", 129024),
+            ("s504/swipe-129026", 129026),
+            ("s504/swipe-129027", 129027),
+            ("s504/swipe-129028", 129028),
+            ("s504/swipe-129029", 129029),
+        ],
+    ),
+];
+
+/// The riders in the image's node list, in its order, each with what stands in its slot: the bike's
+/// object, or the wreck bike's (the wreck part `+0x7a8`'s `+0x120`) while the rider is down.
+fn listed_riders(ee: &Ee, st: &State) -> Vec<(usize, Slot)> {
+    let pl = (st.players)(ee);
+    let recs = records(ee, pl);
+    let wrecked = pl.map(|v| ee.u32_at(ee.u32_at(v + 0x7a8) + 0x120));
+    (0..ee.u32_at(st.node + 0x30))
+        .map(|k| ee.u32_at(ee.u32_at(st.node + 0x38) + 4 * k))
+        .filter_map(|o| {
+            let bike = recs.iter().position(|&r| r == o).map(|p| (p, Slot::Riding));
+            bike.or_else(|| wrecked.iter().position(|&w| w == o).map(|p| (p, Slot::Down)))
+        })
+        .collect()
+}
+
+/// **S513: the port's list order is every image's.** The order starts from each ride's first image;
+/// then every row's wreck reasons, as the capture holds them, are followed ([`NodeOrder::follow`]) up
+/// to each later image, whose riders must be listed in the same order. A down rider's slot holds its
+/// wreck bike's object, which the wreck put where the bike's was. S93's long ride wrecks P1 at 3404,
+/// 4081 and 4662 and P2 at 5075, each put back 50-90 ticks on: its images hold P1 first, then P2
+/// from P1's put-back at 3461, then P1 again from P2's at 5164.
+#[test]
+fn the_ports_list_order_is_every_images() {
+    let mut seen = 0;
+    for (capture, st, images) in &RIDES {
+        let Some(cap) = Split::load(capture) else { continue };
+        let Some(first) = image(images[0].0) else { continue };
+        let start = listed_riders(&first, st);
+        assert!(start.iter().all(|&(_, s)| s == Slot::Riding), "{}: a rider is down at the start", images[0].0);
+        let players: Vec<usize> = start.iter().map(|&(p, _)| p).collect();
+        let mut order = NodeOrder::saved(&players, 2);
+        // the row an image is the state of: the row before its frame's end (see the first test)
+        let row_of = |frame: u32| (frame != 0).then(|| cap.row_at(frame) + st.row_lag - 1);
+        let mut next = row_of(images[0].1).map_or(0, |r| r + 1);
+        for &(name, frame) in &images[1..] {
+            let Some(ee) = image(name) else { continue };
+            let upto = row_of(frame).expect("a later image");
+            for row in next..=upto {
+                let slots: Vec<Slot> =
+                    (1..=2).map(|p| if cap.u32(row, &format!("p{p}_wreck_reason")) == 0 { Slot::Riding } else { Slot::Down }).collect();
+                order.follow(&slots);
+            }
+            next = upto + 1;
+            let listed = listed_riders(&ee, st);
+            let wrecks = wrecks(&ee, (st.players)(&ee));
+            for &(p, s) in &listed {
+                assert_eq!(s == Slot::Down, wrecks[p] != 0, "{name}: p{}'s slot holds {s:?}, its wreck reason {}", p + 1, wrecks[p]);
+            }
+            let theirs: Vec<usize> = listed.iter().map(|&(p, _)| p).collect();
+            assert_eq!(order.listed(), &theirs[..], "{name}: the riders' list order");
+            seen += 1;
+        }
+    }
+    if seen > 0 {
+        assert_eq!(seen, 31, "every image but the rides' first");
     }
 }

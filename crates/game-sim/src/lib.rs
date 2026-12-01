@@ -208,6 +208,10 @@ pub struct Sim {
     /// ([`Sim::parked_cars_frame`], [`Sim::parked_cars_sleep`]). Lowered — one seat — steps as before.
     /// The shell's, set every pass, so not in the state hash or on the wire.
     pub parked_cars_held: bool,
+    /// The order the original's collision node lists the riders' bikes in (S513,
+    /// [`node_order`]), which their searches go in: followed every pass from the riders' wrecks and
+    /// put-backs. Not in the state hash or on the wire: online's seats are a Sim each, one rider.
+    pub bike_order: node_order::NodeOrder,
 }
 
 /// On a world that wraps (MD29), the copy of the point `at` nearest `from`, one width over on each
@@ -328,6 +332,7 @@ impl Sim {
             parked_helis: Vec::new(),
             ridden_guests: Vec::new(),
             parked_cars_held: false,
+            bike_order: node_order::NodeOrder::default(),
         }
     }
 
@@ -958,7 +963,9 @@ impl Sim {
         // Rider against rider (S78): every bike's contacts, from where the last tick left them all.
         // On a world that wraps (MD44), each bike against every other's nearest copy. The parked
         // cars' hulls are in the same list (S485): one a bike strikes is woken. The parked planes'
-        // after them (S494).
+        // after them (S494). The bikes are searched in the order the original's list holds them,
+        // which the riders' put-backs move (S513).
+        self.follow_bike_order();
         let (mut lists, parked) = self.bike_contacts_parked(dt, &*world);
         self.parked_struck(&parked);
         let first = self.players() + self.parked_cars.len() + self.parked_planes.len() + self.parked_helis.len();
@@ -1292,6 +1299,7 @@ impl Clone for Sim {
             parked_helis: self.parked_helis.clone(),
             ridden_guests: self.ridden_guests.clone(),
             parked_cars_held: self.parked_cars_held,
+            bike_order: self.bike_order.clone(),
         }
     }
 }
@@ -1811,6 +1819,8 @@ pub mod bike_col;
 /// Rider against rider (S78): the bikes' body rays against each other's frames, and the contacts
 /// resolved in each bike's ground step.
 pub mod rider_contact;
+/// The order the level's collision node lists the riders' bikes in (S513).
+pub mod node_order;
 
 /// Over a seam (MD44): the plane, the riding ragdoll and a wreck's bodies moved by a world's width,
 /// as the rider's chassis is.
