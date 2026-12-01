@@ -5863,11 +5863,10 @@ async fn front_end(args: Args) -> Result<(), String> {
         }
         if shell.front.menu.settings.mods != mods_on || rescan {
             mods_on = shell.front.menu.settings.mods;
-            shell.front.menu.mods_reloaded();
             // B51: every kind again, through start-up's own reader: the tracks and worlds, music
             // packs, trick packs (MD77), and the machine packs' fliers and machines
             let folders = mod_kinds::Folders::of(&args, &shell.front.dir, mods_on);
-            let listed = mod_kinds::read(&mut shell.front.menu, &folders, &rider_stunts);
+            let listed = mod_kinds::reload(&mut shell.front.menu, &folders, &rider_stunts);
             stills = mod_pictures(&mut shell.front.art, folders.listed.as_deref(), &listed);
             // And their songs (MD7): a pack the store installed plays at once.
             if rescan {
