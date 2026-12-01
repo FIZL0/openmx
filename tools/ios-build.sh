@@ -6,7 +6,7 @@
 # Usage: tools/ios-build.sh [cargo args…]   (default: build --release -p openmx --bin openmx)
 set -euo pipefail
 export PATH=$HOME/.cargo/bin:$PATH
-# On a Mac (pages.yml's beta IPA, P201) Xcode has the SDK and the linker: cargo needs nothing more than the target
+# On a Mac (a release's IPA built there, P201) Xcode has the SDK and the linker: cargo needs nothing more than the target
 if [ "$(uname)" = Darwin ]; then
     export IPHONEOS_DEPLOYMENT_TARGET=15.0 CARGO_TARGET_DIR=${CARGO_TARGET_DIR:-$PWD/target/ios}
     [ $# -gt 0 ] || set -- build --release -p openmx --bin openmx

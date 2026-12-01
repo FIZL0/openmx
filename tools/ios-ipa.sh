@@ -14,7 +14,7 @@ for a; do
         *) out=$a ;;
     esac
 done
-[[ $out == /* ]] || out=$PWD/$out  # not realpath -m: a Mac's has no -m (pages.yml's beta IPA)
+[[ $out == /* ]] || out=$PWD/$out  # not realpath -m: a Mac's has no -m (when built on a Mac)
 build=$(git rev-list --count HEAD)
 # the caller's commit stamp when it has one (tools/release.sh, pages.yml), so the online build id is every platform's
 OPENMX_BUILD=$build OPENMX_COMMIT=${OPENMX_COMMIT:-$(git rev-parse --short HEAD)} tools/ios-build.sh build --release -p openmx --bin openmx $features

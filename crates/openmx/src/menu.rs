@@ -3194,7 +3194,7 @@ pub const BUILD_CORNER: &str = concat!("v", env!("OPENMX_VERSION"), " · ", env!
 pub const VERSION_LINE: &str = concat!("openmx v", env!("OPENMX_VERSION"), " · ", env!("OPENMX_COMMIT"));
 
 /// The splash's corner (F14, opentennis's B660): a release build's tag (`v0.9.5`), else the commit a
-/// beta or local build was made from.
+/// local build was made from.
 pub fn build_label() -> &'static str {
     option_env!("OPENMX_TAG").unwrap_or(env!("OPENMX_COMMIT"))
 }
