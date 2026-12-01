@@ -3476,12 +3476,64 @@ impl InPlane {
         body.collider = self.parked.collision.collider;
     }
 
-    /// The car's step's listeners ([`Stepping`]), `plane` its resolve's other side.
+    /// [`InPlane::search`] among several planes flown together (F75a1,
+    /// [`crate::flight::frames_together`]): `hulls` each plane's where it stood for its search, by
+    /// its place among the car's sides, and `mirrors` the planes' strikes on its hull, each already
+    /// naming its plane's place, at the head of its list. Gives the mirrors of its own entries on
+    /// each hull it struck, by that plane's place.
+    pub fn search_among(
+        &mut self,
+        world: &mut dyn crate::world::World,
+        dt: F,
+        mirrors: &[crate::contact::Contact],
+        hulls: &[(usize, crate::flight_search::Knock<'_>)],
+    ) -> Vec<(usize, Vec<crate::contact::Contact>)> {
+        let Parked { machine, collision, .. } = &mut self.parked;
+        let node = crate::wreck_bike::node_of(&machine.body);
+        let knocks: Vec<(usize, crate::flight_search::Knock<'_>, F)> =
+            hulls.iter().map(|&(k, h)| (k, h, crate::flight_search::knock_distance(&collision.rays, &node, &h))).collect();
+        let (movers, theirs) = collision.search_knocking(&mut machine.body, world, dt, &knocks);
+        self.movers = movers;
+        if !mirrors.is_empty() {
+            let r = &mut collision.record;
+            (r.touching, r.on_object, r.touching_other) = (true, true, true);
+            let mut list: Vec<crate::contact::Contact> = mirrors.to_vec();
+            list.append(&mut r.contacts);
+            list.truncate(r.capacity);
+            r.contacts = list;
+        }
+        machine.touching = collision.record.touching;
+        self.stepped = true;
+        theirs
+    }
+
+    /// Its preforce listener among several planes (F75a1): [`InPlane::preforce`], `planes` its
+    /// resolve's sides by their places.
+    pub fn preforce_among(&mut self, body: &mut crate::prop_contact::Pushed, planes: &mut [crate::prop_contact::Pushed], world: &mut dyn crate::world::World, dt: F, acos: &AcosTable, curve: &CurveTable) {
+        self.listen(body, planes, world, acos, curve, |s| s.preforce(0, dt));
+        let machine = &mut self.parked.machine;
+        machine.controls.driven = machine.human;
+    }
+
+    /// Its force listener among several planes (F75a1): [`InPlane::force`], its list resolved
+    /// against every plane's body.
+    pub fn force_among(&mut self, body: &mut crate::prop_contact::Pushed, planes: &mut [crate::prop_contact::Pushed], world: &mut dyn crate::world::World, h: F, acos: &AcosTable, curve: &CurveTable) {
+        self.listen(body, planes, world, acos, curve, |s| s.force(0, h));
+    }
+
+    /// Its post listener among several planes (F75a1): [`InPlane::post`].
+    pub fn post_among(&mut self, body: &mut crate::prop_contact::Pushed, planes: &mut [crate::prop_contact::Pushed], world: &mut dyn crate::world::World, dt: F, acos: &AcosTable, curve: &CurveTable) {
+        self.listen(body, planes, world, acos, curve, |s| s.post(0, dt));
+        let Parked { machine, collision, .. } = &mut self.parked;
+        collision.record.search_ground = machine.searches_terrain(&mut Through(world));
+    }
+
+    /// The car's step's listeners ([`Stepping`]), `planes` its resolve's other sides.
     #[allow(clippy::too_many_arguments)]
     fn listen(
         &mut self,
         body: &mut crate::prop_contact::Pushed,
-        plane: &mut crate::prop_contact::Pushed,
+        planes: &mut [crate::prop_contact::Pushed],
         world: &mut dyn crate::world::World,
         acos: &AcosTable,
         curve: &CurveTable,
@@ -3498,7 +3550,7 @@ impl InPlane {
                 noise: &mut |_| F::ZERO,
                 struck: Some((collision, movers)),
                 met: None,
-                props: std::slice::from_mut(plane),
+                props: planes,
                 knocks: &[],
             };
             call(&mut s);
@@ -3517,19 +3569,19 @@ impl InPlane {
     /// Its preforce listener, with the frame's `dt`: the controls step, then the driven word a strike
     /// set cleared again with nobody in it.
     pub fn preforce(&mut self, body: &mut crate::prop_contact::Pushed, plane: &mut crate::prop_contact::Pushed, world: &mut dyn crate::world::World, dt: F, acos: &AcosTable, curve: &CurveTable) {
-        self.listen(body, plane, world, acos, curve, |s| s.preforce(0, dt));
+        self.listen(body, std::slice::from_mut(plane), world, acos, curve, |s| s.preforce(0, dt));
         let machine = &mut self.parked.machine;
         machine.controls.driven = machine.human;
     }
 
     /// Its force listener, after the plane's: tires and its list resolved against the plane's body.
     pub fn force(&mut self, body: &mut crate::prop_contact::Pushed, plane: &mut crate::prop_contact::Pushed, world: &mut dyn crate::world::World, h: F, acos: &AcosTable, curve: &CurveTable) {
-        self.listen(body, plane, world, acos, curve, |s| s.force(0, h));
+        self.listen(body, std::slice::from_mut(plane), world, acos, curve, |s| s.force(0, h));
     }
 
     /// Its post listener: the measure, and the next frame's terrain switch.
     pub fn post(&mut self, body: &mut crate::prop_contact::Pushed, plane: &mut crate::prop_contact::Pushed, world: &mut dyn crate::world::World, dt: F, acos: &AcosTable, curve: &CurveTable) {
-        self.listen(body, plane, world, acos, curve, |s| s.post(0, dt));
+        self.listen(body, std::slice::from_mut(plane), world, acos, curve, |s| s.post(0, dt));
         let Parked { machine, collision, .. } = &mut self.parked;
         collision.record.search_ground = machine.searches_terrain(&mut Through(world));
     }
