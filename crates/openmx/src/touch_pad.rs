@@ -83,8 +83,8 @@ enum Place {
     UnderScore(f32),
 }
 
-/// The buttons: which, where, how big (`u`), what they look like. touch.js's `layout`, and the
-/// d-pad, which the browser's pad has not (yet: F89). A touch hits the first one whose box (with
+/// The buttons: which, where, how big (`u`), what they look like. touch.js's `layout`, the
+/// d-pad too (F89). A touch hits the first one whose box (with
 /// its slop) holds it.
 const LAYOUT: [(usize, Place, [f32; 2], Look); PLACED] = [
     (R2, Place::Right { x: 0.35, y: 0.35 }, [1.9, 2.5], Look::Pedal("GAS")),

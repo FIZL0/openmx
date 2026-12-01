@@ -7,6 +7,8 @@
 //   ✕ ○ □ △         0 1 2 3     OK and back in the menus; ○ △ tricks in a ride (✕ □ the trick pack's extras)
 //   CLUTCH / MODIFIER  L1 / R1  the clutch, the third trick button; together the put-back
 //   CAMERA / PAUSE  Select / Start
+//   the small d-pad 12–15       the session markers: ◀ ▶ pick one, ▼ held puts it down, ▲ held rides back (F89, as
+//                               the iPhone's pad, crates/openmx/src/touch_pad.rs)
 // A rider on the original's layout (Settings) has the gas on ✕ and the brake on □, both on the pad too.
 //
 // They show once the game has started (`body[data-state="started"]`) on a touch screen, or after any touch, while no
@@ -65,7 +67,7 @@ for (const e of ['pointerup', 'touchend', 'keydown']) addEventListener(e, gestur
 
 // ---- the pad ----
 // the standard mapping's button indices
-const B = { cross: 0, circle: 1, square: 2, triangle: 3, l1: 4, r1: 5, l2: 6, r2: 7, select: 8, start: 9 };
+const B = { cross: 0, circle: 1, square: 2, triangle: 3, l1: 4, r1: 5, l2: 6, r2: 7, select: 8, start: 9, up: 12, down: 13, left: 14, right: 15 };
 const realPads = navigator.getGamepads?.bind(navigator) ?? (() => []);
 const anyReal = () => [...realPads()].some(g => g && g.connected);
 // The page's animation frames: a button stays down until a frame after the one a poll first saw it in, so a tap
@@ -94,6 +96,8 @@ const css = `
 .touch button::after { content: ''; position: absolute; inset: calc(var(--u) * -.15); border-radius: inherit; }
 .touch button.face { font-size: calc(var(--u) * .5); }
 .touch button.pedal { border-radius: calc(var(--u) * .35); }
+.touch button.arrow { border-radius: calc(var(--u) * .15); width: calc(var(--u) * .72); height: calc(var(--u) * .72);
+  font-size: calc(var(--u) * .34); }
 .touch button.small { border-radius: calc(var(--u) * .3); width: calc(var(--u) * 1.6); height: calc(var(--u) * .7); opacity: .75; }
 /* upright on a touch screen: the game is covered by the hint (a tall desktop window keeps its game) */
 .turn { display: none; }
@@ -126,6 +130,15 @@ const layout = [
   ['l1', `left: calc(var(--l) + var(--u) * .4); top: calc(var(--t) + 12vh)`, 'small', 'CLUTCH'],
   ['select', `left: calc(50% - var(--u) * 2.6); top: calc(var(--t) + var(--u) * .3)`, 'small', 'CAMERA'],
   ['start', `left: calc(50% - var(--u) * .8); top: calc(var(--t) + var(--u) * .3)`, 'small', 'PAUSE'],
+  // F89: the small d-pad over MODIFIER, left of the faces, for the session markers, which live on the d-pad alone:
+  // its right edge 4.4 in (left of BRAKE and □), its foot 1.9 up (over MODIFIER and both slops), 0.72 a cell, as the
+  // iPhone's (touch_pad.rs `DPAD_X`). ◀ and ▶ come last, so on a corner between cells (the slops meet there) the later
+  // button wins the touch and a thumb picks rather than places or rides back.
+  ['up', right(4.4 + 0.72, 1.9 + 2 * 0.72), 'arrow', '▲'],
+  ['down', right(4.4 + 0.72, 1.9), 'arrow', '▼'],
+  // (U+FE0E: iOS draws a bare ◀ ▶ as coloured emoji)
+  ['left', right(4.4 + 2 * 0.72, 1.9 + 0.72), 'arrow', '◀︎'],
+  ['right', right(4.4, 1.9 + 0.72), 'arrow', '▶︎'],
 ];
 const style = document.createElement('style');
 style.textContent = css;

@@ -6,7 +6,7 @@
 //   node touch.mjs <web dir> <out dir> <scratch profile dir>
 //
 // Writes landscape.png and portrait.png into <out dir> and prints one JSON line of what it found:
-// { site, shown, inside, overlaps, small, steer, gas, both, released, tap, scroll, zoom, portrait, keyboard, again }.
+// { site, shown, inside, overlaps, small, steer, gas, both, released, dpadDown, dpadUp, dpadReleased, corner, tap, scroll, zoom, portrait, keyboard, again }.
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -151,6 +151,33 @@ await touch('touchEnd', []);
 await frames();
 await frames();
 found.released = await pad();
+
+// F89: the d-pad is the standard mapping's 12–15: ▼ held stays down frame after frame (the markers' hold), then ▲;
+// where ▲'s and ◀'s slops meet, ◀ takes the touch
+const dn = await centre('[data-b="down"]');
+await touch('touchStart', [{ x: dn.x, y: dn.y, id: 7 }]);
+await frames();
+const held1 = await pad();
+await frames();
+await frames();
+// the buttons down as one plain string, the way web.rs reads fields: "13/13", a frame and three frames in
+found.dpadDown = `${held1.down.join(' ')}/${(await pad()).down.join(' ')}`;
+await touch('touchEnd', []);
+await frames();
+await frames();
+const upc = await centre('[data-b="up"]');
+await touch('touchStart', [{ x: upc.x, y: upc.y, id: 8 }]);
+await frames();
+found.dpadUp = (await pad()).down.join(' ');
+await touch('touchEnd', []);
+await frames();
+await frames();
+found.dpadReleased = (await pad()).down.join(' ');
+found.corner = await evaluate(`(() => {
+  const u = document.querySelector('#touch [data-b="up"]').getBoundingClientRect();
+  const l = document.querySelector('#touch [data-b="left"]').getBoundingClientRect();
+  return document.elementFromPoint(u.left - 2, l.top - 2)?.dataset.b ?? null;
+})()`);
 
 // a quick tap in the stick's area is the menus' click, handed to the canvas
 await evaluate(`window.taps = 0; document.getElementById('screen').addEventListener('pointerdown', () => taps++)`);

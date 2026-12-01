@@ -1,6 +1,6 @@
 //! Where the page's on-screen pad (P197, `web/touch.js`) stands over the frame, so the ride HUD's
 //! radar and the front end's hints are drawn clear of it (P208), and the speedometer moves up to the
-//! top right while it is shown (P304).
+//! top right while it is shown (P304), clear of its small d-pad too (P398, F89).
 //!
 //! The page lists the pad among its gamepads only while it is shown, by the name `Touch controls`
 //! ([`crate::pad::TOUCH_PAD`]); the canvas's poll ([`set`]) notes the window it is laid out in
@@ -42,6 +42,12 @@ const TRIANGLE_TOP: f32 = 6.45 + GAP;
 const TRIANGLE_LEFT: f32 = 2.75 + GAP;
 const SQUARE_TOP: f32 = 5.35 + GAP;
 const SQUARE_LEFT: f32 = 4.0 + GAP;
+/// The small d-pad over MODIFIER, left of the faces (P398 on the iPhone, F89 on the page): its left
+/// edge (4.4 + 3 cells of 0.72 in), top (1.9 + 3 cells up) and foot (1.9 up). It reaches further
+/// left than MODIFIER, but only over it.
+const DPAD_LEFT: f32 = 4.4 + 3.0 * 0.72 + GAP;
+const DPAD_TOP: f32 = 1.9 + 3.0 * 0.72 + GAP;
+const DPAD_FOOT: f32 = 1.9 - GAP;
 /// Along the top, PAUSE's right edge: 0.8 + 1.6 right of the middle.
 const PAUSE_RIGHT: f32 = 0.8 + 1.6 + GAP;
 /// The stick's base at rest: 2.6 across, centred 1.8 in from the bottom left corner.
@@ -86,9 +92,22 @@ impl Room {
     }
 
     /// How far in from the frame's right edge something along the bottom stands clear of the
-    /// pedals, and how far up from the bottom that holds: left of MODIFIER, up to GAS's top.
+    /// pedals, and how far up from the bottom that holds: left of MODIFIER, up to GAS's top. What
+    /// reaches higher than [`Room::under_the_d_pad`] stands left of [`Room::left_of_the_d_pad`] too.
     pub fn left_of_the_pedals(self) -> (f32, f32) {
         (self.across(PEDALS_LEFT), self.up(PEDALS_TOP))
+    }
+
+    /// How far up from the frame's bottom something along it stands under the small d-pad over
+    /// MODIFIER (P398, F89), in frame pixels: under its foot (1.9 up).
+    pub fn under_the_d_pad(self) -> f32 {
+        self.up(DPAD_FOOT)
+    }
+
+    /// How far in from the frame's right edge something stands clear of the d-pad and everything
+    /// right of it, and how far up from the bottom that holds: left of the d-pad, up to its top.
+    pub fn left_of_the_d_pad(self) -> (f32, f32) {
+        (self.across(DPAD_LEFT), self.up(DPAD_TOP))
     }
 
     /// How far down from the frame's top something in its top right corner stands clear of the
@@ -104,8 +123,11 @@ impl Room {
 
     /// How far in from the frame's right edge something in its top right corner reaching `down`
     /// frame pixels from the top stands clear of the faces: left of △, or of □ once it reaches as
-    /// low as □'s top.
+    /// low as □'s top, or of the d-pad once it reaches as low as the d-pad's.
     pub fn left_of_the_faces(self, down: f32) -> f32 {
+        if down > self.frame.1 - self.up(DPAD_TOP) {
+            return self.across(DPAD_LEFT);
+        }
         let wide = down > self.over_the_square();
         self.across(if wide { SQUARE_LEFT } else { TRIANGLE_LEFT })
     }
@@ -144,12 +166,17 @@ mod tests {
         let r = phone();
         let (x, y) = r.left_of_the_pedals();
         assert!((x - 6.8 * 48.75).abs() < 1e-3 && (y - 3.2 * 48.75).abs() < 1e-3, "{x} {y}");
+        // the d-pad: 6.56 in (past MODIFIER's 6.45), from 1.9 up to 4.06 up
+        let (x, y) = r.left_of_the_d_pad();
+        assert!((x - 6.91 * 48.75).abs() < 1e-3 && (y - 4.41 * 48.75).abs() < 1e-3, "{x} {y}");
+        assert!((r.under_the_d_pad() - 1.55 * 48.75).abs() < 1e-3);
         let (x, _) = r.right_of_the_stick();
         assert!((x - 3.3 * 48.75).abs() < 1e-3, "{x}");
         let y = r.over_the_faces();
         assert!((y - (390.0 - 6.8 * 48.75)).abs() < 1e-3, "{y}");
         assert!((r.left_of_the_faces(y) - 3.1 * 48.75).abs() < 1e-3);
         assert!((r.left_of_the_faces(390.0 - 5.7 * 48.75 + 1.0) - 4.35 * 48.75).abs() < 1e-3);
+        assert!((r.left_of_the_faces(390.0 - 4.41 * 48.75 + 1.0) - 6.91 * 48.75).abs() < 1e-3, "down to the d-pad");
         assert!((r.right_of_the_top() - (422.0 + 2.75 * 48.75)).abs() < 1e-3);
     }
 
@@ -161,6 +188,7 @@ mod tests {
         // 4:3 in 844x390: 520x390 centred, its sides 162 in from the window's
         let barred = Room { window: (844.0, 390.0), frame: (520.0, 390.0) };
         assert!((barred.left_of_the_pedals().0 - (6.8 * 48.75 - 162.0)).abs() < 1e-3);
+        assert!((barred.left_of_the_d_pad().0 - (6.91 * 48.75 - 162.0)).abs() < 1e-3);
         assert_eq!(barred.right_of_the_stick().0, 0.0);
         assert!((barred.left_of_the_pedals().1 - 3.2 * 48.75).abs() < 1e-3);
     }

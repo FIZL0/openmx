@@ -337,7 +337,7 @@ fn the_touch_pad_rides_on_a_phone() {
     };
     assert_eq!(field("site"), "false", "the site has no pad: {text}");
     assert_eq!(field("shown"), "true", "a started game on a touch screen shows the pad: {text}");
-    assert_eq!(field("buttons"), "10", "{text}");
+    assert_eq!(field("buttons"), "14", "the ten and the d-pad's four (F89): {text}");
     assert_eq!(field("inside"), "true", "a control off the screen: {text}");
     assert_eq!(field("overlaps"), "0", "controls on top of each other: {text}");
     assert_eq!(field("clear"), "true", "CLUTCH on the score bar, or MODIFIER on the camera's name: {text}");
@@ -356,6 +356,11 @@ fn the_touch_pad_rides_on_a_phone() {
     assert_eq!(down("both"), "[6,7]", "BRAKE is L2, with GAS still held");
     assert_eq!(axes("released"), [0.0, 0.0], "the stick centres when the thumb lifts");
     assert_eq!(down("released"), "[]", "every button up with the fingers");
+    // F89: the d-pad, for the session markers
+    assert_eq!(field("dpadDown"), "13/13", "▼ is 13, and stays down while held: {text}");
+    assert_eq!(field("dpadUp"), "12", "▲ is 12, with ▼ let go: {text}");
+    assert_eq!(field("dpadReleased"), "", "the d-pad up with the finger: {text}");
+    assert_eq!(field("corner"), "left", "where ▲ and ◀ meet, ◀ takes the touch: {text}");
     assert_eq!(field("tap"), "1", "a quick tap on the stick's area clicks the canvas once");
     assert_eq!(text.split("\"scroll\":[").nth(1).unwrap_or("").split(']').next(), Some("0,0,0,0"), "the page scrolled: {text}");
     assert_eq!(field("zoom"), "true", "the viewport still zooms while riding");

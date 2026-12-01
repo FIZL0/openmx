@@ -266,6 +266,11 @@ fn touch_controls((w, h): (f32, f32)) -> Vec<[f32; 4]> {
         right(2.85, 4.2, face, face),
         right(1.6, 5.3, face, face),
     ];
+    // the small d-pad over MODIFIER (P398, F89): ▲ ▼ ◀ ▶
+    let cell = 0.72;
+    for (x, y) in [(4.4 + cell, 1.9 + 2.0 * cell), (4.4 + cell, 1.9), (4.4 + 2.0 * cell, 1.9 + cell), (4.4, 1.9 + cell)] {
+        boxes.push(right(x, y, cell, cell));
+    }
     let (c, r) = (1.8 * u, 1.3 * u);
     boxes.push([c - r, h - c - r, c + r, h - c + r]);
     boxes

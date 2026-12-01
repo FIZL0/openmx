@@ -2201,7 +2201,7 @@ fn touch_controls((w, h): (f32, f32)) -> (Vec<menu::Bounds>, menu::Bounds) {
     let slop = 0.15 * u;
     let right = |x: f32, y: f32, bw: f32, bh: f32| [w - (x + bw) * u - slop, h - (y + bh) * u - slop, bw * u + 2.0 * slop, bh * u + 2.0 * slop];
     let face = 1.15;
-    let thumb = vec![
+    let mut thumb = vec![
         right(0.35, 0.35, 1.9, 2.5),
         right(2.5, 0.35, 1.6, 1.7),
         right(4.35, 0.35, 2.1, 1.2),
@@ -2210,6 +2210,11 @@ fn touch_controls((w, h): (f32, f32)) -> (Vec<menu::Bounds>, menu::Bounds) {
         right(2.85, 4.2, face, face),
         right(1.6, 5.3, face, face),
     ];
+    // the small d-pad over MODIFIER (P398, F89): ▲ ▼ ◀ ▶
+    let cell = 0.72;
+    for (x, y) in [(4.4 + cell, 1.9 + 2.0 * cell), (4.4 + cell, 1.9), (4.4 + 2.0 * cell, 1.9 + cell), (4.4, 1.9 + cell)] {
+        thumb.push(right(x, y, cell, cell));
+    }
     let (c, r) = (1.8 * u, 1.3 * u);
     (thumb, [c - r, h - c - r, 2.0 * r, 2.0 * r])
 }
