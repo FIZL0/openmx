@@ -41,6 +41,13 @@ pub(super) fn read(menu: &mut menu::Menu, folders: &Folders, stunts: &Set) -> Ve
     listed
 }
 
+/// What the front end does on Reload Mods ([`menu::StoreAsk::Reload`]), a removal or the Mods row's
+/// turn: nothing waits any more, and every kind is [`read`] again.
+pub(super) fn reload(menu: &mut menu::Menu, folders: &Folders, stunts: &Set) -> Vec<(String, String)> {
+    menu.mods_reloaded();
+    read(menu, folders, stunts)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -84,8 +91,15 @@ mod tests {
         put(trick.join("mod.json"), r#"{"kind": "tricks", "id": "b51_tricks", "name": "B51 tricks", "riders": [{"rider": "MX", "table": "stunts.ini"}]}"#);
         put(trick.join("stunts.ini"), "[Stunt01]\nName=threesixtyL\n");
 
-        // and Reload reads the folder again
-        let listed = read(&mut menu, &folders, &Set::default());
+        // the batch is in: the main menu's Reload Mods button (Select) asks the shell to reload,
+        // and the shell's answer to that ask is `reload`
+        menu.open(menu::Screen::Main);
+        menu.store_installed("b51", true);
+        assert!(menu.mods_waiting() && menu.reload_button(), "no Reload Mods button");
+        menu.step(menu::Press { select: true, ..menu::Press::default() });
+        assert!(menu.take_store_asks().iter().any(|a| matches!(a, menu::StoreAsk::Reload)), "Reload Mods asked no reload");
+        let listed = reload(&mut menu, &folders, &Set::default());
+        assert!(!menu.mods_waiting(), "the reload left the mods waiting");
         std::fs::remove_dir_all(&mods).ok();
         assert_eq!(listed, [("b51_track".to_string(), "B51 track".to_string())]);
         assert!(in_pick(&menu, "b51_track"), "the map pack is not in the pick");
