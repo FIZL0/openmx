@@ -11052,6 +11052,7 @@ async fn ride(mut args: Args, shell: Option<&mut Shell>) -> Result<Leave, String
                 if round.iter().all(Option::is_none) {
                     break;
                 }
+                pause_input = true;
                 act = front.menu.step_seats(&round.into_iter().map(Option::unwrap_or_default).collect::<Vec<_>>());
             }
             for &(d, p) in &idle_presses {
