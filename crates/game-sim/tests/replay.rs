@@ -12517,9 +12517,10 @@ fn the_train_wrecks_and_carries_the_bike_as_the_original_does() {
 //   meets the bike on the same tick (the truck updates after the bike, `Traffic::frame_late`), is
 //   struck by its body rays and wakes: no wreck in either. Since S251 the woken truck's path mesh
 //   stands down, its rays meet the bike's frame in its own step and push the bike on that frame and
-//   every one after (`Sim::cars_among`), and every lane agrees through tick 50. It parts on 51, when
-//   the rear wheel lands on the truck's f.col and a fourth mirror joins the list: the force before
-//   the resolve is not the original's (`research/oracle.txt` S251).
+//   every one after (`Sim::cars_among`). Since S505 the wheel probe meets the truck's f.col only once
+//   the bike's nearby search has been gathered afresh after the wake (`Ride::nearby_trucks`): on tick
+//   51 the original's list is the one gathered before the wake, its rear wheel stands on the ground,
+//   and its four mirrors are the port's (`research/oracle.txt` S505). Every lane agrees to the end.
 //
 //   S251's recording (`research/s251`), then `context/capture/s251/ctruck.csv` copied to s207's:
 //
@@ -12544,7 +12545,7 @@ const S207_RIDES: [(&str, &str, &[u32], &str, &str, u64, Option<(u64, u8)>, Opti
     ("truck", "Tracks\\free09.res", &[0x34, 0x34, 0x8, 0x8, 0x0], FREERIDE_PHY, FREERIDE_MODEL, 106, Some((105, 2)), Some((105, 2))),
     ("rails", "Tracks\\free06.res", &S89_RIDER, "race250p.phy", "250_motoxxx", 99, Some((98, 1)), Some((98, 1))),
     ("beside", "Tracks\\free06.res", &S89_RIDER, "race250p.phy", "250_motoxxx", u64::MAX, None, None),
-    ("ctruck", "Tracks\\free06.res", &S89_RIDER, "race250p.phy", "250_motoxxx", 51, None, None),
+    ("ctruck", "Tracks\\free06.res", &S89_RIDER, "race250p.phy", "250_motoxxx", u64::MAX, None, None),
 ];
 
 /// [`in_the_world_with_cars`] on any track: its props, the state's path cars attached after them, the

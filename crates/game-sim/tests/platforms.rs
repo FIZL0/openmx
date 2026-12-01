@@ -465,8 +465,10 @@ const RIDERS_DIGEST: u64 = 0x3b39293d65385ce2;
 /// 13616 since S467: each rider's body driver carries the 360's clip-start count it last saw (a
 /// byte, four riders).
 /// 13648 since S478: and its held-360 clocks (two floats, four riders).
-const RIDERS_WIRE_DIGEST: u64 = 0x55bbb84410a876af;
-const RIDERS_WIRE_LEN: usize = 13648;
+/// 13680 since S505: each ride's woken trucks its nearby search took in (`Ride::nearby_trucks`),
+/// empty (a length, four riders).
+const RIDERS_WIRE_DIGEST: u64 = 0xba2a5e0026f6022f;
+const RIDERS_WIRE_LEN: usize = 13680;
 
 /// The riders' run: every tick's hash, and the session at the end. Rolled back over, eight ticks deep,
 /// every 50 ticks — rider 1's pad (one of the `Sim`'s own) and rider 3's (one with no pad here) guessed

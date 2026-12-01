@@ -937,6 +937,12 @@ pub struct Ride {
     /// first time the bike searches a world that hands over its props or plants; `None` until then, and
     /// the hash walk leaves it out then, so a ride with nothing solid about it hashes as before.
     pub nearby: Option<Box<broad_phase::Search>>,
+    /// **The woken trucks the nearby search holds** (S505): the cars whose `f.col` was physical when
+    /// the list was last gathered afresh ([`Ride::gather_nearby`]). The wake files the `f.col`, but the
+    /// bike's search takes it in only on its next whole gather, once the rays have left the bound: on
+    /// S207 ctruck's tick 51 the original's list is the one gathered before the wake, and the wheel
+    /// probe never tries the truck. Empty in every ride no truck woke near.
+    pub nearby_trucks: Vec<usize>,
     /// **The knockable props, lent for the frame** (S210, [`crate::prop_wheel`]): the wheel probe
     /// searches them after the scene, wakes what it strikes, and a wheel on one reads the prop's
     /// motion. The [`crate::Sim`] lends them before the bike's frame and takes them back after it, so
@@ -1020,6 +1026,7 @@ impl Ride {
             mxvatv: None,
             back_search: None,
             nearby: None,
+            nearby_trucks: Vec::new(),
             props: None,
             parked: Vec::new(),
         };
@@ -1964,9 +1971,14 @@ impl Ride {
         });
         let ignore: &[u32] = if ghost { &[flight_search::GHOST] } else { &[] };
         let set = self.props.as_deref().map(|l| &l.0);
+        let was = (search.built, search.centre, search.bound);
         crate::prop_wheel::riding(set, |knocks, _| {
             flight_search::refresh_knocked(props, trees, knocks, bounds, rays, &node, search, ignore);
         });
+        // A whole gather (not only the distances measured again) takes in the trucks woken now.
+        if (search.built, search.centre, search.bound) != was {
+            self.nearby_trucks = self.props.as_deref().map(|l| crate::truck_wheel::woken(&l.1)).unwrap_or_default();
+        }
     }
 }
 
@@ -2039,15 +2051,16 @@ impl crate::contact_search::Search for SolidSweep<'_> {
 /// of their own and merged a segment at a time. The woken trucks lent with them (S208,
 /// [`crate::truck_wheel`]) are searched after the props, on the same record, their path meshes stood
 /// down for the scene's search; a contact on one names the truck as its owner, and a truck struck
-/// lying at rest is woken again (R19).
-fn wheel_hits(rays: &flight_search::Rays, m: &Mat4, nearby: &mut Option<Box<broad_phase::Search>>, world: &mut dyn World,
-              lent: Option<&mut crate::prop_wheel::Lent>) -> (Vec<WheelHit>, F) {
+/// lying at rest is woken again (R19). Only the trucks the bike's list holds (`listed`,
+/// [`Ride::nearby_trucks`]) are tried (S505).
+fn wheel_hits(rays: &flight_search::Rays, m: &Mat4, nearby: &mut Option<Box<broad_phase::Search>>, listed: &[usize],
+              world: &mut dyn World, lent: Option<&mut crate::prop_wheel::Lent>) -> (Vec<WheelHit>, F) {
     let (props, trucks) = match lent {
         Some(crate::prop_wheel::Lent(set, trucks)) => (Some(set), Some(trucks)),
         None => (None, None),
     };
     let stood_down = trucks.as_deref().map(|t| t.stand_down(world)).unwrap_or_default();
-    let (hits, near) = wheel_hits_in(rays, m, nearby, world, props, trucks);
+    let (hits, near) = wheel_hits_in(rays, m, nearby, listed, world, props, trucks);
     for h in stood_down {
         crate::traffic::show(world, h);
     }
@@ -2055,8 +2068,8 @@ fn wheel_hits(rays: &flight_search::Rays, m: &Mat4, nearby: &mut Option<Box<broa
 }
 
 /// [`wheel_hits`], with the trucks' path meshes out of `world`.
-fn wheel_hits_in(rays: &flight_search::Rays, m: &Mat4, nearby: &mut Option<Box<broad_phase::Search>>, world: &mut dyn World,
-                 props: Option<&mut crate::prop_set::PropSet>, trucks: Option<&mut crate::truck_wheel::Trucks>) -> (Vec<WheelHit>, F) {
+fn wheel_hits_in(rays: &flight_search::Rays, m: &Mat4, nearby: &mut Option<Box<broad_phase::Search>>, listed: &[usize],
+                 world: &mut dyn World, props: Option<&mut crate::prop_set::PropSet>, trucks: Option<&mut crate::truck_wheel::Trucks>) -> (Vec<WheelHit>, F) {
     let node = rider_contact::node(m);
     // The knockable props are in the bike's list (F8): the probe meets each where the list names it,
     // interleaved with the scene's, a contact on one naming the prop as its owner.
@@ -2097,7 +2110,7 @@ fn wheel_hits_in(rays: &flight_search::Rays, m: &Mat4, nearby: &mut Option<Box<b
             return (hits, near);
         }
         let mut record = record;
-        let on = on_after(Vec::new(), trucks.map(|t| crate::truck_wheel::search(rays, m, t, &mut record)));
+        let on = on_after(Vec::new(), trucks.map(|t| crate::truck_wheel::search(rays, m, t, listed, &mut record)));
         // The record's contacts as they stand after the props and the trucks: one of theirs in place
         // of the scene's one on its segment when nearer, or after them on a segment the scene left free.
         let hits: Vec<WheelHit> = record
@@ -2135,7 +2148,11 @@ fn wheel_hits_in(rays: &flight_search::Rays, m: &Mat4, nearby: &mut Option<Box<b
     let mut ray = crate::ray_probe::Record { listed: true, capacity: rays.segments.len(), one_per_ray: true, ..Default::default() };
     crate::ray_probe::clear(&mut 0, &mut ray);
     let found = props.map(|set| crate::prop_wheel::search(rays, m, set, &mut ray)).unwrap_or_default();
-    let found = on_after(found.on, trucks.map(|t| crate::truck_wheel::search(rays, m, t, &mut ray)));
+    // No kept list in a world that only answers `solid`: every woken truck is tried.
+    let found = on_after(found.on, trucks.map(|t| {
+        let all = crate::truck_wheel::woken(t);
+        crate::truck_wheel::search(rays, m, t, &all, &mut ray)
+    }));
     let hits = (0..b.count)
         .filter_map(|i| {
             let from = rays.segments[i].from.to_bits();
@@ -2442,7 +2459,7 @@ impl Ride {
         }
         let Ride {
             mv: ride, chassis, engine, air, front, rear, origin, node, held, near, touching, stunt,
-            drag_halved, tricks, mxvatv, rear_material, nearby, props, impact, struck_stadium, ..
+            drag_halved, tricks, mxvatv, rear_material, nearby, nearby_trucks, props, impact, struck_stadium, ..
         } = self;
         *touching = false;
         // MX vs. ATV's moves (MD16), only for a bike a trick pack is laid over.
@@ -2808,7 +2825,7 @@ impl Ride {
             rear.w.swept_contact = 0;
 
             calls.push(mv::Call::Contacts(s.dt));
-            let movers = contacts(&out.chassis, front, rear, near, touching, rear_material, nearby, scenery, s.dt, world,
+            let movers = contacts(&out.chassis, front, rear, near, touching, rear_material, nearby, nearby_trucks, scenery, s.dt, world,
                                   props.as_deref_mut());
 
             for (side, wh) in [(Side::Front, &mut *front), (Side::Rear, &mut *rear)] {
@@ -2997,10 +3014,10 @@ impl Ride {
 /// ([`Ride::sweep_back`]) ran before them.
 #[allow(clippy::too_many_arguments)] // the substep's state, and the bike's kept search
 fn contacts(m: &Mat4, front: &mut Wheel, rear: &mut Wheel, near: &mut F, touching: &mut bool, rear_material: &mut u8,
-            nearby: &mut Option<Box<broad_phase::Search>>, scenery: bool, dt: F, world: &mut dyn World,
+            nearby: &mut Option<Box<broad_phase::Search>>, listed: &[usize], scenery: bool, dt: F, world: &mut dyn World,
             props: Option<&mut crate::prop_wheel::Lent>) -> Vec<(u32, crate::traffic::Moving)> {
     let rays = wheel_rays(&front.w, &rear.w);
-    let (hits, wheel_near) = wheel_hits(&rays, m, nearby, world, props);
+    let (hits, wheel_near) = wheel_hits(&rays, m, nearby, listed, world, props);
     let look = !hits.is_empty();
     let cs: Vec<chassis::Contact> = hits
         .iter()
@@ -3274,6 +3291,14 @@ impl State for Ride {
                 }
                 w.f("bound", n.bound);
                 w.u32("found", n.nearby.found.len() as u32);
+            });
+        }
+        // Walked only once a truck is listed, so a ride no truck woke near hashes as before.
+        if !self.nearby_trucks.is_empty() {
+            w.group("nearby_trucks", |w| {
+                for &k in &self.nearby_trucks {
+                    w.u32("car", k as u32);
+                }
             });
         }
     }

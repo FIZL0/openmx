@@ -33,8 +33,12 @@
 //! in reach for the same span ([`PhysicsCar::physical`]); whether the bit drops while the body lies
 //! off before the put-away was not read. The body rays and the sweep do not file the `f.col`; the
 //! truck's own rays meet the bike instead ([`crate::traffic::Traffic::physics_frame_among`], S251).
-//! On S207 ctruck's tick 51 the rear wheel on the `f.col` gives a force before the resolve that is
-//! not the original's (`research/oracle.txt` S251).
+//! The wheel probe searches only the bike's kept list, which takes the `f.col` in on its first whole
+//! gather after the wake (S505, [`woken`], [`crate::ride::Ride::nearby_trucks`]): on S207 ctruck's
+//! tick 51 the original's list is still the one gathered before the wake and its rear wheel stands on
+//! the ground. The port lists every woken truck on a whole gather, not read against the gather's own
+//! box and bound, and measures the `f.col`'s distance where the truck stands now, not where the list
+//! last measured it.
 //!
 //! The trucks are the [`crate::Sim`]'s ([`crate::traffic::Traffic::physics`]), lent to the riding bike
 //! for its frame with the props ([`crate::prop_wheel::Lent`]) and taken back after it.
@@ -113,6 +117,13 @@ impl Trucks {
     pub fn stand_down(&self, world: &mut dyn World) -> Vec<Hidden> {
         self.physical().filter_map(|(k, _)| self.meshes.get(k).copied().flatten()).map(|m| traffic::hide(world, [m, m + 1])).collect()
     }
+}
+
+/// **The trucks a bike's nearby search takes in when it is gathered afresh** (S505): every car
+/// physical now, by its place. The original files the `f.col` in the world's lists at the wake, and
+/// the next whole gather takes it in (when the put-away drops it was not read).
+pub fn woken(trucks: &Trucks) -> Vec<usize> {
+    trucks.physical().map(|(k, _)| k).collect()
 }
 
 /// One truck's `f.col`, where its body stands it.
@@ -194,9 +205,16 @@ fn distance(a: Vf, b: Vf) -> F {
 /// one-a-segment rule. Answers which of the record's contacts are on a truck, with its owner word and
 /// its mesh's material ([`crate::prop_wheel::Found`]'s form). Every truck struck is woken if its body
 /// lies at rest ([`crate::prop_world::Collection::enable`], R19), in the order it was first struck.
-pub fn search(rays: &Rays, at: &Mat4, trucks: &mut Trucks, ray: &mut ray_probe::Record) -> Vec<(usize, u32, u8)> {
+///
+/// Only the cars in `listed` are tried: the trucks the bike's nearby search took in when it was last
+/// gathered afresh ([`crate::ride::Ride::nearby_trucks`], [`woken`]). The wake files the `f.col`, but
+/// the wheel probe searches only the bike's kept list (S505, read on S207 ctruck's tick 51 in the
+/// interpreter: the list gathered before the wake holds the stood-down path mesh and no `f.col`, and
+/// the rear wheel stands on the ground).
+pub fn search(rays: &Rays, at: &Mat4, trucks: &mut Trucks, listed: &[usize], ray: &mut ray_probe::Record) -> Vec<(usize, u32, u8)> {
     let posed: Vec<Posed<'_>> = trucks
         .physical()
+        .filter(|(car, _)| listed.contains(car))
         .filter_map(|(car, p)| {
             let mesh = (*p.shape).as_ref()?;
             let (to_world, centre, radius) = Prop::posed(mesh, &p.pose());

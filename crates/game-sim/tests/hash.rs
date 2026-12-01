@@ -633,7 +633,9 @@ fn the_size_of_the_state_type_is_pinned() {
     // every pass, so not walked and not on the wire.
     // 12608 since S251: the woken cars' strike and node-update lists (`Traffic::stepped`, `probed`,
     // `ticked`), filled and emptied inside a frame, so not walked and not on the wire.
+    // 12632 since S505: the woken trucks the bike's nearby search took in (`Ride::nearby_trucks`),
+    // walked as `nearby_trucks` only while not empty, so the leaves do not move; on the wire.
     #[cfg(target_pointer_width = "64")]
-    assert_eq!(size_of::<Sim>(), 12608, "Sim grew or shrank: does its walk still cover every field?");
+    assert_eq!(size_of::<Sim>(), 12632, "Sim grew or shrank: does its walk still cover every field?");
     assert_eq!(Dump::of(&Sim::new(0)).fields.len(), 909, "the walk's leaf count moved with it");
 }

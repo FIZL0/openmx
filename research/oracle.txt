@@ -6939,11 +6939,30 @@ physics_car_settle    boot 0x003e3c40 (car, f12 dt) the world node's listener: b
 #   - Tick 51 (12070 -> 12071): the force before the resolve, in write order: gravity (0,-400,0) at
 #     0x258064, 0x258128, 0x155c3c, then two wheel adds at 0x25c66c: (-4.17, 0.84, -7.17) and
 #     (-378.88, 38.48, 211.39); then three adds at 0x272a98 of (262.72, -35.31, -148.91) each, the
-#     port's three like mirrors' to the print. The port adds the fourth mirror after them (536.68,
-#     -72.13, -304.18, normal speed -0.5759); the logged stretch of the original has no fourth add. The
-#     port's force before the resolve is (204.90, -297.99, -119.38) against the original's (-375.57,
-#     -277.76, 212.93): its rear wheel is on the truck's f.col there (normal (0.7297, 0.0626, -0.6809))
-#     and pushes the other way. Not settled which: the wheel's force on the f.col or the fourth mirror.
+#     port's three like mirrors' to the print. The port adds the fourth mirror after them (536.68, -72.13,
+#     -304.18, normal speed -0.5759), and so does the original (S505: S251's log was cut short). The port's
+#     rear wheel on the truck's f.col was the difference (S505 below).
+# S505 — the woken truck's f.col is not in the bike's nearby search on S207 ctruck's tick 51 (test
+#   tests/woken_truck_nearby.rs; ride.rs Ride::nearby_trucks, truck_wheel::woken). Run in the interpreter:
+#   S251's image 12066 (image N = csv row N+1), the node update chained 3 times to image 12069 (row 12070's
+#   velocity bit for bit), then once more for row 12071 with every store logged (Ee::log).
+#   - Player 1's bike is 0x01890cd0 (+0x7a4 chassis 0x00876da0; front wheel 0x008770e0, rear 0x00877a00,
+#     +0x1e4 the chassis); wheel probe (+0x7c8) 0x00878720, its record (+0x6c) 0x01970800.
+#   - The bike's nearby search (+0x7bc, 0x00e58a30) holds 35 candidates, centre (3703.07, 240.01, 3098.43),
+#     bound 31.07: the list gathered before the wake (tick 44). It holds the truck's path mesh 0x01dbdee0
+#     (stood down, +0x31 = 0x30) and not the woken truck's f.col 0x01dbf7f0, though
+#     collision_pair_filter(wheel probe, f.col, 0|1) takes the pair. The rays never left the bound, so no
+#     whole gather took the f.col in.
+#   - So the wheel probe's record holds nothing; the front hangs (+0xdc 0) and the rear touches with no
+#     owner (+0xdc 1, +0x1f0 0: the ground under it). Each substep: gravity (0x258064, 0x258128), the rear's
+#     suspension at 0x155c3c, the two wheel_spin_integrate adds at 0x25c66c (front (-4.17, 0.84, -7.17),
+#     rear (-378.88, 38.48, 211.39)), then four mirror adds at 0x272a98, the fourth (536.68, -72.13,
+#     -304.18): force before the resolve (-375.57, -277.76, 212.93), as S251 read.
+#   - The port listed every woken truck for the wheel probe; it now tries only the trucks its last whole
+#     gather took in (Ride::nearby_trucks: every truck physical at that gather). S207 ctruck agrees on every
+#     lane to the end of the capture (was: parts on 51).
+#   - Not read: the gather's own test for the f.col (box, bound, the WITHIN_BOUND flag), and whether the
+#     put-away drops it from a kept list; the port measures its distance where the truck stands now.
 # S252 — every search's strike on a HasPhysics car's path mesh (crates/game-sim/src/world.rs Prop::strike_heard,
 #   flight_search::Scene's prop pair, ragdoll_scene::PathCar::struck, Traffic::heard from frame_late; test
 #   tests/replay.rs a_parked_plane_wakes_the_truck_driving_into_it_as_the_original_does; journal
