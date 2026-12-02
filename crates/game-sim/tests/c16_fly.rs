@@ -2682,7 +2682,7 @@ fn r53_the_originals_node_update_replays_the_bounce() {
             assert!((0..3).all(|i| (got.0[i] - want.0[i]).abs() < 1e-3), "row {f}: {w} {:?} vs the capture's {:?}", got.0, want.0);
         }
     }
-    assert_eq!(asleep_at_end[..3], [360, 361, 363], "the truck slept at the update's end where the capture reads it awake");
+    assert_eq!(asleep_at_end.get(..3), Some(&[360, 361, 363][..]), "the truck slept at the update's end where the capture reads it awake");
 }
 
 /// Prints the Sim beside R53's rows (`--ignored --nocapture`).
