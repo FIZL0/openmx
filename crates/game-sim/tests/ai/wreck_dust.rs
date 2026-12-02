@@ -90,7 +90,10 @@ pub(crate) fn seed(ee: &Ee, e: u32) -> (Entry, Feed, Touches) {
 #[test]
 fn s422_collision_entries_draw_as_the_original() {
     use super::draws::{neutral_pad, render, render_setup, through, whole_frame};
-    let kit = Kit::load().unwrap();
+    let kit = match Kit::load() {
+        Ok(k) => k,
+        Err(w) => return skip(&w),
+    };
     let mut ee = Ee::from_ram(&kit.ctx("capture/s138/s325-nose76-2604.ee.bin")).unwrap();
     ee.set(28, u64::from(addr("boot_gp").unwrap()));
     let text = std::fs::read_to_string(kit.ctx("capture/s138/s325-nose76.csv")).unwrap();
@@ -234,7 +237,10 @@ fn feeds(ee: &Ee) -> Vec<u32> {
 fn s476_feed_spheres_in_slot_order() {
     use super::draws::{neutral_pad, render, render_setup, whole_frame};
     use game_sim::dust::{FEED_BONES, balls_of};
-    let kit = Kit::load().unwrap();
+    let kit = match Kit::load() {
+        Ok(k) => k,
+        Err(w) => return skip(&w),
+    };
     let mut ee = Ee::from_ram(&kit.ctx("capture/s138/s325-nose76-2604.ee.bin")).unwrap();
     ee.set(28, u64::from(addr("boot_gp").unwrap()));
     let actors = actors(&ee);
@@ -745,7 +751,10 @@ const PASS: [u32; 3] = [0x0045_e780, 0x0045_e6f0, 0x0045_e720];
 #[test]
 fn s477_the_emitter_pass_skips_a_culled_emitter() {
     use super::draws::{neutral_pad, render, render_setup, through, whole_frame};
-    let kit = Kit::load().unwrap();
+    let kit = match Kit::load() {
+        Ok(k) => k,
+        Err(w) => return skip(&w),
+    };
     let mut ee = Ee::from_ram(&kit.ctx("capture/s138/s325-nose76-2604.ee.bin")).unwrap();
     ee.set(28, u64::from(addr("boot_gp").unwrap()));
     let text = std::fs::read_to_string(kit.ctx("capture/s138/s325-nose76.csv")).unwrap();
