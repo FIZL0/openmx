@@ -7,6 +7,24 @@ use game_sim::dust::{Ball, Cull, Emitter, Entry, Feed, Kind, Object, Place, Touc
 use ps2_oracle::{Ee, Kit};
 use std::collections::HashSet;
 
+/// S325's nose-dive image, or why the test skips: no `kit.toml` (the merge checkout) or no capture.
+fn s325_nose76() -> Option<(Kit, Ee)> {
+    let kit = match Kit::load() {
+        Ok(k) => k,
+        Err(w) => {
+            skip(&w);
+            return None;
+        }
+    };
+    let state = kit.ctx("capture/s138/s325-nose76-2604.ee.bin");
+    if !state.exists() {
+        skip(&format!("no {}: S325's capture", state.display()));
+        return None;
+    }
+    let ee = Ee::from_ram(&state).unwrap();
+    Some((kit, ee))
+}
+
 /// The two entries' vtables: `CollisionModel` and `ParticleCollisionConstraint`.
 const CM: u32 = 0x0045_e690;
 const PCC: u32 = 0x0045_e660;
@@ -90,8 +108,7 @@ pub(crate) fn seed(ee: &Ee, e: u32) -> (Entry, Feed, Touches) {
 #[test]
 fn s422_collision_entries_draw_as_the_original() {
     use super::draws::{neutral_pad, render, render_setup, through, whole_frame};
-    let kit = Kit::load().unwrap();
-    let mut ee = Ee::from_ram(&kit.ctx("capture/s138/s325-nose76-2604.ee.bin")).unwrap();
+    let Some((kit, mut ee)) = s325_nose76() else { return };
     ee.set(28, u64::from(addr("boot_gp").unwrap()));
     let text = std::fs::read_to_string(kit.ctx("capture/s138/s325-nose76.csv")).unwrap();
     let mut lines = text.lines();
@@ -234,8 +251,7 @@ fn feeds(ee: &Ee) -> Vec<u32> {
 fn s476_feed_spheres_in_slot_order() {
     use super::draws::{neutral_pad, render, render_setup, whole_frame};
     use game_sim::dust::{FEED_BONES, balls_of};
-    let kit = Kit::load().unwrap();
-    let mut ee = Ee::from_ram(&kit.ctx("capture/s138/s325-nose76-2604.ee.bin")).unwrap();
+    let Some((_kit, mut ee)) = s325_nose76() else { return };
     ee.set(28, u64::from(addr("boot_gp").unwrap()));
     let actors = actors(&ee);
     let feeds = feeds(&ee);
@@ -745,8 +761,7 @@ const PASS: [u32; 3] = [0x0045_e780, 0x0045_e6f0, 0x0045_e720];
 #[test]
 fn s477_the_emitter_pass_skips_a_culled_emitter() {
     use super::draws::{neutral_pad, render, render_setup, through, whole_frame};
-    let kit = Kit::load().unwrap();
-    let mut ee = Ee::from_ram(&kit.ctx("capture/s138/s325-nose76-2604.ee.bin")).unwrap();
+    let Some((kit, mut ee)) = s325_nose76() else { return };
     ee.set(28, u64::from(addr("boot_gp").unwrap()));
     let text = std::fs::read_to_string(kit.ctx("capture/s138/s325-nose76.csv")).unwrap();
     let mut lines = text.lines();
