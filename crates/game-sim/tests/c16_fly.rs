@@ -2438,7 +2438,7 @@ const R53_FROM: u32 = 348;
 /// The row the truck wakes on, in the original: the wreck body's collision object its one contact.
 const R53_WAKE: u32 = 358;
 /// The first row the Sim parts from the capture ([`r53_the_sim_parts_from_the_original_on_the_bounce`]).
-const R53_PARTS: u32 = 359;
+const R53_PARTS: u32 = 386;
 /// The plane (the list's first entry, flown by P1), the truck (car vtable 0x0045edac at +0x88), P1's
 /// rider and P2's (the list's type-4 entries) in R53's boot.
 const R53_PLANE: u32 = 0x0060_4740;
@@ -2616,23 +2616,73 @@ fn r53_the_wreck_bike_wakes_the_truck_on_the_originals_row() {
     assert!(at(R53_WAKE + 1).wreck_vel.z() < 0.0 && cap.f(R53_WAKE + 1, "wreck_vel.z") < 0.0, "the wreck bike bounces back on both");
 }
 
-/// **Where the Sim parts from R53's capture** (S506): the first row from 350 (row 358, torn, left
-/// out) where the truck's awake word differs or the wreck body's velocity is 0.1 ft/s off. Not held
-/// past it: on row 359 the original's wreck bike bounces back at -2.31 ft/s and the Sim's at -1.34;
-/// the original's truck takes (0.02, -0.09, -0.04) ft/s off the touch and stays awake to row 363
-/// (asleep 364), the Sim's keeps its own settle's -0.25 down, sleeps on 359, wakes 360 and 362 and
-/// sleeps from 363; the original's second touch wakes it again on row 374, the Sim's wreck bike (by
-/// then 0.3 ft further along `+z`) never does.
+/// **Where the Sim parts from R53's capture** (S506, S510): the first row from 350 (row 358, torn,
+/// left out) where the truck's awake word differs or the wreck body's or the truck's velocity is 0.01
+/// ft/s off. The capture reads the awake word before the tick's sleep test (see
+/// [`r53_the_originals_node_update_replays_the_bounce`]), so a row's word is the truck awake at some
+/// time in its tick: the Sim's awake at the tick's start or end, or its truck moved in it.
+///
+/// Through row 385 the Sim holds the capture within 1e-4 ft/s (bit for bit on 359..=373): the bounce
+/// off the truck on 359 (-2.31 ft/s), the truck awake to 363 and asleep from 364, and its second wake
+/// on 374. On row 386 the truck's `z` speed is 0.05 ft/s short of the original's (-0.125 against
+/// -0.179), the wreck body still within 2e-4.
 #[test]
 fn r53_the_sim_parts_from_the_original_on_the_bounce() {
     let Some(cap) = r53_capture() else { return };
     let Some(ticks) = r53_ride(R53_FROM + 40) else { return };
+    let at = |f: u32| &ticks[(f - R53_FROM - 1) as usize];
+    let off = |a: Vf, b: Vf| (0..3).any(|i| (a.0[i] - b.0[i]).abs() > 0.01);
     let parts = (R53_FROM + 2..R53_FROM + 41).filter(|&f| f != R53_WAKE).find(|&f| {
-        let t = &ticks[(f - R53_FROM - 1) as usize];
-        let want = r53_row(&cap, f, "wreck_vel");
-        t.awake != (cap.u(f, "truck_awake") == 1) || (0..3).any(|i| (t.wreck_vel.0[i] - want.0[i]).abs() > 0.1)
+        let (t, was) = (at(f), at(f - 1));
+        let awake = was.awake || t.awake || t.truck_vel != was.truck_vel;
+        awake != (cap.u(f, "truck_awake") == 1) || off(t.wreck_vel, r53_row(&cap, f, "wreck_vel")) || off(t.truck_vel, r53_row(&cap, f, "truck_vel"))
     });
     assert_eq!(parts, Some(R53_PARTS), "the Sim parts from the capture on another row");
+    // The bounce, the truck's sleep and its second wake, as S510 asked.
+    assert!((at(R53_WAKE + 1).wreck_vel.z() - -2.307).abs() < 1e-3, "the wreck bike bounces back at {} ft/s", at(R53_WAKE + 1).wreck_vel.z());
+    assert!((360..=363).all(|f| cap.u(f, "truck_awake") == 1) && cap.u(364, "truck_awake") == 0, "the original's truck awake to 363");
+    assert!((364..374).all(|f| !at(f).awake && at(f).truck_vel == at(363).truck_vel), "the Sim's truck asleep 364..374");
+    assert!(at(374).awake && cap.u(374, "truck_awake") == 1, "the second touch wakes the truck on row 374 on both");
+}
+
+/// **The original's node update replays R53's bounce** (S510): the node holding the plane's, the
+/// truck's and the wreck bike's collision objects (`0x7a7fd0`, in that order among its four) updated (`0x26f800`) on
+/// `states/r53/r53-348.ram` with each row's frame time gives the capture's wreck body and truck
+/// velocities within 1e-3 ft/s on every row 350..=388 (358, torn, left out). It searches every
+/// object, the sleeping truck's too: on row 358 the truck's own rays strike the wreck bike's hull and
+/// its hit listener wakes it (the enable `0x398c50` from `0x15ad28`) before anything is resolved.
+///
+/// The truck's awake word (its body's `+0`) at the update's end is 0 on rows 360, 361 and 363, where
+/// the capture reads 1: each wake sets the controller's woken word (car `+0x50 +0x1b0`) that holds off
+/// the rest test (`0x15b400`), each substep clears it (`0x15af5c`), and the rest test after the step
+/// puts the truck to sleep (`0x15b8c0`). The capture reads the word before that sleep.
+#[test]
+fn r53_the_originals_node_update_replays_the_bounce() {
+    const NODE_UPDATE: u32 = 0x0026_f800;
+    const R53_NODE: u32 = 0x007a_7fd0;
+    let Some(cap) = r53_capture() else { return };
+    let Some(mut ee) = r53_image() else { return };
+    let part = ee.u32_at(R53_P2 + 0x7a8);
+    let objects = [R53_PLANE, R53_TRUCK].map(|m| ee.u32_at(m + 0x170)).into_iter().chain([ee.u32_at(part + 0x120)]).collect::<Vec<_>>();
+    let held: Vec<u32> = (0..ee.u32_at(R53_NODE + 0x30)).map(|k| ee.u32_at(ee.u32_at(R53_NODE + 0x38) + 4 * k)).collect();
+    let places: Vec<Option<usize>> = objects.iter().map(|o| held.iter().position(|h| h == o)).collect();
+    assert!(places.windows(2).all(|p| matches!(p, [Some(a), Some(b)] if a < b)), "the node {held:x?} holds the plane's, the truck's and the wreck bike's {objects:x?} in that order");
+    let (wreck, truck) = (ee.u32_at(part + 0x110), ee.u32_at(R53_TRUCK + 0x160));
+    let mut asleep_at_end = Vec::new();
+    for f in R53_FROM + 1..=R53_FROM + 40 {
+        ee.call(NODE_UPDATE, &[u64::from(R53_NODE)], &[cap.f(f, "dt")], 2_000_000_000);
+        if ee.u32_at(truck) == 0 && cap.u(f, "truck_awake") == 1 {
+            asleep_at_end.push(f);
+        }
+        if f == R53_FROM + 1 || f == R53_WAKE {
+            continue;
+        }
+        for (got, w) in [(quad(&ee, wreck + 0x70), "wreck_vel"), (quad(&ee, truck + 0x70), "truck_vel")] {
+            let want = r53_row(&cap, f, w);
+            assert!((0..3).all(|i| (got.0[i] - want.0[i]).abs() < 1e-3), "row {f}: {w} {:?} vs the capture's {:?}", got.0, want.0);
+        }
+    }
+    assert_eq!(asleep_at_end[..3], [360, 361, 363], "the truck slept at the update's end where the capture reads it awake");
 }
 
 /// Prints the Sim beside R53's rows (`--ignored --nocapture`).
