@@ -6,3 +6,4 @@ test = "cargo test"   # the gate: `done` and every merge run it
 slots = 3
 notes = ".runner"            # the runner's own files here: git-ignore it
 auto_audit = false
+auto_release = { "every" = 20, "idle" = true }
