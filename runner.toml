@@ -1,0 +1,8 @@
+# agent-runner's settings for this repo (written by `agent-runner setup`). Every key is optional;
+# see docs/REFERENCE.md#runnertoml in agent-runner for all of them.
+
+[run]
+test = "cargo test"   # the gate: `done` and every merge run it
+slots = 3
+notes = ".runner"            # the runner's own files here: git-ignore it
+auto_audit = false
