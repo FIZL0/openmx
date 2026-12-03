@@ -944,8 +944,9 @@ impl Sim {
     pub fn step_all_posed(&mut self, dt: F, controls: &[Controls], world: &mut dyn World,
                           pose: &mut dyn FnMut(usize, &mut rider::Rider, &Controls)) -> Vec<crate::rider::Frame> {
         assert_eq!(controls.len(), self.players(), "one set of controls per player");
-        // The other seats' wreck bikes' strikes on this Sim's riders (S511), spent this tick.
-        let handed = std::mem::take(&mut self.struck_wrecks);
+        // The other seats' wreck bikes' strikes on this Sim's riders (S511), spent this tick; with a
+        // plane flown they are left to the plane lane's walk ([`Sim::step_flown_riders`]).
+        let handed = if self.plane.is_some() { Vec::new() } else { std::mem::take(&mut self.struck_wrecks) };
         if (self.others.is_empty() && !self.parks_fliers_or_cars()) || self.plane.is_some() {
             return vec![self.step(dt, &controls[0], world)];
         }
