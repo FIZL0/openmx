@@ -565,9 +565,10 @@ impl Sim {
             // repeat.
             let mut riders: Vec<&mut crate::rider::Rider> = self.others.iter_mut().map(|p| &mut p.rider).collect();
             let (downed, wrecked_cars) = wreck_plane::search_downed_parked(&mut riders, plane, &cars, dt, world, &mut met);
-            // The parked cars step in the plane's world (S489): a car woken this tick steps in it, but
-            // sleeps at the earliest after the next (S487).
-            let was_awake: Vec<bool> = self.parked_cars.iter().map(car::Parked::awake).collect();
+            // The parked cars step in the plane's world (S489). A car woken by this frame's searches
+            // steps in it and may sleep after it (S510): R53's oracle sets the controller's woken word
+            // (car +0x50 +0x1b0, which holds off the rest test 0x15b400) in the enable, but each
+            // substep clears it (0x15af5c), so the truck woken on row 361 by its own rays sleeps on it.
             for (p, _) in self.parked_cars.iter_mut().zip(&wrecked_cars).filter(|(_, s)| **s) {
                 p.struck();
             }
@@ -596,8 +597,7 @@ impl Sim {
             // The original steps its bike world after the plane's post every tick (S99's clock), so
             // the other riders ride on while player 1 flies (B9a).
             self.parked_from_plane(&met, &wrecked_cars);
-            let resting: Vec<bool> =
-                self.parked_cars.iter().zip(stepped.iter().zip(&was_awake)).map(|(p, (s, a))| *s && *a && p.machine.at_rest(&p.car)).collect();
+            let resting: Vec<bool> = self.parked_cars.iter().zip(&stepped).map(|(p, s)| *s && p.machine.at_rest(&p.car)).collect();
             self.step_flown_riders(dt, std::mem::take(&mut met.struck), lists, world, &mut prop_movers);
             self.parked_cars_sleep(&resting);
             // The props' step after the riders, as on the ground: the plane its striker 0 and the
