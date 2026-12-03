@@ -1136,7 +1136,7 @@ fn a_car_on_its_roof_is_put_back_on_its_wheels() {
             let start = Vf::new(4020.0, gp.y() + 12.0, 2357.0, 1.0);
             let mut m = Machine::new(&car, &model, start, Vf::new(0.0, 0.0, -1.0, 0.0), Vf::new(0.0, -1.0, 0.0, 0.0));
             m.drive(true);
-            let mut c = game_sim::car::collision_of_model(&car, &model, &m.body, Rays::of(&rays));
+            let mut c = game_sim::car::collision_of_model(&car, &model, &m.body, Vf::new(0.0, 0.0, -1.0, 0.0), Vf::new(0.0, -1.0, 0.0, 0.0), Rays::of(&rays));
             c.refresh(&m.body, g);
             c.record.search_ground = m.searches_terrain(g);
             let dt = F(1.0 / 30.0);
