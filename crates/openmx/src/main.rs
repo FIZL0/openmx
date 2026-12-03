@@ -14192,6 +14192,14 @@ async fn ride(mut args: Args, shell: Option<&mut Shell>) -> Result<Leave, String
                 }
             };
             let mut waited = Duration::ZERO;
+            // The scale the GPU-timed ladder climbs back to: whole when the scale is Auto; under the
+            // Auto preset (P399), its fixed scale, once its timing is through for the ride, so a
+            // phone that throttles later steps down from there; none for a scale picked by hand.
+            let ladder_top = match render_scale {
+                None => Some(1.0),
+                Some(f) if tuning && tune.done && !args.render_scale_asked && front.as_deref().is_some_and(|f| f.menu.settings.video_auto) => Some(f),
+                Some(_) => None,
+            };
             let out = match (&mut offscreen, window.as_mut().and_then(|w| w.gpu())) {
                 (Some((r, texture)), _) => {
                     let t = texture.take().filter(|t| (t.width(), t.height()) == (fw, fh)).unwrap_or_else(|| r.offscreen(fw, fh));
@@ -14229,7 +14237,8 @@ async fn ride(mut args: Args, shell: Option<&mut Shell>) -> Result<Leave, String
                     second.gpu(w.renderer.timed(), &gpu_times, w.renderer.gpu_misses());
                     let cpu = scale_frame_at.map_or(Duration::ZERO, |(t, w)| spent.duration_since(t).saturating_sub(w));
                     scale_frame_at = Some((spent, waited));
-                    if render_scale.is_none() {
+                    if let Some(top) = ladder_top {
+                        auto_scale.under(top);
                         let was = w.renderer.render_scale;
                         w.renderer.render_scale = match w.renderer.timed() {
                             true => gpu_times.iter().fold(was, |_, &(t, at)| auto_scale.gpu(t, at)),
@@ -14237,6 +14246,15 @@ async fn ride(mut args: Args, shell: Option<&mut Shell>) -> Result<Leave, String
                         };
                         if w.renderer.render_scale != was {
                             println!("render scale: {} (auto)", w.renderer.render_scale);
+                        }
+                    } else {
+                        auto_scale.stop();
+                        if let Some(f) = render_scale
+                            && w.renderer.render_scale != f
+                        {
+                            // The ladder stopped (the Auto preset turned off): the fixed scale again.
+                            w.renderer.render_scale = f;
+                            println!("render scale: {f} (settings)");
                         }
                     }
                     if shooting {
