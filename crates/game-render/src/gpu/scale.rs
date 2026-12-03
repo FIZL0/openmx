@@ -47,6 +47,9 @@ pub fn scaled(size: (u32, u32), scale: f32) -> (u32, u32) {
 #[derive(Clone, Debug)]
 pub struct AutoScale {
     pub scale: f32,
+    /// The most it climbs back to: whole, or the Auto preset's scale (P399), which it steps down
+    /// from while the GPU is over budget.
+    top: f32,
     budget: Duration,
     sum: Duration,
     frames: u32,
@@ -62,7 +65,22 @@ const CLIMB: f32 = 0.85;
 impl AutoScale {
     /// A scale that aims to keep the GPU's part of a frame under `budget` (a refresh, say).
     pub fn new(budget: Duration) -> AutoScale {
-        AutoScale { scale: 1.0, budget, sum: Duration::ZERO, frames: 0, late: false }
+        AutoScale { scale: 1.0, top: 1.0, budget, sum: Duration::ZERO, frames: 0, late: false }
+    }
+
+    /// The scale it climbs back to, at most (P399): whole when the scale is Auto, the preset's when
+    /// the Auto preset fixed one. A new top starts it over there.
+    pub fn under(&mut self, top: f32) {
+        let top = quantise(top);
+        if top != self.top {
+            (self.top, self.scale, self.sum, self.frames, self.late) = (top, top, Duration::ZERO, 0, false);
+        }
+    }
+
+    /// The ladder is not running (a scale picked by hand): the next [`AutoScale::under`] starts it
+    /// over from its top, not from where it stopped.
+    pub fn stop(&mut self) {
+        self.top = f32::NAN;
     }
 
     /// One frame's GPU time, timed on the GPU, and the scale it was drawn at (a frame or few back,
@@ -95,9 +113,10 @@ impl AutoScale {
         if mean > budget {
             // To the scale whose pixels fit the budget, a little under.
             let to = self.scale * (budget / mean).sqrt() * 0.95;
-            self.scale = quantise(to.min(self.scale - STEP)).max(AUTO_MIN);
-        } else if self.scale < 1.0 {
-            let up = quantise(self.scale + STEP);
+            // Not under half, nor under a top already below it.
+            self.scale = quantise(to.min(self.scale - STEP)).max(AUTO_MIN.min(self.top));
+        } else if self.scale < self.top {
+            let up = quantise(self.scale + STEP).min(self.top);
             if mean * (up / self.scale).powi(2) < budget * CLIMB {
                 self.scale = up;
             }
@@ -302,6 +321,52 @@ mod tests {
         for _ in 0..WINDOW * 4 {
             auto.gpu(budget.mul_f32(0.7), 1.0);
         }
+        assert_eq!(auto.scale, 1.0);
+    }
+
+    /// P399: the iPhone 15 Pro on world_ultra, the Auto preset's 75% fixed, throttled to a GPU of
+    /// 32-35 ms a frame against a 60 Hz budget: the ladder steps down from 75%, and climbs back to
+    /// it, never past, once the GPU cools.
+    #[test]
+    fn the_ladder_steps_down_from_the_presets_scale_and_back_to_it() {
+        let budget = Duration::from_secs_f32(0.8 / 60.0);
+        let mut auto = AutoScale::new(budget);
+        auto.under(0.75);
+        assert_eq!(auto.scale, 0.75);
+        // At 75% the GPU takes 33 ms: its full-size cost is that over the pixels.
+        let hot = Duration::from_millis(33).div_f32(0.75 * 0.75);
+        for _ in 0..WINDOW * 4 {
+            let at = auto.scale;
+            auto.gpu(hot.mul_f32(at * at), at);
+        }
+        assert_eq!(auto.scale, AUTO_MIN);
+        // Cool again, at a third of the budget at full size: back to 75% and no further.
+        let cool = budget / 3;
+        for _ in 0..WINDOW * 40 {
+            let at = auto.scale;
+            auto.gpu(cool.mul_f32(at * at), at);
+        }
+        assert_eq!(auto.scale, 0.75);
+        // A top under half is its own floor.
+        auto.under(0.4);
+        for _ in 0..WINDOW * 4 {
+            auto.gpu(hot, 0.4);
+        }
+        assert_eq!(auto.scale, 0.4);
+        // Stopped and started again under the same top: from the top, not where it stopped.
+        auto.stop();
+        auto.under(0.4);
+        assert_eq!(auto.scale, 0.4);
+        auto.under(0.75);
+        for _ in 0..WINDOW {
+            auto.gpu(hot, 0.75);
+        }
+        assert_eq!(auto.scale, AUTO_MIN);
+        auto.stop();
+        auto.under(0.75);
+        assert_eq!(auto.scale, 0.75);
+        // Back to an Auto scale: whole again, climbing to whole.
+        auto.under(1.0);
         assert_eq!(auto.scale, 1.0);
     }
 
