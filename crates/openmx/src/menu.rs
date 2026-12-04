@@ -6983,9 +6983,21 @@ impl Menu {
     }
 
     /// The trick packs in the mods folder (MD77), in the folder's order, for the Ride tab: a row
-    /// each. A store install lists at once, as the shell reads the folder again.
+    /// each. A store install lists at once, as the shell reads the folder again. B51b2: the first
+    /// new pack after a store install of one is turned on when the Tricks row is on Original and no
+    /// pack was ever on, which would leave its tricks out of every ride until the player found that
+    /// row.
     pub fn set_trick_packs(&mut self, packs: Vec<TrickPack>) {
+        let new = packs.iter().find(|p| !self.trick_seen.iter().any(|q| q.id == p.id)).map(|p| p.id.clone());
         self.trick_seen = packs;
+        let Some(id) = new.filter(|_| self.store.trick_install) else { return };
+        self.store.trick_install = false;
+        // A kept list means the player had packs on and chose Original: that stays.
+        if self.settings.tricks == Tricks::Original && self.settings.trick_packs.is_empty() {
+            let ids = self.trick_pack_ids();
+            self.settings.toggle_trick_pack(&id, &ids);
+            self.changed = true;
+        }
     }
 
     /// The trick packs the Ride tab lists (MD77).
