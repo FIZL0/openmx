@@ -112,6 +112,11 @@ fn the_shipped_table_is_the_save_states() {
 #[test]
 fn the_builder_is_the_originals() {
     let states = states();
+    // The address table needs the kit too: look it up only once a state is there, so a checkout
+    // with no kit.toml (a merge gate's) skips instead of failing.
+    if states.is_empty() {
+        return;
+    }
     let build = addr("binding_table_build").unwrap();
     let mut built = 0;
     for (name, mut ee) in states {
