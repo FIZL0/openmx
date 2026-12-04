@@ -503,10 +503,12 @@ fn prove(
     name: &str,
     n: u32,
     seed: u64,
-    at: u32,
+    function: &str,
     mut apply: impl FnMut(&mut State, &[u32]) -> Result<(), String>,
 ) {
     let Some((mut ee, codes)) = harness(&AcosTable::build()) else { return };
+    // Looked up only once the game is there: a checkout with no `kit.toml` skips, not panics (T16).
+    let at = addr(function).unwrap();
     let mut g = Gen(seed);
     for k in 0..n {
         let s = g.state();
@@ -581,7 +583,7 @@ fn the_contact_step_is_the_originals() {
         "contact",
         8000,
         0x0c01,
-        addr("bike_air_state").unwrap(),
+        "bike_air_state",
         |t, _| {
             *tally.entry(path(t)).or_insert(0u32) += 1;
             air::contact(&t.p, &mut t.air, &t.ch, &t.st, &table);
@@ -625,7 +627,7 @@ fn the_preload_step_is_the_originals() {
         "preload",
         8000,
         0x0c02,
-        addr("bike_preload").unwrap(),
+        "bike_preload",
         |t, _| {
             *tally.entry(path(t)).or_insert(0u32) += 1;
             air::preload(&t.p, &mut t.air, &mut t.ch, &t.st);
@@ -666,7 +668,7 @@ fn the_backflip_step_is_the_originals() {
         "backflip",
         8000,
         0x0c03,
-        addr("bike_backflip").unwrap(),
+        "bike_backflip",
         |t, _| {
             *tally.entry(path(t)).or_insert(0u32) += 1;
             air::backflip(&t.p, &mut t.air, &mut t.ch, &t.st);
@@ -712,7 +714,7 @@ fn the_airborne_control_step_is_the_originals() {
         "airborne control",
         8000,
         0x0c04,
-        addr("bike_airborne_control").unwrap(),
+        "bike_airborne_control",
         |t, _| {
             *tally.entry(path(t)).or_insert(0u32) += 1;
             air::airborne_control(&t.p, &mut t.air, &mut t.ch, &t.st);
@@ -741,7 +743,7 @@ fn the_wreck_test_is_the_originals() {
     // Every wreck is counted, because a proof is only worth the branches the generated states reach:
     // the assertion below is what says they reach all of them.
     let mut tally = std::collections::BTreeMap::new();
-    prove("wreck test", 8000, 0x0c05, addr("bike_wreck_test").unwrap(), |t, wrecked| {
+    prove("wreck test", 8000, 0x0c05, "bike_wreck_test", |t, wrecked| {
         *tally.entry(wrecked.first().copied()).or_insert(0u32) += 1;
         // P138's switch: on, the test is this one to the bit; off, it never answers the airborne
         // clause's NoseDive, and differs from on only where on answered that clause — or, since
