@@ -4023,7 +4023,7 @@ async fn ride(mut args: Args, shell: Option<&mut Shell>) -> Result<Leave, String
     // parts each off in turn, to time each by its absence; the line a second says which.
     let parts_cycle = game_render::gpu::PartsCycle::from_folder().map(|c| (c, Instant::now()));
     if let Some((c, _)) = parts_cycle {
-        println!("views parts: none, plants, maps' ground, joins' ground off in turn, {} s each ({})", c.secs, game_render::gpu::PARTS_CYCLE_FILE);
+        println!("views parts: {} off in turn, {} s each ({})", c.names(), c.secs, game_render::gpu::PARTS_CYCLE_FILE);
     }
     // The disc reads, texture decodes and bytes read by the end of the first frame: none should
     // follow.
