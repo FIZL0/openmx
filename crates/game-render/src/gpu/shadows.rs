@@ -711,10 +711,16 @@ impl Renderer {
         }
     }
 
-    /// Each map drawn, depth only, its uniforms at slot `first + map`; how many draws that took.
-    pub(super) fn draw_sun_maps(&self, encoder: &mut wgpu::CommandEncoder, first: usize) -> usize {
+    /// Each map drawn, depth only, its uniforms at slot `first + map`; how many draws that took. Where
+    /// the frame is `timed`, its first and last passes carry the sun maps' timestamps (F96).
+    pub(super) fn draw_sun_maps(&mut self, encoder: &mut wgpu::CommandEncoder, first: usize, timed: Option<usize>) -> usize {
+        let timed = timed.filter(|_| self.sun.bind.is_some() && !self.sun.maps.is_empty());
+        if let (Some(t), Some(k)) = (self.timer.as_mut(), timed) {
+            t.times_shadows(k);
+        }
         let sun = &self.sun;
         let Some(bind) = &sun.bind else { return 0 };
+        let last = sun.maps.len().saturating_sub(1);
         let stride = std::mem::size_of::<InstanceRaw>() as u64;
         let mut draws = 0;
         let mut b = 0;
@@ -728,7 +734,7 @@ impl Renderer {
                     depth_ops: Some(wgpu::Operations { load: wgpu::LoadOp::Clear(0.0), store: wgpu::StoreOp::Store }),
                     stencil_ops: None,
                 }),
-                timestamp_writes: None,
+                timestamp_writes: super::timer::sun_writes(&self.timer, timed, l == 0, l == last),
                 occlusion_query_set: None,
                 multiview_mask: None,
             });

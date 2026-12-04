@@ -418,12 +418,26 @@ const AUTO_SKIP: f32 = 3.0;
 const AUTO_WINDOW: f32 = 2.0;
 const AUTO_SETTLE: f32 = 1.0;
 const AUTO_SPAN: f32 = 16.0;
+/// F96: a frame that took this many of the target's intervals or more missed the display's refresh.
+const MISSED_AT: f32 = 1.5;
+/// F96: the missed frames a 2 s window may have and still hold: an iPhone 15 Pro riding
+/// world_mxu_free at Phone missed 1-3 a second (57-59 fps), which the 93% rule, its slowest 5% left
+/// out, read as holding.
+const AUTO_MISSES: usize = 2;
+/// F96: after the timing is through, the ride is still watched in windows this long, s: a world's
+/// heavier tiles come long after the first 16 s (the iPhone's GPU went from 5 to 14 ms a frame).
+const WATCH_WINDOW: f32 = 10.0;
+/// F96: the missed frames a watched window may have, per second of it, and still hold: 0.6 a
+/// second, 6 in 10 s at 60 fps. Two such windows in a row step one notch cheaper.
+const WATCH_MISSES: f32 = 0.6;
 
 /// The Auto preset in a ride (opentennis's `auto_tune`): after its first seconds, times 2 s windows and
 /// steps one notch cheaper ([`cheaper`]) after each that falls under 93% of 60 fps — or of the
 /// display's rate when that is lower: a phone in Low Power Mode at 30 Hz is not the game's fault —
-/// until two in a row hold, the bottom is reached, or 16 s have been timed. Never steps up; each ride
-/// checks again (a heavier track).
+/// or that misses more than [`AUTO_MISSES`] frames (F96), until two in a row hold, the bottom is
+/// reached, or 16 s have been timed. Then it watches the rest of the ride in 10 s windows, and two in
+/// a row that each miss more than 0.6 frames a second step one notch cheaper too (F96). Never steps
+/// up; each ride checks again (a heavier track).
 #[derive(Default)]
 pub struct Tune {
     /// The ride's time so far, s.
@@ -440,6 +454,17 @@ pub struct Tune {
     pub done: bool,
     /// What it last saw or set: another change (the pause menu's rows) starts its timing over.
     seen: Option<Look>,
+    /// F96: after `done`, the watched window's time so far, s, and its missed frames.
+    watch: (f32, usize),
+    /// F96: watched windows in a row that missed too many frames.
+    watch_bad: u32,
+    /// F96: through for good: the bottom is reached.
+    bottom: bool,
+}
+
+/// The frames in `window` that missed the display's refresh at `target` fps (F96).
+fn missed(window: &[f32], target: f32) -> usize {
+    window.iter().filter(|&&dt| dt >= MISSED_AT / target).count()
 }
 
 /// The rate a window held: its frames over its time, without its slowest 5% (a pipeline's first build
@@ -462,25 +487,31 @@ impl Tune {
         self.played += dt;
         if self.seen.is_some_and(|s| s != look) {
             (self.window, self.held, self.settle) = (Vec::new(), 0, self.played + AUTO_SETTLE);
+            (self.watch, self.watch_bad) = ((0.0, 0), 0);
         }
         self.seen = Some(look);
-        if self.done || self.played < AUTO_SKIP.max(self.settle) {
+        if self.bottom || self.played < AUTO_SKIP.max(self.settle) {
             return None;
         }
         // A hidden page or a paused app: its gap is not a frame.
         if dt > 0.25 {
             self.window.clear();
+            self.watch = (0.0, 0);
             return None;
+        }
+        if self.done {
+            return self.watched(look, dt, target);
         }
         self.window.push(dt);
         self.timed += dt;
         if self.window.iter().sum::<f32>() < AUTO_WINDOW {
             return None;
         }
+        let misses = missed(&self.window, target);
         let fps = held_fps(&mut self.window);
         self.window.clear();
         self.done = self.timed >= AUTO_SPAN;
-        if fps >= target * 0.93 {
+        if fps >= target * 0.93 && misses <= AUTO_MISSES {
             self.held += 1;
             self.done |= self.held >= 2;
             if self.held >= 2 {
@@ -489,12 +520,41 @@ impl Tune {
             return None;
         }
         let Some(c) = cheaper(look) else {
-            println!("auto graphics: {fps:.0} fps of {target:.0} at the cheapest");
-            self.done = true;
+            println!("auto graphics: {fps:.0} fps of {target:.0}, {misses} frames missed in 2 s, at the cheapest");
+            (self.done, self.bottom) = (true, true);
             return None;
         };
-        println!("auto graphics: {fps:.0} fps of {target:.0}: down to {}", name(c));
+        println!("auto graphics: {fps:.0} fps of {target:.0}, {misses} frames missed in 2 s: down to {}", name(c));
         (self.held, self.settle, self.seen) = (0, self.played + AUTO_SETTLE, Some(c));
+        Some(c)
+    }
+
+    /// F96: one frame of the ride after the timing is through: two 10 s windows in a row that each
+    /// miss more than 0.6 frames a second step one notch cheaper.
+    fn watched(&mut self, look: Look, dt: f32, target: f32) -> Option<Look> {
+        self.watch.0 += dt;
+        self.watch.1 += missed(&[dt], target);
+        if self.watch.0 < WATCH_WINDOW {
+            return None;
+        }
+        let (secs, misses) = std::mem::take(&mut self.watch);
+        if misses as f32 <= WATCH_MISSES * secs {
+            self.watch_bad = 0;
+            return None;
+        }
+        self.watch_bad += 1;
+        println!("auto graphics: {misses} frames missed in {secs:.0} s at {}", name(look));
+        if self.watch_bad < 2 {
+            return None;
+        }
+        self.watch_bad = 0;
+        let Some(c) = cheaper(look) else {
+            println!("auto graphics: missing frames at the cheapest");
+            self.bottom = true;
+            return None;
+        };
+        println!("auto graphics: missing frames: down to {}", name(c));
+        (self.settle, self.seen) = (self.played + AUTO_SETTLE, Some(c));
         Some(c)
     }
 }
@@ -699,5 +759,53 @@ mod tests {
         let mut w = vec![1.0 / 60.0; 95];
         w.extend([0.2; 5]);
         assert!((held_fps(&mut w) - 60.0).abs() < 0.01);
+    }
+
+    /// F96: missed frames step Auto down where the 93% rule saw none (an iPhone 15 Pro at 57-59 fps in
+    /// world_mxu_free), in its first 16 s and after them; a hitch now and then does not.
+    #[test]
+    fn auto_steps_down_on_missed_frames() {
+        // `secs` of 60 Hz frames, every `every`th of them a refresh late; the steps taken.
+        let run = |t: &mut Tune, l: &mut Look, every: usize, secs: f32| {
+            let mut steps = 0;
+            for i in 0..(secs * 60.0).round() as usize {
+                let dt = if every > 0 && i % every == every - 1 { 2.0 / 60.0 } else { 1.0 / 60.0 };
+                if let Some(c) = t.frame_time(*l, dt, 60.0) {
+                    *l = c;
+                    steps += 1;
+                }
+            }
+            steps
+        };
+        // Two missed a second (58 fps): the 93% rule alone holds it, the misses step it down.
+        let (mut t, mut l) = (Tune::default(), Preset::Phone.look());
+        assert_eq!(run(&mut t, &mut l, 30, AUTO_SKIP + AUTO_WINDOW + 0.1), 1);
+        assert_eq!(Some(l), cheaper(Preset::Phone.look()));
+        // One missed in 2 s holds.
+        let (mut t, mut l) = (Tune::default(), Preset::Phone.look());
+        assert_eq!(run(&mut t, &mut l, 120, 10.0), 0);
+        assert!(t.done);
+        // After the timing, the world grows heavy: two 10 s windows of misses step one down, then
+        // the step's wait, and a cheaper look that holds stays.
+        let (mut t, mut l) = (Tune::default(), Preset::Phone.look());
+        assert_eq!(run(&mut t, &mut l, 0, 8.0), 0);
+        assert!(t.done);
+        assert_eq!(run(&mut t, &mut l, 0, 30.0), 0);
+        assert_eq!(run(&mut t, &mut l, 40, 10.5), 0);
+        assert_eq!(run(&mut t, &mut l, 40, 10.0), 1);
+        assert_eq!(Some(l), cheaper(Preset::Phone.look()));
+        assert_eq!(run(&mut t, &mut l, 0, 60.0), 0);
+        // A hitch now and then (a world's tile coming in) is not missing frames; nor is one bad window.
+        let (mut t, mut l) = (Tune::default(), Preset::Phone.look());
+        assert_eq!(run(&mut t, &mut l, 300, 120.0), 0);
+        assert_eq!(run(&mut t, &mut l, 40, 10.0) + run(&mut t, &mut l, 0, 10.0) + run(&mut t, &mut l, 40, 10.0), 0);
+        // At the bottom it stops.
+        let mut t = Tune { done: true, ..Tune::default() };
+        let mut l = Preset::Phone.look();
+        while let Some(c) = cheaper(l) {
+            l = c;
+        }
+        assert_eq!(run(&mut t, &mut l, 10, 60.0), 0);
+        assert!(t.bottom);
     }
 }

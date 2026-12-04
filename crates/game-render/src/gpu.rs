@@ -4681,21 +4681,21 @@ impl Renderer {
         };
         let bled = self.bled_sprites(target, frame.sprites);
         let sprites = self.sprites.prepare(&self.device, &self.queue, place, target.size, bled.as_deref().unwrap_or(frame.sprites));
-        let mut scope = self.staged.then(|| self.watched("the sun maps"));
-        let mut encoder = self.device.create_command_encoder(&Default::default());
-        drawn.draws += self.draw_sun_maps(&mut encoder, passes.len());
-        // The roads and ruts under each view, drawn sharp again round any that has moved (V67, V89).
-        self.stage(&mut encoder, &mut scope, "the ground meshes");
-        if let Some(m) = self.ground.as_mut().and_then(|g| g.meshes.as_mut()) {
-            let eyes: Vec<V3> = views.iter().map(|v| v.camera.eye).collect();
-            m.follow(&self.device, &self.queue, &mut encoder, &eyes);
-        }
         let scale = scale::quantise(self.render_scale);
         let bleed = self.bleed();
         let picture = picture_rect(target, bleed);
         let [px, py, pw, ph] = picture;
         let drawn_at = if pw > 0 && ph > 0 && !over { scale } else { 1.0 };
         let timed = self.timer.as_mut().and_then(|t| t.begin(drawn_at));
+        let mut scope = self.staged.then(|| self.watched("the sun maps"));
+        let mut encoder = self.device.create_command_encoder(&Default::default());
+        drawn.draws += self.draw_sun_maps(&mut encoder, passes.len(), timed);
+        // The roads and ruts under each view, drawn sharp again round any that has moved (V67, V89).
+        self.stage(&mut encoder, &mut scope, "the ground meshes");
+        if let Some(m) = self.ground.as_mut().and_then(|g| g.meshes.as_mut()) {
+            let eyes: Vec<V3> = views.iter().map(|v| v.camera.eye).collect();
+            m.follow(&self.device, &self.queue, &mut encoder, &eyes);
+        }
         // The frame's timestamps go on its first and last passes (P346: Metal writes none from an
         // empty pass, so the iPhone timed no frame).
         let timestamps = timer::writes;
@@ -4797,6 +4797,12 @@ impl Renderer {
             Some(t) => t.take(&self.device, &self.queue),
             None => Vec::new(),
         }
+    }
+
+    /// The sun maps' GPU time of each frame [`Renderer::gpu_times`] has read since the last call, timed
+    /// apart from the views (F96); empty where the frames drew none, or the adapter has no timestamps.
+    pub fn gpu_shadow_times(&mut self) -> Vec<std::time::Duration> {
+        self.timer.as_mut().map(timer::Timer::shadows).unwrap_or_default()
     }
 
     /// The frames [`Renderer::gpu_times`] could not time since the last call, and why (P346: the
@@ -7469,6 +7475,52 @@ mod tests {
         eprintln!("{}: {times:?}", gpu.adapter);
         assert_eq!(times.iter().map(|t| t.1).collect::<Vec<_>>(), [1.0, 0.5, 1.0]);
         assert!(times.iter().all(|t| t.0 > std::time::Duration::ZERO && t.0 < std::time::Duration::from_secs(1)));
+    }
+
+    /// F96: where the adapter has timestamps, the sun maps come back timed apart from the views, each
+    /// quality's (Low's several maps put passes between the first and the last, which write none).
+    #[test]
+    fn the_gpu_times_the_sun_maps_apart() {
+        let mut gpu = match Renderer::headless() {
+            Ok(r) => r,
+            Err(e) => {
+                eprintln!("skipped: {e}");
+                return;
+            }
+        };
+        if !gpu.timed() {
+            eprintln!("skipped: {} has no timestamps", gpu.adapter);
+            return;
+        }
+        let (mut scene, assets, camera) = known_scene();
+        let board = scene.models.remove(0);
+        scene.models.clear();
+        let at = M4::placement(board.pos, board.look, board.up);
+        let (w, h) = (64u32, 48u32);
+        let mut light = Lighting::of(&scene);
+        light.sun = v3(0.3, -0.8, 0.4);
+        gpu.set_scene(&scene);
+        gpu.set_sky(None);
+        let texture = gpu.offscreen(w, h);
+        let view = texture.create_view(&Default::default());
+        let target = Target { view: &view, size: (w, h), frame: [0, 0, w, h], scale: 1 };
+        let mut shadows = Vec::new();
+        for quality in [crate::shadow::ShadowQuality::Original, crate::shadow::ShadowQuality::Low, crate::shadow::ShadowQuality::High] {
+            gpu.set_shadows(crate::shadow::Shadows::On, quality);
+            let actors = [Actor { model: "board", at, pose: None, lod_from: None, alpha: 1.0, casts: true }];
+            let views = [View { rect: [0, 0, w, h], camera: &camera, actors: &actors }];
+            gpu.render(&target, &assets, &Scene3 { views: &views, poses: &[], overlay: &[], sprites: &[], light: &light });
+            gpu.finish();
+            gpu.gpu_times();
+        }
+        for _ in 0..3 {
+            gpu.finish();
+            gpu.gpu_times();
+            shadows.extend(gpu.gpu_shadow_times());
+        }
+        eprintln!("{}: {shadows:?}", gpu.adapter);
+        assert_eq!(shadows.len(), 3, "{shadows:?}");
+        assert!(shadows.iter().all(|t| *t > std::time::Duration::ZERO && *t < std::time::Duration::from_secs(1)));
     }
 
     #[test]

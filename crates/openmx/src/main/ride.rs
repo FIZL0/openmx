@@ -7814,6 +7814,7 @@ async fn ride(mut args: Args, shell: Option<&mut Shell>) -> Result<Leave, String
                     // draw's wall time, leaving out frames the CPU made late.
                     let gpu_times = w.renderer.gpu_times();
                     second.gpu(w.renderer.timed(), &gpu_times, w.renderer.gpu_misses());
+                    second.shadows(&w.renderer.gpu_shadow_times());
                     let cpu = scale_frame_at.map_or(Duration::ZERO, |(t, w)| spent.duration_since(t).saturating_sub(w));
                     scale_frame_at = Some((spent, waited));
                     if render_scale.is_none() {

@@ -17,6 +17,9 @@ use std::time::Duration;
 
 /// How many frames' timings can be in flight at once. A frame that finds none free goes untimed.
 const SLOTS: usize = 8;
+/// A slot's timestamps: the views' start and the frame's end, then the sun maps' start and end
+/// (F96: what the shadows cost, timed apart, on the phone too: they are passes of their own).
+const MARKS: u32 = 4;
 
 const FREE: u8 = 0;
 const PENDING: u8 = 1;
@@ -34,6 +37,8 @@ pub(super) struct Timer {
     slots: Vec<Slot>,
     /// The frames gone untimed since [`Timer::misses`] last asked, and why (P346).
     misses: Misses,
+    /// F96: the sun maps' time of each frame read since [`Timer::shadows`] last asked.
+    shadows: Vec<Duration>,
 }
 
 /// The frames a [`Timer`] could not time: `busy` found every slot in flight; `unusable` came back with
@@ -51,6 +56,8 @@ struct Slot {
     state: Arc<AtomicU8>,
     /// The render scale the frame was drawn at.
     scale: f32,
+    /// F96: whether the frame drew sun maps with this slot's timestamps on them.
+    shadows: bool,
 }
 
 impl Timer {
@@ -62,12 +69,12 @@ impl Timer {
         let queries = device.create_query_set(&wgpu::QuerySetDescriptor {
             label: Some("frame time"),
             ty: wgpu::QueryType::Timestamp,
-            count: 2 * SLOTS as u32,
+            count: MARKS * SLOTS as u32,
         });
         let buffer = |label, usage| {
             device.create_buffer(&wgpu::BufferDescriptor {
                 label: Some(label),
-                size: 2 * wgpu::QUERY_SIZE as u64,
+                size: MARKS as u64 * wgpu::QUERY_SIZE as u64,
                 usage,
                 mapped_at_creation: false,
             })
@@ -78,9 +85,15 @@ impl Timer {
                 read: buffer("frame time read", wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ),
                 state: Arc::new(AtomicU8::new(FREE)),
                 scale: 1.0,
+                shadows: false,
             })
             .collect();
-        Some(Timer { queries, period: queue.get_timestamp_period(), slots, misses: Misses::default() })
+        Some(Timer { queries, period: queue.get_timestamp_period(), slots, misses: Misses::default(), shadows: Vec::new() })
+    }
+
+    /// The sun maps' GPU time of each frame read since the last call (F96).
+    pub(super) fn shadows(&mut self) -> Vec<Duration> {
+        std::mem::take(&mut self.shadows)
     }
 
     /// The frames gone untimed since the last call.
@@ -96,17 +109,35 @@ impl Timer {
             return None;
         };
         self.slots[k].scale = scale;
+        self.slots[k].shadows = false;
         Some(k)
     }
 
     /// Slot `k`'s timestamps for a pass: at its start when it is the frame's `first`, at its end when
     /// the `last`.
     fn pass(&self, k: usize, first: bool, last: bool) -> wgpu::RenderPassTimestampWrites<'_> {
+        let at = MARKS * k as u32;
         wgpu::RenderPassTimestampWrites {
             query_set: &self.queries,
-            beginning_of_pass_write_index: first.then_some(2 * k as u32),
-            end_of_pass_write_index: last.then_some(2 * k as u32 + 1),
+            beginning_of_pass_write_index: first.then_some(at),
+            end_of_pass_write_index: last.then_some(at + 1),
         }
+    }
+
+    /// Slot `k`'s timestamps for a sun map's pass, as [`Timer::pass`] (F96): the frame's sun maps
+    /// are then timed on their own, once [`Timer::times_shadows`] has said the frame draws them.
+    fn sun_pass(&self, k: usize, first: bool, last: bool) -> wgpu::RenderPassTimestampWrites<'_> {
+        let at = MARKS * k as u32 + 2;
+        wgpu::RenderPassTimestampWrites {
+            query_set: &self.queries,
+            beginning_of_pass_write_index: first.then_some(at),
+            end_of_pass_write_index: last.then_some(at + 1),
+        }
+    }
+
+    /// Slot `k`'s frame draws sun maps, with [`sun_writes`] on their first and last passes (F96).
+    pub(super) fn times_shadows(&mut self, k: usize) {
+        self.slots[k].shadows = true;
     }
 
     /// Slot `k`'s frame is submitted: its timestamps are resolved once the GPU is done with it.
@@ -125,8 +156,11 @@ impl Timer {
             let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("frame time") });
             for &k in &drawn {
                 let slot = &self.slots[k];
-                encoder.resolve_query_set(&self.queries, 2 * k as u32..2 * k as u32 + 2, &slot.resolve, 0);
-                encoder.copy_buffer_to_buffer(&slot.resolve, 0, &slot.read, 0, 2 * wgpu::QUERY_SIZE as u64);
+                // The sun maps' pair only where the frame wrote it (F96).
+                let marks = if slot.shadows { MARKS } else { 2 };
+                let at = MARKS * k as u32;
+                encoder.resolve_query_set(&self.queries, at..at + marks, &slot.resolve, 0);
+                encoder.copy_buffer_to_buffer(&slot.resolve, 0, &slot.read, 0, marks as u64 * wgpu::QUERY_SIZE as u64);
             }
             queue.submit([encoder.finish()]);
             for &k in &drawn {
@@ -151,6 +185,11 @@ impl Timer {
                             self.misses.unusable += 1;
                             self.misses.raw = Some([ticks[0], ticks[1]]);
                         }
+                        // F96: the sun maps' own time; a pair that gives none is left out alone.
+                        let sun = ticks[3].saturating_sub(ticks[2]) as f64 * self.period as f64;
+                        if slot.shadows && sun > 0.0 && sun < 1e9 {
+                            self.shadows.push(Duration::from_nanos(sun as u64));
+                        }
                     }
                     slot.read.unmap();
                     slot.state.store(FREE, Ordering::Release);
@@ -167,4 +206,10 @@ impl Timer {
 /// writes the start and the last the end, one pass that is both writes both.
 pub(super) fn writes(timer: &Option<Timer>, timed: Option<usize>, first: bool, last: bool) -> Option<wgpu::RenderPassTimestampWrites<'_>> {
     timer.as_ref().zip(timed).map(|(t, k)| t.pass(k, first, last))
+}
+
+/// The timestamps for a frame's sun map pass, as [`writes`] (F96).
+pub(super) fn sun_writes(timer: &Option<Timer>, timed: Option<usize>, first: bool, last: bool) -> Option<wgpu::RenderPassTimestampWrites<'_>> {
+    // A pass between the first and the last writes none: wgpu refuses a write with neither.
+    timer.as_ref().zip(timed).filter(|_| first || last).map(|(t, k)| t.sun_pass(k, first, last))
 }
