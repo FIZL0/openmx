@@ -15,8 +15,9 @@ the popup is easy to miss (the popup goes the moment Reload is pressed).
 The rule:
 - Only after the store installs a trick pack (Cross on a Trick Packs card, or Download All on
   that tab). A pack copied in by hand changes nothing.
-- Only when the Tricks row is on Original. When packs are already on, the new one lists unlit
-  beside them: the player's own pick stays.
+- Only when the Tricks row is on Original and no pack was ever on (the settings keep no pack
+  list). When packs are on, or the player turned them off back to Original, the new one lists
+  unlit: the player's own pick stays (found by the spec review).
 - Only the first new pack the next folder read finds is turned on.
 
 ## What I did
@@ -28,7 +29,8 @@ The rule:
   changed so they are saved.
 - Test `tests/store_menu.rs` `a_store_trick_pack_is_on_after_the_reload`: a track install leaves
   the row on Original; a trick pack install, then Reload on the popup, leaves the row on Trick
-  Packs with the pack on; a second install lists unlit.
+  Packs with the pack on; a second install lists unlit; after the player turns packs off, a
+  third install leaves the row on Original.
 
 ## Before and after
 

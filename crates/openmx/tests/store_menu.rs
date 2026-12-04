@@ -462,6 +462,18 @@ fn a_store_trick_pack_is_on_after_the_reload() {
     tap(&mut m, &mut reader, Control::Cross);
     assert_eq!(m.take_store_asks(), [StoreAsk::Install("a/tricks_two".into())]);
     m.store_installed("a/tricks_two", true);
+    m.mods_reloaded();
     m.set_trick_packs(vec![pack("tricks_one"), pack("tricks_two")]);
     assert_eq!(m.settings.trick_packs_on(&m.trick_pack_ids()), ["tricks_one"]);
+
+    // the player turns the pack off (Original, its list kept): a third install leaves that be
+    let ids = m.trick_pack_ids();
+    m.settings.toggle_trick_pack("tricks_one", &ids);
+    assert_eq!(m.settings.tricks, menu::Tricks::Original);
+    m.store.cards.push(card("a/tricks_three", 1, Got::No));
+    tap(&mut m, &mut reader, Control::Right);
+    tap(&mut m, &mut reader, Control::Cross);
+    assert_eq!(m.take_store_asks(), [StoreAsk::Install("a/tricks_three".into())]);
+    m.set_trick_packs(vec![pack("tricks_one"), pack("tricks_two"), pack("tricks_three")]);
+    assert_eq!(m.settings.tricks, menu::Tricks::Original, "the player's Original stays");
 }
