@@ -5,7 +5,9 @@
 //! at start-up alone would need an app restart after a store install; read here, Reload lists it.
 //!
 //! What is not here is read when it is used, so it needs no reload: a ride's texture packs
-//! (`textures.rs`) and a bike's saved handling mods (`phy_editor.rs`).
+//! (`textures.rs`) and a bike's saved handling mods (`phy_editor.rs`). The music packs' songs go to
+//! the sound, not the menu: read whatever the Mods row says (`start_sound`), so the front end reads
+//! them again beside [`reload`] on a Reload alone, not on the row's turn.
 
 use super::*;
 use std::path::{Path, PathBuf};
