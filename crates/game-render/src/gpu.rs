@@ -1241,11 +1241,16 @@ pub struct Renderer {
     /// lifted by the frame that finds them all up again: the rest wait for the next frame, drawn
     /// without them till then.
     upload_budget: Option<std::time::Duration>,
-    /// Under an upload budget, the textures that keep their coverage (the slow ones to make: a
-    /// billboard's took 17 ms, MD28) have their levels made on a thread of their own (B62): asked
-    /// here, and the levels made but not uploaded yet.
+    /// Under an upload budget, the slow textures to make have their levels made on a thread of
+    /// their own (B62): asked here, and the levels made but not uploaded yet.
     mips_off: MipsOff,
 }
+
+/// The most texels a texture's levels are made in a budgeted frame (B62); bigger ones, and every
+/// one that keeps its coverage (a billboard's took 17 ms, MD28), are made on [`MipsOff`]'s thread.
+/// Only those cut-outs going there left the iPhone's first frame back 2 ms over its budget, the
+/// last plain texture begun under it a big one.
+const MIPS_IN_THE_FRAME: usize = 256 * 256;
 
 /// The thread that makes a budgeted frame's slow textures' levels ([`Mips::of`]), started at the
 /// first one asked for (B62), and what it was asked and has made.
@@ -4097,7 +4102,8 @@ impl Renderer {
 
     /// [`Renderer::model`] within a frame's upload budget (B62): its textures one at a time, the
     /// budget looked at before each and before the model itself, and the levels of one that keeps
-    /// its coverage made on [`MipsOff`]'s thread. `None` when the model waits for a later frame.
+    /// its coverage or is over [`MIPS_IN_THE_FRAME`] texels made on [`MipsOff`]'s thread. `None`
+    /// when the model waits for a later frame.
     fn model_within(&mut self, assets: &Assets, name: &str, up: &mut FrameUploads) -> Option<Option<usize>> {
         if let Some(&id) = self.model_ids.get(name) {
             return Some(id);
@@ -4113,16 +4119,15 @@ impl Renderer {
             if self.textures.contains_key(&(t, keep)) {
                 continue;
             }
-            let mips = match keep > SOLID_MIPS {
-                true => match self.mips_off.take(assets, t, keep) {
-                    Ok(Some(mips)) => Some(mips),
-                    Ok(None) => {
-                        waits = true;
-                        continue;
-                    }
-                    Err(()) => None,
-                },
-                false => None,
+            let texture = &assets.textures[t];
+            let slow = keep > SOLID_MIPS || texture.width * texture.height > MIPS_IN_THE_FRAME;
+            let mips = match slow.then(|| self.mips_off.take(assets, t, keep)) {
+                Some(Ok(Some(mips))) => Some(mips),
+                Some(Ok(None)) => {
+                    waits = true;
+                    continue;
+                }
+                Some(Err(())) | None => None,
             };
             if up.spent() {
                 if let Some(mips) = mips {

@@ -160,7 +160,6 @@ fn a_budgeted_upload_stops_between_one_models_textures() {
     let (first, (_, _, textures), frames) = ride.back();
     println!("first frame back: {textures} of {TILES} textures in {:?}; all back in {frames} frames", first.upload_time);
     assert!(textures < TILES, "the first frame back uploaded all {TILES} textures of one model in {:?}", first.upload_time);
-    assert!(textures > 0, "the first frame back uploaded nothing");
 }
 
 /// Many actors: they too wait for later frames once the budget is spent.
@@ -177,7 +176,6 @@ fn a_budgeted_upload_stops_between_actors() {
     let (first, (models, _, _), frames) = ride.back();
     println!("first frame back: {models} of {ACTORS} actors' models in {:?}; all back in {frames} frames", first.upload_time);
     assert!(models < ACTORS, "the first frame back uploaded all {ACTORS} actors' models in {:?}", first.upload_time);
-    assert!(models > 0, "the first frame back uploaded nothing");
 }
 
 /// A texture that keeps its coverage (a billboard's leaves) is the slow one to make: after a
@@ -185,9 +183,19 @@ fn a_budgeted_upload_stops_between_actors() {
 /// goes on within its budget.
 #[test]
 fn a_texture_keeping_its_coverage_is_made_off_the_frame() {
+    big_textures_are_made_off_the_frame(Surface { keep_coverage: true, cutoff: 64, ..Surface::default() });
+}
+
+/// So is a big plain texture: the iPhone's first frame back went 2 ms over its budget on the last
+/// one begun under it.
+#[test]
+fn a_big_plain_texture_is_made_off_the_frame() {
+    big_textures_are_made_off_the_frame(Surface::default());
+}
+
+fn big_textures_are_made_off_the_frame(leaves: Surface) {
     let Some(gpu) = gpu() else { return };
     const TILES: usize = 6;
-    let leaves = Surface { keep_coverage: true, cutoff: 64, ..Surface::default() };
     let mut assets = Assets::default();
     assets.textures.extend((0..TILES).map(|i| texture(i, 1024)));
     assets.models.insert("billboard".into(), tiled_wall(TILES, 0, leaves));
