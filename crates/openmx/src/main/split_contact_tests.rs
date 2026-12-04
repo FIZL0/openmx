@@ -1004,6 +1004,113 @@ mod split_contact {
         }
     }
 
+    /// T19: in split screen's two planes' joint frame (F75a1) a third seat's downed rider's wreck bike
+    /// meets the shared parked truck as it does beside a lone plane (F75a, S486a). F75's ride as seat
+    /// 2: the disc's truck is settled 25 ft up the bike's way, the bike rolls into its tail at 60 ft/s
+    /// and its rider wrecks on the strike, while seats 0 and 1 fly the disc's biplane 100 ft off to
+    /// either side (else seat 1's bike stands there, a lone plane). With both flying the rider wrecks
+    /// on the same tick, the wreck bike tumbles on along the same track, and the truck is woken on the
+    /// same ticks and goes where the lone plane's truck goes: pushed along the bike's way.
+    #[test]
+    fn split_screens_planes_flown_together_meet_a_wreck_bike_at_the_shared_truck() {
+        use game_render::disc::Disc;
+        use game_sim::bike_col::{self, BikeCol};
+        use game_sim::flight_search::{self, Rays};
+        let Ok(mut disc) = Disc::open_configured() else {
+            eprintln!("skipped: no disc configured");
+            return;
+        };
+        let res = disc.res("Tracks\\free09_ss_2.res").expect("the split track's archive");
+        let read = |name: String| res.read_suffix(&name).unwrap_or_else(|e| panic!("{e}"));
+        let col = std::sync::Arc::new(
+            BikeCol::load(&read(bike_col::rays_file(bike_col::MODEL)), &read(bike_col::shape_file(bike_col::MODEL)))
+                .expect("the bike's collision files"),
+        );
+        let archives: Vec<String> = disc.entries().iter().map(|e| e.name.clone()).filter(|n| n.to_ascii_lowercase().ends_with(".res")).collect();
+        let phy = archives.iter().filter(|n| n.to_ascii_lowercase().starts_with("bike\\")).find_map(|b| disc.res(b).ok()?.read_suffix("race125p.phy").ok()).expect("race125p.phy");
+        let tables = game_sim::ride::Tables::build();
+        let phy = game_sim::phy::Phy::read_bytes(&phy, &tables.curve);
+        let name = disc.entries().iter().find(|e| e.name.eq_ignore_ascii_case("machine.res")).expect("machine.res").name.clone();
+        let machines = disc.res(&name).expect("machine.res");
+        let plane = game_sim::phy::Plane::read_bytes(&machines.read_suffix(game_sim::phy::BIPLANE_PHY).expect("biplane.phy"));
+        let rays = game_sim::track::Rays::parse(&machines.read_suffix(flight_search::BIPLANE_RAYS).expect("biplanem.col")).expect("its rays");
+        let hull = game_sim::track::Mesh::parse(&machines.read_suffix(game_sim::flight::HULL).expect("biplanef.col")).expect("its hull");
+        let flight = |x: f32| {
+            let mut f = game_sim::flight::Flight::new(&plane).with_rays(Rays::of(&rays)).with_hull(hull.clone());
+            f.place(Vf::new(x, 4.0, -10.0, 1.0), Vf::new(0.0, 0.0, 1.0, 0.0), &tables.acos);
+            f.body.velocity = Vf::new(0.0, 0.0, 40.0, 1.0);
+            f
+        };
+        let spots = crate::vehicle::in_play(b"[Machines]\nNumberOfMachines = 1\n[Machine1]\nType = Monster\nPosition = 0, 5, 25\nDirection = 0, 0, 1\n");
+        let mut suffixed = |s: &str| archives.iter().find_map(|n| disc.res(n).ok()?.read_suffix(s).ok()).unwrap_or_else(|| panic!("no {s}"));
+        let (wreck_bike, thrown) = (suffixed("wreckbike.phy"), suffixed("mrider.phy"));
+        let rider = |x: f32| {
+            let mut sim = Sim::new(0x719);
+            std::sync::Arc::make_mut(&mut sim.phy).collisions = phy.collisions;
+            let mounts = game_sim::stock::mounts(&sim.phy);
+            sim.rider = Rider::new(&sim.phy, mounts, Vf::new(x, 1.0, 0.0, 1.0), game_sim::stock::FACING, Default::default());
+            sim.rider.carries_bike_col(std::sync::Arc::clone(&col));
+            let (part, wrecks) = (game_sim::phy::Part::read_bytes(&wreck_bike, "PhysicsPart1"), game_sim::phy::Wrecks::read_bytes(&thrown));
+            sim.rider.carries_wreck(part, wrecks, game_sim::ride::WRECK_INERTIA);
+            // Off while the bike settles and sets off; on for the strike (seat 2's only).
+            sim.rider.sense.wrecks_enabled = false;
+            sim
+        };
+        // Per tick: seat 2's wreck bike's z (None while its rider is up), the truck's z and whether
+        // it is awake.
+        let ride = |both: bool| {
+            let mut world = split(vec![rider(-100.0), rider(100.0), rider(0.0)]);
+            let in_play = crate::vehicle::InPlay::settled(&spots, &[false, false, false], &mut |n| machines.read_suffix(n).ok(), &mut world.place, &tables);
+            assert_eq!(in_play.len(), 1, "the truck is parked");
+            for s in &mut world.seats {
+                s.garage.in_play = in_play.fresh();
+            }
+            world.simulate(DT, Input::default(), &mut Default::default());
+            // The garage takes the flight as online's follows a seat's (N17).
+            for (i, s) in world.seats.iter_mut().enumerate().take(if both { 2 } else { 1 }) {
+                s.sim.plane = Some(flight(if i == 0 { -100.0 } else { 100.0 }));
+                s.garage.follow(&s.sim);
+                s.sim.plane = None;
+            }
+            world.seats[2].sim.rider.ride.chassis.vel = Vf::new(0.0, 0.0, 60.0, 0.0);
+            let mut track = Vec::new();
+            for t in 0..60 {
+                world.seats[2].sim.rider.sense.wrecks_enabled = t >= 4;
+                world.simulate(DT, Input::default(), &mut Default::default());
+                let at = |i: usize| world.seats[i].sim.parked_cars.first().map(|p| p.machine.body.position);
+                assert_eq!(at(0), at(2), "tick {t}: the seats hold one truck");
+                assert_eq!(at(1), at(2), "tick {t}: the seats hold one truck");
+                for i in 0..if both { 2 } else { 1 } {
+                    assert!(world.seats[i].garage.flight_flown().is_some(), "tick {t}: seat {i} flies on");
+                }
+                let s = &world.seats[2].sim;
+                let p = &s.parked_cars[0];
+                track.push((s.rider.crash.as_ref().map(|c| c.bike.origin().z()), p.machine.body.position.z(), p.awake()));
+            }
+            track
+        };
+        let (lone, together) = (ride(false), ride(true));
+        let from = lone.iter().position(|t| t.0.is_some()).expect("beside a lone plane seat 2's rider wrecks on the truck");
+        assert_eq!(together.iter().position(|t| t.0.is_some()), Some(from), "beside two planes seat 2's rider wrecks on the same tick");
+        let woken = |track: &[(Option<f32>, f32, bool)]| track.iter().enumerate().filter(|(_, t)| t.2).map(|(k, _)| k).collect::<Vec<_>>();
+        println!("strike on tick {from}; truck awake on ticks {:?} beside a lone plane, {:?} beside two", woken(&lone), woken(&together));
+        for k in 0..12 {
+            let ((a, at, _), (s, st, _)) = (lone[from + k], together[from + k]);
+            println!("strike+{k}: wreck bike z {a:?} / {s:?} (lone plane / two), truck z {at} / {st}");
+            let (a, s) = (a.expect("the wreck bike beside a lone plane"), s.expect("the wreck bike beside two planes"));
+            assert!((a - s).abs() < 1e-4, "strike+{k}: the wreck bike at z {s} beside two planes, {a} beside a lone plane");
+        }
+        assert_eq!(woken(&together), woken(&lone), "beside two planes the truck wakes on other ticks than beside a lone plane");
+        for (t, ((_, a, _), (_, s, _))) in lone.iter().zip(&together).enumerate() {
+            assert!((a - s).abs() < 1e-4, "tick {t}: the shared truck at z {s} beside two planes, {a} beside a lone plane");
+        }
+        // The wreck bike turns back off the truck's tail, which it woke and pushed along its way.
+        let z: Vec<f32> = together[from..from + 12].iter().filter_map(|t| t.0).collect();
+        assert!(z.windows(2).any(|w| w[1] < w[0]), "the wreck bike never turned back off the truck: {z:?}");
+        assert!(together[from..].iter().any(|t| t.2), "the wreck bike never woke the truck");
+        assert!(together[from + 11].1 > together[from].1, "the wreck bike never pushed the truck");
+    }
+
     /// S494b: split screen's seats share one parked plane (as F72 the truck), and a seat's bike strikes
     /// and pushes it as a lone seat's does in its Sim's own step (S494). The disc's biplane is settled
     /// 25 ft up the bike's way, as the shell parks free10's (F80); the bike rolls into it at 30 ft/s.
