@@ -278,6 +278,7 @@ mod track_previews;
 mod trick_packs;
 mod trick_view;
 mod machine_packs;
+mod mod_kinds;
 mod music_packs;
 mod worlds;
 mod world_dress;

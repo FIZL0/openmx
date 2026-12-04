@@ -351,16 +351,11 @@ async fn front_end(args: Args) -> Result<(), String> {
     front.menu.race.fame = load_fame(&front.dir, &fame_riders);
     // The track mods (MD2), after the disc's tracks in the pick; read again when the Mods row turns.
     let mut mods_on = front.menu.settings.mods;
-    let listed = mod_tracks(&args, &front.dir, mods_on);
+    // Every mod kind through the one reader Reload uses too (B51).
+    let folders = mod_kinds::Folders::of(&args, &front.dir, mods_on);
+    let listed = mod_kinds::read(&mut front.menu, &folders, &rider_stunts);
     // And each one's picture on its card (P70), the stills that are missing taken off this thread.
-    let mut stills = mod_pictures(&mut front.art, mods_folder(&args, &front.dir, mods_on).as_deref(), &listed);
-    front.menu.set_mod_games(mod_games(&args, &front.dir, mods_on, &listed));
-    front.menu.set_mod_categories(mod_categories(&args, &front.dir, mods_on, &listed));
-    front.menu.set_mod_tracks(listed);
-    front.menu.set_music_packs(music_packs(&args, &front.dir, mods_on));
-    front.menu.set_trick_packs(trick_pack_rows(&args, &front.dir, &rider_stunts));
-    front.menu.set_fliers(flier_offer_rows(&args, &front.dir));
-    front.menu.set_machines(machine_offer_rows(&args, &front.dir));
+    let mut stills = mod_pictures(&mut front.art, folders.listed.as_deref(), &listed);
     // The mod store (P198): into the mods folder beside the settings, or `--mods DIR`'s; none under
     // `--mods off`.
     let mut store = StoreFront::new(&args, &front.dir);
@@ -874,17 +869,11 @@ async fn front_end(args: Args) -> Result<(), String> {
         }
         if shell.front.menu.settings.mods != mods_on || rescan {
             mods_on = shell.front.menu.settings.mods;
-            shell.front.menu.mods_reloaded();
-            let listed = mod_tracks(&args, &shell.front.dir, mods_on);
-            stills = mod_pictures(&mut shell.front.art, mods_folder(&args, &shell.front.dir, mods_on).as_deref(), &listed);
-            shell.front.menu.set_mod_games(mod_games(&args, &shell.front.dir, mods_on, &listed));
-            shell.front.menu.set_mod_categories(mod_categories(&args, &shell.front.dir, mods_on, &listed));
-            shell.front.menu.set_mod_tracks(listed);
-            shell.front.menu.set_music_packs(music_packs(&args, &shell.front.dir, mods_on));
-            // and the trick packs (MD77): one the store installed has its row at once
-            shell.front.menu.set_trick_packs(trick_pack_rows(&args, &shell.front.dir, &rider_stunts));
-            shell.front.menu.set_fliers(flier_offer_rows(&args, &shell.front.dir));
-            shell.front.menu.set_machines(machine_offer_rows(&args, &shell.front.dir));
+            // B51: every kind again, through start-up's own reader: the tracks and worlds, music
+            // packs, trick packs (MD77), and the machine packs' fliers and machines
+            let folders = mod_kinds::Folders::of(&args, &shell.front.dir, mods_on);
+            let listed = mod_kinds::reload(&mut shell.front.menu, &folders, &rider_stunts);
+            stills = mod_pictures(&mut shell.front.art, folders.listed.as_deref(), &listed);
             // And their songs (MD7): a pack the store installed plays at once.
             if rescan {
                 shell.front.sound.set_source(std::sync::Arc::new(read_music_packs(mods_folder(&args, &shell.front.dir, true).as_deref())));

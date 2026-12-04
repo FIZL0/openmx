@@ -1,8 +1,8 @@
 /// The machines besides the fliers the Garage offers (P315c): [`machine_offers`] off the mods
 /// folder, none with the folder off (the disc's bikes are always there).
-fn machine_offer_rows(args: &Args, dir: &std::path::Path) -> Vec<roster::PackMachine> {
-    let Some(folder) = mods_folder(args, dir, true) else { return Vec::new() };
-    machine_offers(&machine_packs::find(&folder).0)
+fn machine_offer_rows(folder: Option<&std::path::Path>) -> Vec<roster::PackMachine> {
+    let Some(folder) = folder else { return Vec::new() };
+    machine_offers(&machine_packs::find(folder).0)
 }
 
 #[cfg(test)]
@@ -80,9 +80,9 @@ mod machine_offers_test {
 
 /// The fliers the Garage offers (P315): [`flier_offers`] off the mods folder, MX Unleashed's alone
 /// with the folder off.
-fn flier_offer_rows(args: &Args, dir: &std::path::Path) -> Vec<roster::Flier> {
-    let Some(folder) = mods_folder(args, dir, true) else { return roster::original_fliers() };
-    let (packs, why) = machine_packs::find(&folder);
+fn flier_offer_rows(folder: Option<&std::path::Path>) -> Vec<roster::Flier> {
+    let Some(folder) = folder else { return roster::original_fliers() };
+    let (packs, why) = machine_packs::find(folder);
     for w in why {
         println!("fliers: {w}");
     }
