@@ -1201,6 +1201,10 @@ pub struct Renderer {
     timer: Option<timer::Timer>,
     /// The parts of the views pass left out, to time each by its absence (T18): a debug switch.
     pub parts_off: PartsOff,
+    /// How far from the eye, in feet, a world's disc maps paint their splat per pixel over their
+    /// baked pages (MD35); past it the baked pages alone, which cost a phone far less (F97).
+    /// [`SHARP_EVERYWHERE`] by default.
+    pub sharp_reach: f32,
     /// The first piece of ground that is a join between maps ([`Renderer::set_first_join_piece`]).
     first_join: Option<u32>,
     /// The models this frame drew as plants, to count their draws apart (T18).
@@ -2821,6 +2825,7 @@ impl Renderer {
             render_scale: 1.0,
             timer,
             parts_off: PartsOff::default(),
+            sharp_reach: SHARP_EVERYWHERE,
             first_join: None,
             plant_models: HashSet::new(),
             bleed: [0; 4],
@@ -4503,7 +4508,8 @@ impl Renderer {
             let sun_fields = self.sun.fields(p, camera.eye);
             let u = ViewUniform {
                 vp: reversed(view_projection(&from_origin, w, h, far)).0,
-                eye: [camera.eye.x, camera.eye.y, camera.eye.z, 0.0],
+                // w: how far the disc maps' splat runs per pixel (F97), none under the parts switch.
+                eye: [camera.eye.x, camera.eye.y, camera.eye.z, self.parts_off.splat_reach.map_or(self.sharp_reach, |r| self.sharp_reach.min(f32::from(r)))],
                 sun: [light.sun.x, light.sun.y, light.sun.z, 0.0],
                 sun_color: [light.sun_color[0], light.sun_color[1], light.sun_color[2], 0.0],
                 ambient: [light.ambient[0], light.ambient[1], light.ambient[2], 0.0],
@@ -5021,13 +5027,14 @@ impl Renderer {
                 }
                 // 0 the whole ground's pipeline, 1 a fading piece's, 2 the stand-in's (V92).
                 let mut using = 0;
-                // T18: a join's ground or the maps' own (the stand-in with them), each counted and
-                // each left out under its switch.
+                // T18: a join's ground, the maps' own or the stand-in (F97), each counted and each
+                // left out under its switch.
                 let is_join = |piece: u32| piece != STAND_IN && self.first_join.is_some_and(|f| piece >= f);
                 let off = self.parts_off;
                 for (key, part) in gv.parts.iter().filter(|(_, p)| p.count > 0) {
                     let join = is_join(key.0);
-                    if (join && off.joins_ground) || (!join && off.maps_ground) {
+                    let stand_in = key.0 == STAND_IN;
+                    if (join && off.joins_ground) || (stand_in && off.stand_in) || (!join && !stand_in && off.maps_ground) {
                         continue;
                     }
                     // How much of its piece is shown, as the instance (V92). The stand-in's number
@@ -5052,7 +5059,11 @@ impl Renderer {
                         pass.set_vertex_buffer(0, ground.pages[page as usize].slice(..));
                         pass.draw_indexed(first..first + count, 0, fade..fade + 1);
                         drawn.draws += 1;
-                        let part = if join { &mut drawn.parts.joins_ground } else { &mut drawn.parts.maps_ground };
+                        let part = match (join, stand_in) {
+                            (true, _) => &mut drawn.parts.joins_ground,
+                            (_, true) => &mut drawn.parts.stand_in,
+                            _ => &mut drawn.parts.maps_ground,
+                        };
                         part.add((count / 3) as usize);
                         drawn.triangles[v] += (count / 3) as usize;
                     }
@@ -5646,6 +5657,26 @@ const GROUND_VS_WGSL: &str = r#"struct Out { @builtin(position) clip: vec4f, @lo
 }
 "#;
 
+/// The feet over which a disc map's splat fades into its baked page at the end of the view's sharp
+/// reach (F97), so the reach's edge is not a line that rides along with the camera.
+pub const SHARP_FADE_FT: f32 = 40.0;
+
+/// The view's sharp reach (`view.eye.w`) that runs every disc map's splat everywhere: as far as no
+/// view sees.
+pub const SHARP_EVERYWHERE: f32 = 1.0e9;
+
+/// [`sharp_mix`] in WGSL: `sharp_mix_at(d)` against the view's sharp reach `view.eye.w`.
+fn sharp_mix_wgsl() -> String {
+    format!("fn sharp_mix_at(d: f32) -> f32 {{ return clamp((view.eye.w - d) / {:?}, 0.0, 1.0); }}\n", SHARP_FADE_FT)
+}
+
+/// How much of a disc map's splat a pixel `d` feet from the eye shows over its baked page, under a
+/// sharp reach of `reach` feet (F97): all of it up to [`SHARP_FADE_FT`] short of the reach, none
+/// past it, and a fade between.
+pub fn sharp_mix(d: f32, reach: f32) -> f32 {
+    ((reach - d) / SHARP_FADE_FT).clamp(0.0, 1.0)
+}
+
 /// A ground pipeline: the shader's `vs` and its fragment program `fs` (V92: the whole ground's, a
 /// fading piece's and the stand-in's).
 fn ground_pipeline(device: &wgpu::Device, module: &wgpu::ShaderModule, layout: &wgpu::PipelineLayout, format: wgpu::TextureFormat, fs: &str) -> wgpu::RenderPipeline {
@@ -5952,6 +5983,7 @@ fn far_paint(cell: i32, local: vec2f) -> vec3f {{
     }
     s.push_str(&crate::splat::paint_depth_wgsl());
     s.push_str("// log2 of the pixel's depth from the original's paint camera, for the splat passes' mips (V97).\nvar<private> paint_level: f32;\n// One paint-target texel's width on the ground there, in feet (V101).\nvar<private> paint_texel_ft: f32;\n");
+    s.push_str(&format!("// How much of a disc map's splat the pixel shows over its baked page (F97): 1 inside the view's sharp reach (`view.eye.w`), 0 past it.\nvar<private> sharp_mix: f32;\n{}", sharp_mix_wgsl()));
     s.push_str(&format!(
         "fn inside(p: vec2f, r: vec4f) -> bool {{ return all(p >= r.xy) && all(p < r.zw); }}
 fn near1(v: f32, lo: f32, hi: f32, period: f32) -> f32 {{
@@ -6005,15 +6037,27 @@ fn mirror(xz: vec2f, r: vec4f) -> vec2f {{ let p = near(xz, r); return vec2f(mir
                     ),
                     _ => "let painted = t;".to_string(),
                 };
-                // A disc map's splat per pixel (MD35), times what its baked page does to the passes.
+                // A disc map's splat per pixel (MD35), times what its baked page does to the passes,
+                // within the view's sharp reach (F97); past it the baked page (with its detail map,
+                // as a map without the splat), and the two blended over the reach's last stretch.
+                // Each side read only where it shows.
                 let detail = match (t.sharp(), splat_first.get(i).copied().flatten()) {
                     (Some(sharp), Some(first)) => format!(
-                        "let modulate = exp2((textureSampleGrad({array}, tiled, {border} + {inner} * local, page + {n}, gx * k, gy * k).rgb * 255.0 - {one}) / {steps});
+                        "var mixed = t;
+  if sharp_mix < 1.0 {{
+  {detail}
+  mixed = painted;
+  }}
+  if sharp_mix > 0.0 {{
+  let modulate = exp2((textureSampleGrad({array}, tiled, {border} + {inner} * local, page + {n}, gx * k, gy * k).rgb * 255.0 - {one}) / {steps});
   var frame = vec4f(0.0);
   var src = vec4f(0.0);
   var s = vec4f(0.0);
 {passes}{meshes}  let sharp = floor(clamp(frame.rgb, vec3f(0.0), vec3f(255.0)));
-  let painted = sharp * modulate;",
+  mixed = mix(mixed, sharp * modulate, sharp_mix);
+  }}
+  let painted = mixed;",
+                        detail = detail,
                         meshes = match meshed && sharp.splat.meshes.is_some() {
                             true => format!("  frame = mesh_over(q + vec2f({}, {}), gx, gy, frame);\n", f(t.at[0]), f(t.at[1])),
                             false => String::new(),
@@ -6061,7 +6105,7 @@ fn mirror(xz: vec2f, r: vec4f) -> vec2f {{ let p = near(xz, r); return vec2f(mir
         s.push_str(&format!("fn tile{i}(xz: vec2f, gx: vec2f, gy: vec2f) -> vec3f {{\n  {body}\n}}\n"));
     }
     let n = w.tiles.len();
-    s.push_str("@fragment fn fs(i: Out) -> @location(0) vec4f {\n  let xz = i.world.xz;\n  let gx = dpdx(xz);\n  let gy = dpdy(xz);\n  paint_level = log2(max(paint_depth(i.world), 1.0));\n  paint_texel_ft = paint_texel(max(paint_depth(i.world), 1.0));\n  var owner = -1;\n");
+    s.push_str("@fragment fn fs(i: Out) -> @location(0) vec4f {\n  let xz = i.world.xz;\n  let gx = dpdx(xz);\n  let gy = dpdy(xz);\n  paint_level = log2(max(paint_depth(i.world), 1.0));\n  paint_texel_ft = paint_texel(max(paint_depth(i.world), 1.0));\n  sharp_mix = sharp_mix_at(distance(i.world, view.eye.xyz));\n  var owner = -1;\n");
     for i in (0..n).rev() {
         s.push_str(&format!("  if inside(xz, {}) {{ owner = {i}; }}\n", rect(i)));
     }
@@ -7798,5 +7842,19 @@ mod tests {
         assert!(translate("ragged", ragged).unwrap_err().contains("24 bytes"));
         // mesh: vs + its fragment entries; sky, place, and the two grounds: one of each at least.
         assert!(written >= 2 * shaders.len(), "only {written} entry points written");
+    }
+
+    /// F97: the disc maps' splat runs whole inside the sharp reach, fades over its last
+    /// [`SHARP_FADE_FT`], and is gone past it; everywhere by default, nowhere at a reach of 0.
+    #[test]
+    fn the_splat_fades_out_at_the_sharp_reach() {
+        assert_eq!(sharp_mix(10.0, 200.0), 1.0);
+        assert_eq!(sharp_mix(200.0 - SHARP_FADE_FT, 200.0), 1.0);
+        assert_eq!(sharp_mix(200.0 - SHARP_FADE_FT / 2.0, 200.0), 0.5);
+        assert_eq!(sharp_mix(200.0, 200.0), 0.0);
+        assert_eq!(sharp_mix(5000.0, 200.0), 0.0);
+        assert_eq!(sharp_mix(0.0, 0.0), 0.0);
+        assert_eq!(sharp_mix(200_000.0, SHARP_EVERYWHERE), 1.0);
+        assert!(sharp_mix_wgsl().contains(&format!("{:?}", SHARP_FADE_FT)));
     }
 }

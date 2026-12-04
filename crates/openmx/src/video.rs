@@ -51,6 +51,17 @@ impl Detail {
             Detail::Reduced => 2.0,
         }
     }
+
+    /// The renderer's `sharp_reach` in feet, `None` for everywhere (F97): Reduced draws a world's
+    /// disc maps' ground from their baked pages alone, without the splat per pixel. On the iPhone
+    /// 15 Pro at mxu_free07, Phone's GPU frame went from 9.5 to 6.1 ms with it (research/f97); the
+    /// splat kept within 60 feet saved only 0.5 ms, since most of the ground's pixels are that near.
+    pub fn sharp_reach(self) -> Option<f32> {
+        match self {
+            Detail::Full => None,
+            Detail::Reduced => Some(0.0),
+        }
+    }
 }
 
 /// The rows a preset sets: every Graphics tab row that costs frames. World Sky, Leaves and the
@@ -807,5 +818,15 @@ mod tests {
         }
         assert_eq!(run(&mut t, &mut l, 10, 60.0), 0);
         assert!(t.bottom);
+    }
+
+    /// F97: the Phone preset (and Low, sharing its Reduced detail) paints the disc maps' ground
+    /// from their baked pages alone; High keeps the splat everywhere.
+    #[test]
+    fn the_phone_preset_paints_the_maps_ground_from_its_pages() {
+        assert_eq!(Preset::Phone.look().detail.sharp_reach(), Some(0.0));
+        assert_eq!(Preset::Low.look().detail.sharp_reach(), Some(0.0));
+        assert_eq!(Preset::High.look().detail.sharp_reach(), None);
+        assert_eq!(Preset::Deck.look().detail.sharp_reach(), None);
     }
 }
