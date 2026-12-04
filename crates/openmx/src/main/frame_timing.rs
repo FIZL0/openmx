@@ -88,6 +88,9 @@ struct FrameSecond {
     timed: u32,
     /// The frames it could not time, and why (P346).
     misses: game_render::gpu::GpuMisses,
+    /// F96: the sun maps' GPU time over the frames that drew them, and how many.
+    shadows: Duration,
+    shadowed: u32,
     /// Whether the renderer has timestamps at all, for saying so rather than nothing.
     timer: bool,
     /// The present stage's wait on the window — a phone's acquire and present, the rest of that
@@ -121,14 +124,25 @@ impl FrameSecond {
         }
     }
 
+    /// The sun maps' GPU time of each frame that drew them (F96).
+    fn shadows(&mut self, times: &[Duration]) {
+        self.shadows += times.iter().sum::<Duration>();
+        self.shadowed += times.len() as u32;
+    }
+
     /// `widest gap 25.0 ms, waited 6.10 ms a frame, 420 sprites, gpu 9.10 ms a frame (worst
-    /// 12.40)`, and start again.
+    /// 12.40), shadows 0.80 ms before it`, and start again.
     fn line(&mut self) -> String {
         let ms = |d: Duration| d.as_secs_f64() * 1000.0;
         let gpu = match (self.timer, self.timed) {
             (false, _) => "gpu not timed here".to_string(),
             (true, 0) => "gpu no frame timed".to_string(),
             (true, n) => format!("gpu {:.2} ms a frame (worst {:.2})", ms(self.gpu) / f64::from(n), ms(self.gpu_worst)),
+        };
+        // F96: the sun maps, drawn before the views and not in their time.
+        let gpu = match self.shadowed {
+            0 => gpu,
+            n => format!("{gpu}, shadows {:.2} ms before it", ms(self.shadows) / f64::from(n)),
         };
         // `, 3 untimed (2 busy, 1 unusable, ticks 0 18446744073709551615)`: what the timer lost
         let m = self.misses;
