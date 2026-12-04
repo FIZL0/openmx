@@ -1,0 +1,26 @@
+148:world paint: 5 of 5 paged maps on the GPU, pages 128x128 x 1441, detail 1x1 x 2, 5 sharp splats, layers 256x256 x 37
+362:gpu: slow submit at tick 1507: 5.29 ms, 252 draws, 252677 triangles, 0 ground parts written, 0 models uploaded, memory 801 MB (5854 MB left, GPU 411 MB)
+385:away: gave back 384 models, 230 materials and 230 textures in the background
+386:away: gave back 18 ground pieces (571 chunks), 3 maps' pages, 96 MB, in the background; 18 pieces to build again
+399:world ground: back in front at tick 1696, 18 pieces built again
+400:world paint: page arrays made again at tick 1696
+401:world paint: back in front at tick 1696, 0 maps written again
+402:world props: back in front at tick 1696, 3 tiles put up again
+498:away: gave back 356 models, 224 materials and 224 textures in the background
+499:away: gave back 18 ground pieces (571 chunks), 3 maps' pages, 96 MB, in the background; 18 pieces to build again
+510:world ground: back in front at tick 2355, 18 pieces built again
+511:world paint: page arrays made again at tick 2355
+512:world paint: back in front at tick 2355, 0 maps written again
+513:world props: back in front at tick 2355, 3 tiles put up again
+away: gave back 18 ground pieces (571 chunks), 3 maps' pages, 96 MB, in the background; 18 pieces to build again
+iOS UIApplicationDidEnterBackgroundNotification: answered after 16 ms, memory 695 MB, 5960 MB left before iOS closes the app
+audio: UIApplicationDidEnterBackgroundNotification (Background): other audio false, restart 0
+iOS UIApplicationWillEnterForegroundNotification, memory 463 MB, 6192 MB left before iOS closes the app
+ 61s  1.6 fps,      0 triangles a frame,  29.5 mph (frozen), memory 463 MB (6192 MB left, GPU 235 MB)
+     bike particles: Rear Tire Dust Spray 7
+menu rate: at rest, 30 fps
+ 88s  1.5 fps,      0 triangles a frame,  29.5 mph (frozen), memory 473 MB (6182 MB left, GPU 235 MB)
+     ms a frame: input 1.85 sim 0.30 stream 0.13 scene 0.32 hud 1.24 present 0.49 log 0.06 away 673.20, all 677.65; worst 14.28 ms (input 12.52, hud 0.86), 0 over 16.7; widest gap 4657.2 ms, waited 0.00 ms a frame, 888 sprites, gpu no frame timed, pictures 99.7-132.9 ms apart
+ 89s 46.8 fps, 147505 triangles a frame,  29.5 mph (frozen), memory 758 MB (5897 MB left, GPU 407 MB)
+     ms a frame: stream 1.15 ground 0.07 scene 0.09 hud 0.58 upload 0.40 submit 1.07 wait 11.98 present 0.85 away 5.11, all 21.39; worst 30.82 ms (wait 21.83, upload 4.51), 18 over 16.7; widest gap 117.3 ms, waited 11.98 ms a frame, 888 sprites, gpu 7.63 ms a frame (worst 17.07), shadows 0.27 ms before it; parts plants 7 draws 0k tris, maps' ground 5 draws 127k tris, joins' ground 5 draws 10k tris, stand-in 2 draws 10k tris, pictures 0.0-4666.6 ms apart, 21 models uploaded in the draw (at most 4.89 ms a frame)
+ 90s 60.0 fps, 200652 triangles a frame,  29.5 mph (frozen), memory 751 MB (5904 MB left, GPU 407 MB)
