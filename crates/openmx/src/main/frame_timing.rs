@@ -20,6 +20,18 @@ fn picture_floor(window: &mut Screen, (vsync, limit): (bool, menu::FrameLimit)) 
     pace::frame_floor(vsync, limit.fps(refresh), refresh, window.waits())
 }
 
+/// How long the window's last draw rested while the app was away (P397), for the frame's away
+/// stage: only the iPhone's window rests inside its draw.
+#[cfg_attr(not(target_os = "ios"), allow(unused_variables))]
+fn gpu_rested(w: &gpuwin::GpuWindow) -> Duration {
+    #[cfg(target_os = "ios")]
+    {
+        w.rested
+    }
+    #[cfg(not(target_os = "ios"))]
+    Duration::ZERO
+}
+
 /// The menu's floor (P90): its counts — the key repeat, the slideshow — are 60 Hz frames, so it
 /// keeps 60 whatever the ride's picture does, and only a lower limit slows it. A present that waits
 /// on a 60 Hz display is that pace already, and a sleep on top of it would miss refreshes.
