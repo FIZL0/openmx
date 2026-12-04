@@ -55,6 +55,15 @@ impl<P: sim_world::World> Game for World<P> {
                 p.frame(dt, game_sim::biplane::Pad::default(), &mut self.place, t);
             }
         }
+        // S494c: and the parked helicopters the same ([`World::helis_out`]), after the planes, as a
+        // Sim's own step has them (S494a); their hulls after the planes'.
+        let mut helis = self.helis_out();
+        if let Some(hs) = helis.as_mut() {
+            let t = &self.seats[0].sim.tables.ride;
+            for h in hs.iter_mut() {
+                h.frame(dt, &mut self.place, t);
+            }
+        }
         // Writing one: the pass's own `dt` and the reports it is about to read, which is what a
         // replay of this tape will be handed (`game_sim::replay::Recorder`).
         // A tape is the first player's, so a pass where they wait for their pad is not on it: the
@@ -107,6 +116,9 @@ impl<P: sim_world::World> Game for World<P> {
         // And the shared parked planes' after them (S494b): plane `k` named `seats + cars + k`.
         let cars = parked.as_ref().map_or(0, Vec::len);
         hulls.extend(planes.iter().flatten().enumerate().filter_map(|(k, p)| p.hull(self.seats.len() + cars + k)));
+        // And the shared parked helicopters' after them (S494c): helicopter `k` named `seats + cars + planes + k`.
+        let fliers = cars + planes.as_ref().map_or(0, Vec::len);
+        hulls.extend(helis.iter().flatten().enumerate().filter_map(|(k, h)| h.hull(self.seats.len() + fliers + k)));
         // S514: the bikes searched in the order the original's node lists them, which every seat's
         // put-back moves (`game_sim::node_order`), kept across the seats' Sims.
         let order = self.bike_order.of(named_from);
@@ -170,6 +182,8 @@ impl<P: sim_world::World> Game for World<P> {
                     .chain(parked.iter().flatten().enumerate().map(|(k, p)| p.flown(n + k, from, &self.place)))
                     // And the shared parked planes' after them (S494b).
                     .chain(planes.iter().flatten().enumerate().map(|(k, p)| p.flown(n + cars + k, from, &self.place)))
+                    // And the shared parked helicopters' after them (S494c).
+                    .chain(helis.iter().flatten().enumerate().map(|(k, h)| h.flown(n + fliers + k, from, &self.place)))
                     .collect();
                 b
             });
@@ -318,8 +332,14 @@ impl<P: sim_world::World> Game for World<P> {
             }
             // And to the shared parked planes (S494b).
             if let (Some(ps), Some(b)) = (planes.as_mut(), bump.as_ref()) {
-                for f in b.planes.iter().filter(|f| f.seat >= n + cars) {
+                for f in b.planes.iter().filter(|f| f.seat >= n + cars && f.seat < n + fliers) {
                     ps[f.seat - n - cars].pushed(f);
+                }
+            }
+            // And to the shared parked helicopters (S494c).
+            if let (Some(hs), Some(b)) = (helis.as_mut(), bump.as_ref()) {
+                for f in b.planes.iter().filter(|f| f.seat >= n + fliers) {
+                    hs[f.seat - n - fliers].pushed(f);
                 }
             }
         }
@@ -341,6 +361,11 @@ impl<P: sim_world::World> Game for World<P> {
         if let Some(ps) = planes {
             for s in &mut self.seats {
                 s.sim.parked_planes.clone_from(&ps);
+            }
+        }
+        if let Some(hs) = helis {
+            for s in &mut self.seats {
+                s.sim.parked_helis.clone_from(&hs);
             }
         }
         true
@@ -562,6 +587,22 @@ impl<P: sim_world::World> World<P> {
             return None;
         }
         Some(std::mem::take(&mut self.seats[0].sim.parked_planes))
+    }
+
+    /// S494c: the parked helicopters out of the seats for a pass of several, as [`World::planes_out`]
+    /// the planes: seat 0's, which every seat holds between passes; `None` when that one does not
+    /// share them. The others' are dropped either way, as the planes' are.
+    fn helis_out(&mut self) -> Option<Vec<game_sim::parked_heli::ParkedHeli>> {
+        if self.seats.len() < 2 {
+            return None;
+        }
+        for s in &mut self.seats[1..] {
+            s.sim.parked_helis.clear();
+        }
+        if self.seats[0].sim.parked_helis.is_empty() || self.seats.iter().any(|s| !s.sim.others.is_empty()) {
+            return None;
+        }
+        Some(std::mem::take(&mut self.seats[0].sim.parked_helis))
     }
 
     /// F72: the shared parked cars back in every seat after the pass, those that stepped to rest
