@@ -26,6 +26,13 @@ Phone menus now draw at a low rate to save battery. Rides keep the full rate. De
 - The chooser runs after the frame's input is read. So the frame where a tap is seen already waits at the full rate.
 - Worst added delay before a tap is read: one 33 ms frame.
 
+## Decisions (from the spec review)
+
+- Web page: left out. It runs the same menu loop, but `pace::Limiter::wait` never sleeps on wasm; the browser's animation frames pace it. So it does not share the frame-limit path the brief names.
+- Ambient animations (the title's breathing prompt, the track list's slideshow, long names scrolling by themselves, rain under a still pause) are not counted as busy: they would keep the title up at 120 Hz for ever, which is what the task wants gone. They draw at 30 fps at rest. Scrolls and screen changes follow a press, so the 1.5 s rest after it covers them.
+- "No redraw at all while nothing changes" skipped: the menu's picture changes on many screens every frame (the prompt, the slideshow), so it would rarely help.
+- First tap: a tap that lands mid-rest waits at most one 33 ms frame before it is read; on the iPhone the screen then asks for its top rate on that same frame. Not measured on a phone.
+
 ## History
 
 - An earlier attempt on `wip/F84` did the same work but did not land. The merge gate failed on game-sim's ai tests, which this work does not touch.
