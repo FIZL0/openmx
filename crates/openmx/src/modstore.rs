@@ -71,6 +71,36 @@ const MAX_META: u64 = 64 << 10;
 /// A zip's `mod.json` (MD68): a world's runs to 476 KB (world_ultra), nearly all of it its joins list.
 const MAX_MOD_JSON: u64 = 1 << 20;
 const MAX_PREVIEW: u64 = 4 << 20;
+/// B61: previews fetched at once; the rest wait their turn. Opening the store asks for every card's.
+pub const PREVIEWS_AT_ONCE: usize = 6;
+
+/// B61: the one runtime, on a thread of its own, that runs every store job but installs (each its
+/// own, [`PARALLEL`] at most): a thread and runtime per job ran the iPhone out of open files.
+#[cfg(not(target_arch = "wasm32"))]
+static RUNTIME: Mutex<Option<tokio::runtime::Handle>> = Mutex::new(None);
+/// How many times [`RUNTIME`] was built: once.
+#[cfg(not(target_arch = "wasm32"))]
+static BUILT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
+#[cfg(all(test, not(target_arch = "wasm32")))]
+fn runtimes_built() -> usize {
+    BUILT.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+/// [`RUNTIME`], built and started the first time; built again only after a failed try.
+#[cfg(not(target_arch = "wasm32"))]
+fn shared_runtime() -> Result<tokio::runtime::Handle, String> {
+    let mut h = RUNTIME.lock().unwrap();
+    if let Some(h) = h.as_ref() {
+        return Ok(h.clone());
+    }
+    let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().map_err(|e| e.to_string())?;
+    let handle = rt.handle().clone();
+    std::thread::Builder::new().name("mod store".into()).spawn(move || rt.block_on(std::future::pending::<()>())).map_err(|e| e.to_string())?;
+    BUILT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    *h = Some(handle.clone());
+    Ok(handle)
+}
 const MAX_LISTING: u64 = 32 << 20;
 /// A preview's widest, as the grid shows it.
 pub const PREVIEW_W: u32 = 480;
@@ -743,6 +773,9 @@ struct Jobs {
     queue: VecDeque<(Entry, Keep)>,
     /// Every install queued or running, by [`Entry::key`].
     busy: Vec<String>,
+    /// B61: previews being fetched, and those waiting their turn ([`PREVIEWS_AT_ONCE`]).
+    previews_running: usize,
+    previews: VecDeque<Entry>,
     /// The browser's downloads under way: the key, the download's name, and its size.
     #[cfg(target_arch = "wasm32")]
     fetching: Vec<(String, String, u64)>,
@@ -803,8 +836,25 @@ impl Store {
         format!("{}/datasets/{REPO}/resolve/{}/{path}", self.base, rev_part(rev))
     }
 
+    /// B61: runs `f` on the store's one shared runtime; whether it could.
     #[cfg(not(target_arch = "wasm32"))]
-    fn spawn(&self, f: impl std::future::Future<Output = ()> + Send + 'static) {
+    fn spawn(&self, f: impl std::future::Future<Output = ()> + Send + 'static) -> bool {
+        match shared_runtime() {
+            Ok(rt) => {
+                drop(rt.spawn(f));
+                true
+            }
+            Err(e) => {
+                println!("mod store: no runtime for a job: {e}");
+                false
+            }
+        }
+    }
+
+    /// An install: on a thread and runtime of its own, as its unpack blocks while it writes the
+    /// files; [`PARALLEL`] at most run at once.
+    #[cfg(not(target_arch = "wasm32"))]
+    fn spawn_own(&self, f: impl std::future::Future<Output = ()> + Send + 'static) {
         std::thread::spawn(move || match tokio::runtime::Builder::new_current_thread().enable_all().build() {
             Ok(rt) => rt.block_on(f),
             Err(e) => println!("mod store: no runtime for a job: {e}"),
@@ -812,7 +862,13 @@ impl Store {
     }
 
     #[cfg(target_arch = "wasm32")]
-    fn spawn(&self, f: impl std::future::Future<Output = ()> + 'static) {
+    fn spawn(&self, f: impl std::future::Future<Output = ()> + 'static) -> bool {
+        wasm_bindgen_futures::spawn_local(f);
+        true
+    }
+
+    #[cfg(target_arch = "wasm32")]
+    fn spawn_own(&self, f: impl std::future::Future<Output = ()> + 'static) {
         wasm_bindgen_futures::spawn_local(f);
     }
 
@@ -955,13 +1011,35 @@ impl Store {
         }
     }
 
-    /// Fetches `e`'s preview ([`Event::Preview`] by its zip's sha256): the kept one first.
+    /// Fetches `e`'s preview ([`Event::Preview`] by its zip's sha256): the kept one first. B61:
+    /// [`PREVIEWS_AT_ONCE`] at most at once, the rest in the order asked.
     pub fn preview(&self, e: &Entry) {
+        self.shared.jobs.lock().unwrap().previews.push_back(e.clone());
+        self.pump_previews();
+    }
+
+    /// Starts waiting previews while fewer than [`PREVIEWS_AT_ONCE`] are fetched.
+    fn pump_previews(&self) {
+        loop {
+            let mut j = self.shared.jobs.lock().unwrap();
+            if j.previews_running >= PREVIEWS_AT_ONCE {
+                return;
+            }
+            let Some(e) = j.previews.pop_front() else { return };
+            j.previews_running += 1;
+            drop(j);
+            self.preview_now(&e);
+        }
+    }
+
+    fn preview_now(&self, e: &Entry) {
         let sha = e.meta.sha256.clone();
         let kept = self.dir.join(PREVIEWS).join(format!("{sha}.webp"));
         let url = self.file_url(&e.rev, &format!("mods/{}/preview.webp", e.meta.id));
         let s = self.clone();
-        self.spawn(async move {
+        let started = self.spawn(async move {
+            // the turn is given back however the job ends, a panic too
+            let _turn = PreviewTurn(s.clone());
             let b = match crate::files::read(&kept) {
                 Ok(b) => b,
                 Err(_) => match s.get(&url, MAX_PREVIEW).await {
@@ -979,6 +1057,10 @@ impl Store {
             };
             s.send(Event::Preview(sha, decode_preview(&b)));
         });
+        if !started {
+            self.shared.jobs.lock().unwrap().previews_running -= 1;
+            self.send(Event::Preview(e.meta.sha256.clone(), None));
+        }
     }
 
     // ---- what is installed -------------------------------------------------------------------
@@ -1079,7 +1161,7 @@ impl Store {
             j.running += 1;
             drop(j);
             let s = self.clone();
-            self.spawn(async move {
+            self.spawn_own(async move {
                 let got = s.install_now(&e).await;
                 if got.is_ok() {
                     s.stale();
@@ -1145,6 +1227,19 @@ impl Store {
 /// "12 / 340 MB".
 fn progress_line(got: u64, size: u64) -> String {
     format!("Downloading {} / {} MB", got >> 20, (size >> 20).max(1))
+}
+
+/// B61: a preview's turn of [`PREVIEWS_AT_ONCE`], given back when its job ends, and the next started.
+struct PreviewTurn(Store);
+
+impl Drop for PreviewTurn {
+    fn drop(&mut self) {
+        self.0.shared.jobs.lock().unwrap_or_else(|e| e.into_inner()).previews_running -= 1;
+        // a job that panicked leaves the next to the next ask
+        if !std::thread::panicking() {
+            self.0.pump_previews();
+        }
+    }
 }
 
 /// Every future in `all`, one at a time: a crawl is only for a PR the index has not read, a few
