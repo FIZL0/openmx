@@ -47,6 +47,8 @@ pub use wgpu;
 mod scale;
 mod timer;
 pub use timer::Misses as GpuMisses;
+mod parts;
+pub use parts::{CYCLE_FILE as PARTS_CYCLE_FILE, PartCount, PartCounts, PartsCycle, PartsOff};
 mod sprite;
 mod ground_mesh;
 pub use scale::{AutoScale, MIN_SCALE};
@@ -1076,6 +1078,8 @@ pub struct Drawn {
     /// The pipelines this frame drew with for the first time (P377), named: a first draw costs a
     /// phone's driver more than the ones after, so a ride's should all be in its warm frame.
     pub first_drawn: Vec<String>,
+    /// The plants', the maps' ground's and the joins' ground's draws and triangles (T18).
+    pub parts: PartCounts,
 }
 
 impl Drawn {
@@ -1195,6 +1199,12 @@ pub struct Renderer {
     pub render_scale: f32,
     /// The GPU's time for each frame's views, where the adapter can say (V122).
     timer: Option<timer::Timer>,
+    /// The parts of the views pass left out, to time each by its absence (T18): a debug switch.
+    pub parts_off: PartsOff,
+    /// The first piece of ground that is a join between maps ([`Renderer::set_first_join_piece`]).
+    first_join: Option<u32>,
+    /// The models this frame drew as plants, to count their draws apart (T18).
+    plant_models: HashSet<usize>,
     /// How far past the target's frame the picture runs on, in the target's pixels (left, top,
     /// right, bottom; P240): a phone's window under its notch or Dynamic Island, where the HUD and
     /// the menus' text stay out. A view on the frame's edge is drawn out to it, wider and no more
@@ -2810,6 +2820,9 @@ impl Renderer {
             upscale,
             render_scale: 1.0,
             timer,
+            parts_off: PartsOff::default(),
+            first_join: None,
+            plant_models: HashSet::new(),
             bleed: [0; 4],
             particles: None,
             glows: None,
@@ -3737,6 +3750,13 @@ impl Renderer {
     }
 
     /// How far the world is drawn from now on (V32): the original's fog and far clip, or all of it.
+    /// The pieces of ground from `first` on are joins between the world's maps (T18: a world's
+    /// pieces are its tiles, then its joins), which [`Drawn::parts`] counts and
+    /// [`PartsOff::joins_ground`] leaves out apart from the maps' own; `None`, no joins.
+    pub fn set_first_join_piece(&mut self, first: Option<u32>) {
+        self.first_join = first;
+    }
+
     pub fn set_graphics(&mut self, graphics: Graphics) {
         self.graphics = graphics;
     }
@@ -4442,7 +4462,9 @@ impl Renderer {
             upload_time,
             submit_time: std::time::Duration::ZERO,
             first_drawn: Vec::new(),
+            parts: PartCounts::default(),
         };
+        self.plant_models.clear();
         self.scratch.clear();
         let mut origins = Vec::with_capacity(passes.len());
         for (p, &(v, copy, slot)) in passes.iter().enumerate() {
@@ -4583,8 +4605,13 @@ impl Renderer {
                 let ids: Vec<Option<usize>> = grove.parts().map(|n| self.model_ids.get(n).copied().flatten()).collect();
                 let mut plants = Vec::new();
                 grove.draws(camera, crate::eco::horizontal_fov(camera, w as f32 / h.max(1) as f32), cull.reach, &mut plants);
+                // T18: left out of the views, still casting below.
+                if self.parts_off.plants {
+                    plants.clear();
+                }
                 for d in &plants {
                     let Some(m) = ids[d.part_index(species)] else { continue };
+                    self.plant_models.insert(m);
                     let model = &self.models[m];
                     // The model's reach from its origin, at the plant's largest scale.
                     let row = |r: usize| v3(d.at.0[r][0], d.at.0[r][1], d.at.0[r][2]);
@@ -4994,7 +5021,15 @@ impl Renderer {
                 }
                 // 0 the whole ground's pipeline, 1 a fading piece's, 2 the stand-in's (V92).
                 let mut using = 0;
+                // T18: a join's ground or the maps' own (the stand-in with them), each counted and
+                // each left out under its switch.
+                let is_join = |piece: u32| piece != STAND_IN && self.first_join.is_some_and(|f| piece >= f);
+                let off = self.parts_off;
                 for (key, part) in gv.parts.iter().filter(|(_, p)| p.count > 0) {
+                    let join = is_join(key.0);
+                    if (join && off.joins_ground) || (!join && off.maps_ground) {
+                        continue;
+                    }
                     // How much of its piece is shown, as the instance (V92). The stand-in's number
                     // is the last, so it is drawn after every piece, behind them.
                     let fade = ground.fade_instance(key.0);
@@ -5017,9 +5052,11 @@ impl Renderer {
                         pass.set_vertex_buffer(0, ground.pages[page as usize].slice(..));
                         pass.draw_indexed(first..first + count, 0, fade..fade + 1);
                         drawn.draws += 1;
+                        let part = if join { &mut drawn.parts.joins_ground } else { &mut drawn.parts.maps_ground };
+                        part.add((count / 3) as usize);
+                        drawn.triangles[v] += (count / 3) as usize;
                     }
                 }
-                drawn.triangles[v] += (ground_counts[p] / 3) as usize;
             }
             // The models: the opaque runs of every batch, then the translucent ones over them —
             // those that write depth first, then those that leave it alone (V107), which can hide
@@ -5053,6 +5090,10 @@ impl Renderer {
                         pass.draw(r.start..r.start + r.count, 0..batch.count);
                         drawn.draws += 1;
                         drawn.triangles[v] += (r.count / 3 * batch.count) as usize;
+                        let plant = self.plant_models.contains(&batch.model);
+                        if plant {
+                            drawn.parts.plants.add((r.count / 3 * batch.count) as usize);
+                        }
                         if let Some((rest, key)) = &material.rest {
                             self.note_drawn(key.bit(), || key.name(), drawn);
                             pass.set_pipeline(&self.pipelines[key]);
@@ -5061,6 +5102,9 @@ impl Renderer {
                             (current, bound) = (Some(*key), None);
                             pass.draw(r.start..r.start + r.count, 0..batch.count);
                             drawn.draws += 1;
+                            if plant {
+                                drawn.parts.plants.add((r.count / 3 * batch.count) as usize);
+                            }
                         }
                     }
                 }
@@ -5091,6 +5135,10 @@ impl Renderer {
                     pass.draw(r.start..r.start + r.count, 0..batch.count);
                     drawn.draws += 1;
                     drawn.triangles[v] += (r.count / 3 * batch.count) as usize;
+                    let plant = self.plant_models.contains(&batch.model);
+                    if plant {
+                        drawn.parts.plants.add((r.count / 3 * batch.count) as usize);
+                    }
                     if let Some((rest, key)) = &material.rest {
                         let key = PipelineKey { ghost: true, ..*key };
                         self.note_drawn(key.bit(), || key.name(), drawn);
@@ -5100,6 +5148,9 @@ impl Renderer {
                         (current, bound) = (Some(key), None);
                         pass.draw(r.start..r.start + r.count, 0..batch.count);
                         drawn.draws += 1;
+                        if plant {
+                            drawn.parts.plants.add((r.count / 3 * batch.count) as usize);
+                        }
                     }
                 }
             }
