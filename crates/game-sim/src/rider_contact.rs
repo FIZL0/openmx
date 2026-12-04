@@ -807,8 +807,15 @@ fn contacts_ordered(
 /// What stands in a rider's slot of the node's list ([`crate::node_order`]): its bike while it rides
 /// one with its collision files, its wreck bike while it is down, nothing without the files.
 pub fn slot_of(r: &Rider) -> crate::node_order::Slot {
+    slot_on(r, false)
+}
+
+/// [`slot_of`] for a rider who may be up on another machine (`machine`: a plane, car or quad, S514):
+/// the original's Switch To Machine wrecks the bike (reason `0xe`), so its wreck bike stands in the
+/// slot until the rider is back on the bike, and the way back is a put-back ([`crate::node_order`]).
+pub fn slot_on(r: &Rider, machine: bool) -> crate::node_order::Slot {
     use crate::node_order::Slot;
-    match (r.bike_col.is_some(), r.state.wreck.is_some()) {
+    match (r.bike_col.is_some(), r.state.wreck.is_some() || machine) {
         (false, _) => Slot::Away,
         (true, false) => Slot::Riding,
         (true, true) => Slot::Down,
@@ -872,9 +879,12 @@ impl crate::Sim {
 
     /// **The riders' bikes' list order after the last tick** (S513, [`crate::node_order`]): every
     /// put-back since the last pass takes its rider out of the list swap-last and puts it on the
-    /// end, as the original's does. The bike gathers search in that order.
+    /// end, as the original's does. The bike gathers search in that order. Player 1 up on the
+    /// plane, a car or a quad holds its slot as a downed rider does, and its return is a put-back
+    /// (S514, [`slot_on`]).
     pub fn follow_bike_order(&mut self) {
-        let now: Vec<crate::node_order::Slot> = (0..self.players()).map(|i| slot_of(self.rider_of(i))).collect();
+        let machine = self.plane.is_some() || self.car.is_some() || self.quad.is_some();
+        let now: Vec<crate::node_order::Slot> = (0..self.players()).map(|i| slot_on(self.rider_of(i), i == 0 && machine)).collect();
         self.bike_order.follow(&now);
     }
 
@@ -1076,6 +1086,20 @@ pub fn contacts_met(riders: &[(&Rider, bool)], hulls: &[Hull<'_>], dt: F, world:
     }
     let seats: Vec<Seat<'_>> = riders.iter().map(|&(r, seated)| seat_of(r, seated)).collect();
     Some(gather_met(&seats, hulls, dt, &|from, at| crate::nearest_copy(world, from, at)))
+}
+
+/// [`contacts_met`] with the bikes searched in `order` (players, [`gather_in`]): the order the
+/// original's node lists them in ([`crate::node_order`]), which split screen's seats keep across
+/// their Sims (S514) and a Sim keeps for its own riders ([`crate::Sim::follow_bike_order`]).
+#[allow(clippy::type_complexity)]
+pub fn contacts_met_in(
+    riders: &[(&Rider, bool)],
+    hulls: &[Hull<'_>],
+    order: &[usize],
+    dt: F,
+    world: &dyn World,
+) -> Option<(Vec<Vec<Contact>>, Vec<Vec<Contact>>)> {
+    contacts_ordered(riders, hulls, order, dt, &|from, at| crate::nearest_copy(world, from, at))
 }
 
 /// [`among_in`] with the seats' flown planes in the riders' world (N22a, [`contacts_met`]): every
