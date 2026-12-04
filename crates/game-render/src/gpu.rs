@@ -1241,6 +1241,82 @@ pub struct Renderer {
     /// lifted by the frame that finds them all up again: the rest wait for the next frame, drawn
     /// without them till then.
     upload_budget: Option<std::time::Duration>,
+    /// Under an upload budget, the textures that keep their coverage (the slow ones to make: a
+    /// billboard's took 17 ms, MD28) have their levels made on a thread of their own (B62): asked
+    /// here, and the levels made but not uploaded yet.
+    mips_off: MipsOff,
+}
+
+/// The thread that makes a budgeted frame's slow textures' levels ([`Mips::of`]), started at the
+/// first one asked for (B62), and what it was asked and has made.
+#[derive(Default)]
+struct MipsOff {
+    worker: Option<(std::sync::mpsc::Sender<(usize, u8, Texture)>, std::sync::mpsc::Receiver<(usize, u8, Mips)>)>,
+    asked: HashSet<(usize, u8)>,
+    made: HashMap<(usize, u8), Mips>,
+}
+
+impl MipsOff {
+    /// Texture `t` of the assets at cutoff `keep`, its levels made by the thread: `Some` once they
+    /// are, `None` while it makes them, asking for them the first time. `Err` where no thread can
+    /// be had (a browser), for the caller to make them itself.
+    fn take(&mut self, assets: &Assets, t: usize, keep: u8) -> Result<Option<Mips>, ()> {
+        if let Some((_, made)) = &self.worker {
+            while let Ok((t, keep, mips)) = made.try_recv() {
+                self.made.insert((t, keep), mips);
+            }
+        }
+        if let Some(mips) = self.made.remove(&(t, keep)) {
+            self.asked.remove(&(t, keep));
+            return Ok(Some(mips));
+        }
+        if self.asked.contains(&(t, keep)) {
+            return Ok(None);
+        }
+        if cfg!(target_arch = "wasm32") {
+            return Err(());
+        }
+        if self.worker.is_none() {
+            let (ask, asked) = std::sync::mpsc::channel::<(usize, u8, Texture)>();
+            let (give, made) = std::sync::mpsc::channel();
+            // Ends once the renderer drops its end, or lets this thread go (a give-back, a new ride).
+            let started = std::thread::Builder::new().name("mips".into()).spawn(move || {
+                while let Ok((t, keep, texture)) = asked.recv() {
+                    if give.send((t, keep, Mips::of(&texture, keep))).is_err() {
+                        break;
+                    }
+                }
+            });
+            if started.is_err() {
+                return Err(());
+            }
+            self.worker = Some((ask, made));
+        }
+        let (ask, _) = self.worker.as_ref().expect("started above");
+        if ask.send((t, keep, assets.textures[t].clone())).is_err() {
+            self.worker = None;
+            return Err(());
+        }
+        self.asked.insert((t, keep));
+        Ok(None)
+    }
+}
+
+/// What a frame under an upload budget has spent of it (P342, B62).
+struct FrameUploads {
+    at: Instant,
+    budget: Option<std::time::Duration>,
+    /// Whether anything was uploaded yet: the first upload of a frame always goes, so every frame
+    /// brings something back however slow one upload is.
+    began: bool,
+    /// Whether something the frame draws was left for a later frame.
+    left: bool,
+}
+
+impl FrameUploads {
+    fn spent(&self) -> bool {
+        self.began && self.budget.is_some_and(|b| self.at.elapsed() >= b)
+    }
 }
 
 /// [`Renderer::upload_budget`]'s share of a frame (P342).
@@ -2837,6 +2913,7 @@ impl Renderer {
             lod_bias: 1.0,
             staged: watcher.is_some() && info.backend == wgpu::Backend::BrowserWebGpu,
             upload_budget: None,
+            mips_off: MipsOff::default(),
             watch: { drop(made); watcher },
         })
     }
@@ -3810,6 +3887,8 @@ impl Renderer {
         self.sun.world.generation += 1;
         // The next ride's first frame uploads all it draws, whatever a give-back left (P342).
         self.upload_budget = None;
+        // Levels asked of the thread were the old ride's textures' (B62).
+        self.mips_off = MipsOff::default();
         self.view_skies.clear();
         self.sky_cubes.clear();
         self.view_lights.clear();
@@ -3836,6 +3915,8 @@ impl Renderer {
         self.depth = None;
         self.sun.world.generation += 1;
         self.upload_budget = Some(LAZY_UPLOADS_A_FRAME);
+        // Levels made but not uploaded are let go too, and the thread with them (B62).
+        self.mips_off = MipsOff::default();
         // Freed once the device has seen that no submission still holds them; no GPU work is made.
         let _ = self.device.poll(wgpu::PollType::Poll);
         let_go
@@ -4014,6 +4095,55 @@ impl Renderer {
         id
     }
 
+    /// [`Renderer::model`] within a frame's upload budget (B62): its textures one at a time, the
+    /// budget looked at before each and before the model itself, and the levels of one that keeps
+    /// its coverage made on [`MipsOff`]'s thread. `None` when the model waits for a later frame.
+    fn model_within(&mut self, assets: &Assets, name: &str, up: &mut FrameUploads) -> Option<Option<usize>> {
+        if let Some(&id) = self.model_ids.get(name) {
+            return Some(id);
+        }
+        let Some(loaded) = assets.models.get(name).filter(|_| up.budget.is_some()) else {
+            up.began = true;
+            return Some(self.model(assets, name));
+        };
+        let mut waits = false;
+        for m in 0..loaded.model.materials.len().max(1) {
+            let Some(t) = loaded.textures.get(m).copied().flatten().filter(|&t| t < assets.textures.len()) else { continue };
+            let keep = mip_keep(&loaded.surfaces.get(m).copied().unwrap_or_default());
+            if self.textures.contains_key(&(t, keep)) {
+                continue;
+            }
+            let mips = match keep > SOLID_MIPS {
+                true => match self.mips_off.take(assets, t, keep) {
+                    Ok(Some(mips)) => Some(mips),
+                    Ok(None) => {
+                        waits = true;
+                        continue;
+                    }
+                    Err(()) => None,
+                },
+                false => None,
+            };
+            if up.spent() {
+                if let Some(mips) = mips {
+                    self.mips_off.asked.insert((t, keep));
+                    self.mips_off.made.insert((t, keep), mips);
+                }
+                up.left = true;
+                return None;
+            }
+            up.began = true;
+            let mips = mips.unwrap_or_else(|| Mips::of(&assets.textures[t], keep));
+            self.textures.insert((t, keep), upload_model_mips(&self.device, &self.queue, &mips));
+        }
+        if waits || up.spent() {
+            up.left = true;
+            return None;
+        }
+        up.began = true;
+        Some(self.model(assets, name))
+    }
+
     fn material(&mut self, assets: &Assets, texture: Option<usize>, surface: &Surface) -> usize {
         let texture = texture.filter(|&t| t < assets.textures.len());
         let key = MaterialKey::of(texture, surface);
@@ -4035,6 +4165,10 @@ impl Renderer {
             return;
         }
         self.textures.retain(|&(t, _), _| !at.contains(&t));
+        // Levels the thread made, or is making, of the old ones are not uploaded (B62).
+        if self.mips_off.asked.iter().any(|(t, _)| at.contains(t)) {
+            self.mips_off = MipsOff::default();
+        }
         let mut redo: Vec<(usize, usize)> =
             self.material_ids.iter().filter_map(|(k, &id)| k.texture.filter(|t| at.contains(t)).map(|t| (id, t))).collect();
         redo.sort_unstable();
@@ -4391,27 +4525,27 @@ impl Renderer {
             }
         }
         // Resolve what the frame names before the palette is written, so a model seen for the first
-        // time has its bind pose in this frame's palette. The actors always; the props and plants
-        // within the upload budget, when there is one (P342).
+        // time has its bind pose in this frame's palette: within the upload budget, when there is one
+        // (P342), the actors first, then the props and plants, a texture at a time (B62).
         let resolve_at = Instant::now();
         let known = self.model_ids.len();
-        let budget = self.upload_budget;
-        let spent = |at: Instant| budget.is_some_and(|b| at.elapsed() >= b);
-        let mut left = false;
+        let mut up = FrameUploads { at: resolve_at, budget: self.upload_budget, began: false, left: false };
+        for view in views {
+            for a in view.actors {
+                self.model_within(assets, a.model, &mut up);
+            }
+        }
         for p in 0..self.props.len() {
             if self.props[p].model.is_none() {
-                if spent(resolve_at) {
-                    left = true;
+                if up.spent() {
+                    up.left = true;
                     break;
                 }
                 let name = std::mem::take(&mut self.props[p].name);
-                self.props[p].model = Some(self.model(assets, &name));
+                if let Some(id) = self.model_within(assets, &name, &mut up) {
+                    self.props[p].model = Some(id);
+                }
                 self.props[p].name = name;
-            }
-        }
-        for view in views {
-            for a in view.actors {
-                self.model(assets, a.model);
             }
         }
         let names: Vec<String> = self
@@ -4423,13 +4557,13 @@ impl Renderer {
             .cloned()
             .collect();
         for name in names {
-            if spent(resolve_at) {
-                left = true;
+            if up.spent() {
+                up.left = true;
                 break;
             }
-            self.model(assets, &name);
+            self.model_within(assets, &name, &mut up);
         }
-        if !left {
+        if !up.left {
             self.upload_budget = None;
         }
         let (uploads, upload_time) = (self.model_ids.len() - known, resolve_at.elapsed());
