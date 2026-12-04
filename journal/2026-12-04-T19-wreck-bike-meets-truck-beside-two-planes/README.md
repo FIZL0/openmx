@@ -23,9 +23,10 @@ T19 adds a test with wrecks on, so a downed rider's bike is checked too.
 ## Result
 
 - The rider wrecks on tick 4 in both rides.
-- The wreck bike's z matches to the bit for 12 ticks after the wreck.
+- The wreck bike's z matches for 12 ticks after the wreck (printed equal; asserted within 1e-6 ft).
+- The rider is down on the tick wrecks are switched on, short of the truck (as in F75's test); the wreck bike then tumbles into the truck's tail.
 - The truck wakes on ticks 9, 11, 13, 15 and 17 in both rides.
-- Truck z is equal every tick.
+- Truck z is equal every tick (asserted within 1e-6 ft, a thousandth of the push).
 - The wreck bike turns back off the truck's tail. The truck is pushed, z 24.972855 to 24.9738 by strike + 11.
 - The asserts also check that all seats hold one truck, and that the planes fly all 60 ticks.
 

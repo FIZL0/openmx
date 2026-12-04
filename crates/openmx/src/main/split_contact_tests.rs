@@ -1006,8 +1006,9 @@ mod split_contact {
 
     /// T19: in split screen's two planes' joint frame (F75a1) a third seat's downed rider's wreck bike
     /// meets the shared parked truck as it does beside a lone plane (F75a, S486a). F75's ride as seat
-    /// 2: the disc's truck is settled 25 ft up the bike's way, the bike rolls into its tail at 60 ft/s
-    /// and its rider wrecks on the strike, while seats 0 and 1 fly the disc's biplane 100 ft off to
+    /// 2: the disc's truck is settled 25 ft up the bike's way and the bike sets off at it at 60 ft/s;
+    /// its rider is down the tick wrecks are switched on (tick 4, short of the truck) and the wreck bike
+    /// tumbles on into the truck's tail, while seats 0 and 1 fly the disc's biplane 100 ft off to
     /// either side (else seat 1's bike stands there, a lone plane). With both flying the rider wrecks
     /// on the same tick, the wreck bike tumbles on along the same track, and the truck is woken on the
     /// same ticks and goes where the lone plane's truck goes: pushed along the bike's way.
@@ -1098,11 +1099,12 @@ mod split_contact {
             let ((a, at, _), (s, st, _)) = (lone[from + k], together[from + k]);
             println!("strike+{k}: wreck bike z {a:?} / {s:?} (lone plane / two), truck z {at} / {st}");
             let (a, s) = (a.expect("the wreck bike beside a lone plane"), s.expect("the wreck bike beside two planes"));
-            assert!((a - s).abs() < 1e-4, "strike+{k}: the wreck bike at z {s} beside two planes, {a} beside a lone plane");
+            assert!((a - s).abs() < 1e-6, "strike+{k}: the wreck bike at z {s} beside two planes, {a} beside a lone plane");
         }
         assert_eq!(woken(&together), woken(&lone), "beside two planes the truck wakes on other ticks than beside a lone plane");
         for (t, ((_, a, _), (_, s, _))) in lone.iter().zip(&together).enumerate() {
-            assert!((a - s).abs() < 1e-4, "tick {t}: the shared truck at z {s} beside two planes, {a} beside a lone plane");
+            // The push is some 0.001 ft: matched to a thousandth of it.
+            assert!((a - s).abs() < 1e-6, "tick {t}: the shared truck at z {s} beside two planes, {a} beside a lone plane");
         }
         // The wreck bike turns back off the truck's tail, which it woke and pushed along its way.
         let z: Vec<f32> = together[from..from + 12].iter().filter_map(|t| t.0).collect();
