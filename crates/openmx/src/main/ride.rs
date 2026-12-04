@@ -4005,6 +4005,9 @@ async fn ride(mut args: Args, shell: Option<&mut Shell>) -> Result<Leave, String
     let mut ground_visits = (0usize, 0usize, 0usize);
     // The models the GPU's frames uploaded as they first saw them since the last line a second (P342).
     let mut lazy_uploads = 0usize;
+    // And the longest any one frame spent uploading them (B62: a frame back from the background
+    // overran P342's budget).
+    let mut lazy_upload_worst = Duration::ZERO;
     let mut cameras: Vec<Camera> = Vec::with_capacity(args.players);
     // How the ride ended, for the front end: anything but the pause's own two is a quit.
     let mut leave = Leave::Quit;
@@ -7910,6 +7913,9 @@ async fn ride(mut args: Args, shell: Option<&mut Shell>) -> Result<Leave, String
                     );
                 }
                 lazy_uploads += d.uploads;
+                if d.uploads > 0 {
+                    lazy_upload_worst = lazy_upload_worst.max(d.upload_time);
+                }
                 second.parts(d.parts);
                 ground_visits = (ground_visits.0 + d.ground_visits, ground_visits.1.max(d.ground_visits), ground_visits.2 + 1);
                 for (v, tris) in d.triangles.iter().enumerate() {
@@ -8473,7 +8479,7 @@ async fn ride(mut args: Args, shell: Option<&mut Shell>) -> Result<Leave, String
         let uploaded = match stages_since.elapsed() >= Duration::from_secs(1) {
             true => match std::mem::take(&mut lazy_uploads) {
                 0 => String::new(),
-                n => format!(", {n} models uploaded in the draw"),
+                n => format!(", {n} models uploaded in the draw (at most {:.2} ms a frame)", std::mem::take(&mut lazy_upload_worst).as_secs_f64() * 1000.0),
             },
             false => String::new(),
         };
