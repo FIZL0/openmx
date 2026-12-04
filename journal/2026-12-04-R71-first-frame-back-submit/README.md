@@ -46,3 +46,11 @@ The CPU work is in `queue.submit` itself (wgpu's replay of the frame, or Metal, 
 ## Phone put back
 
 - The phone has the v0.21.0 release app again (downloaded from the release), and the iFizBox lock is given back.
+
+## Review fixes
+
+- `probe.diff` holds only the last build's probes (thread CPU time and the depth-only pass). The earlier ones (an empty `submit([])`, a tiny copy first, clearing the paint array) were one-off edits, described in the table but not saved.
+- The brief's 8-model line is the first run here: `finish 4.19, staged writes flushed 0.04, commands submitted 28.10 ms, 111 draws, 8 models uploaded`. The 0-model frames cost the same, so uploads are not the cost.
+- The depth probe times one pass on a target already made in that frame. It rules out the target's use (0.2-2 ms), not its creation. Creation is cheap in wgpu but was not timed alone.
+- The 45 ms and 61 ms frames were after a 1 s and a longer give-back (51 draws, 0 models); not explained.
+- Outcome: partial. The cost is located (CPU in the frame's `queue.submit`), not named. Filed R72 for that.
