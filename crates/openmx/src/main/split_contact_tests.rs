@@ -46,7 +46,7 @@ mod split_contact {
     }
 
     fn split(sims: Vec<Sim>) -> World<Flat> {
-        World { place: Flat::default(), seats: sims.into_iter().map(seat).collect(), tape: None, played_dt: None }
+        World { place: Flat::default(), seats: sims.into_iter().map(seat).collect(), tape: None, played_dt: None, bike_order: Default::default() }
     }
 
     /// `game-sim/tests/ride.rs`'s stack, one seat each: the lower rider's head ray strikes the body
@@ -120,6 +120,53 @@ mod split_contact {
         let ((pushed, gap), (alone, still)) = (ride(true), ride(false));
         assert_ne!(pushed, alone, "side by side with the files, the riders push apart");
         assert!(gap > still, "the gap {gap} is no wider than {still} without the files");
+    }
+
+    /// S514: split screen's seats are a Sim each, and the riders' list order is kept across them:
+    /// after the first seat's put-back the second seat's bike is searched first, as the original's
+    /// node holds it; the second seat leaving for another machine and coming back is a put-back too.
+    #[test]
+    fn a_split_put_back_searches_the_second_seat_first() {
+        use game_render::disc::Disc;
+        use game_sim::bike_col::{self, BikeCol};
+        let Ok(mut disc) = Disc::open_configured() else {
+            eprintln!("skipped: no disc configured");
+            return;
+        };
+        let res = disc.res("Tracks\\free09_ss_2.res").expect("the split track's archive");
+        let read = |name: String| res.read_suffix(&name).unwrap_or_else(|e| panic!("{e}"));
+        let col = std::sync::Arc::new(
+            BikeCol::load(&read(bike_col::rays_file(bike_col::MODEL)), &read(bike_col::shape_file(bike_col::MODEL)))
+                .expect("the bike's collision files"),
+        );
+        let s = game_sim::stock::SPAWN;
+        let sims = (0..2)
+            .map(|i| {
+                let mut sim = rider_at(Vf::new(s.x() + 40.0 * i as f32, s.y(), s.z(), 1.0), Vf::new(0.0, 0.0, 0.0, 0.0));
+                sim.rider.sense.wrecks_enabled = false;
+                sim.rider.carries_bike_col(std::sync::Arc::clone(&col));
+                sim
+            })
+            .collect();
+        let mut world = split(sims);
+        world.simulate(DT, Input::default(), &mut Default::default());
+        assert_eq!(world.bike_order.of(2), [0, 1], "a fresh session searches in seat order");
+        // the first seat down, then put back
+        world.seats[0].sim.rider.state.wreck = Some(game_sim::trick::Wreck(5));
+        world.bike_order.follow(&super::bike_slots(&world.seats));
+        assert_eq!(world.bike_order.of(2), [0, 1], "the wreck bike stands in the bike's slot");
+        world.seats[0].sim.rider.state.wreck = None;
+        world.simulate(DT, Input::default(), &mut Default::default());
+        assert_eq!(world.bike_order.of(2), [1, 0], "after the first seat's put-back");
+        world.simulate(DT, Input::default(), &mut Default::default());
+        assert_eq!(world.bike_order.of(2), [1, 0], "riding on keeps it");
+        // the second seat up on another machine and back
+        world.seats[1].garage.up = Kind::Buggy;
+        world.bike_order.follow(&super::bike_slots(&world.seats));
+        assert_eq!(world.bike_order.of(2), [1, 0], "up on the buggy, its slot is held");
+        world.seats[1].garage.up = Kind::Bike;
+        world.simulate(DT, Input::default(), &mut Default::default());
+        assert_eq!(world.bike_order.of(2), [0, 1], "back on the bike: on the end");
     }
 
     /// P350a: a race's AI riders are players in the first seat's Sim, and the other seats meet them
@@ -211,7 +258,7 @@ mod split_contact {
                 s.sim.plane = None;
                 s
             };
-            let mut world = World { place: Flat::default(), seats: vec![at(0.0, 120.0), at(80.0, -120.0)], tape: None, played_dt: None };
+            let mut world = World { place: Flat::default(), seats: vec![at(0.0, 120.0), at(80.0, -120.0)], tape: None, played_dt: None, bike_order: Default::default() };
             world.seats[1].waiting = !seat_two;
             let mut struck = [None, None];
             for _ in 0..20 {

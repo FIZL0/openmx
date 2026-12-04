@@ -66,6 +66,9 @@ impl<P: sim_world::World> Game for World<P> {
         }
         let spots: Vec<Spot> = self.seats.iter().map(|s| s.garage.spot(&s.sim, &mut self.place)).collect();
         let on: Vec<bool> = self.seats.iter().map(|s| !s.waiting && s.riding && s.garage.up == Kind::Bike).collect();
+        // S514: the riders' list order after the last pass: each seat's put-back, and its return
+        // from another machine, takes it out swap-last and puts it on the end.
+        self.bike_order.follow(&bike_slots(&self.seats));
         // P350a: and the first seat's race AI riders after the seats, every one in the world.
         fn riders<'a>(seats: &'a [Seat], on: &[bool]) -> Vec<(&'a rider::Rider, bool)> {
             let ai = race_ai(seats).iter().map(|p| (&p.rider, true));
@@ -104,7 +107,10 @@ impl<P: sim_world::World> Game for World<P> {
         // And the shared parked planes' after them (S494b): plane `k` named `seats + cars + k`.
         let cars = parked.as_ref().map_or(0, Vec::len);
         hulls.extend(planes.iter().flatten().enumerate().filter_map(|(k, p)| p.hull(self.seats.len() + cars + k)));
-        let met = game_sim::rider_contact::contacts_met(&riders(&self.seats, &on), &hulls, dt, &self.place);
+        // S514: the bikes searched in the order the original's node lists them, which every seat's
+        // put-back moves (`game_sim::node_order`), kept across the seats' Sims.
+        let order = self.bike_order.of(named_from);
+        let met = game_sim::rider_contact::contacts_met_in(&riders(&self.seats, &on), &hulls, &order, dt, &self.place);
         drop(hulls);
         let (mut lists, mut mirrors) = match met {
             Some((l, m)) => (Some(l), m),
@@ -363,6 +369,14 @@ fn race_ai(seats: &[Seat]) -> &[game_sim::Player] {
         [first, _, ..] => &first.sim.others,
         _ => &[],
     }
+}
+
+/// S514: what stands in each rider's slot of the node's list (`game_sim::node_order`), in the
+/// riders' order [`World::simulate`] walks: every seat's, its wreck bike's while it is up on another
+/// machine as while it is down, then the first seat's AI riders' ([`race_ai`]).
+fn bike_slots(seats: &[Seat]) -> Vec<game_sim::node_order::Slot> {
+    let ai = race_ai(seats).iter().map(|p| game_sim::rider_contact::slot_of(&p.rider));
+    seats.iter().map(|s| game_sim::rider_contact::slot_on(&s.sim.rider, s.garage.up != Kind::Bike)).chain(ai).collect()
 }
 
 /// Every seat's rider and bike, then the first seat's AI riders' ([`race_ai`]).

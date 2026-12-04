@@ -187,7 +187,7 @@ fn offline_marked(pads: &[Report], markers: bool) -> (Vec<F>, Vec<Vec<u8>>) {
         shade: PageShade::default(),
         paused: false,
     };
-    let mut world = World { place: Flat::default(), seats: vec![seat], tape: None, played_dt: None };
+    let mut world = World { place: Flat::default(), seats: vec![seat], tape: None, played_dt: None, bike_order: Default::default() };
     let (lib, clip) = clips();
     let (mut dts, mut after_each) = (Vec::new(), Vec::new());
     for (t, pad) in pads.iter().enumerate() {

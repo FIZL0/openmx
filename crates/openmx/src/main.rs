@@ -474,6 +474,10 @@ struct World<P> {
     /// measured. The recorded session simulated with the tape's own `dt`, so a playback that used the
     /// wall clock would reproduce the buttons and not the ride.
     played_dt: Option<F>,
+    /// The order the original's node lists the riders' bikes in (S514, `game_sim::node_order`): the
+    /// seats', then the first seat's race AI riders', which their searches go in. Split screen's seats
+    /// are a Sim each, so the order across them is kept here; every pass follows it.
+    bike_order: game_sim::node_order::NodeOrder,
 }
 
 /// One local player's half of a simulation pass: their pad, their ride and their machine.

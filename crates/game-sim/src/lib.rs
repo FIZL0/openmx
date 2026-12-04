@@ -504,6 +504,9 @@ impl Sim {
             // machine (biplane.p2m2's state). A downed rider's bike and a ghost's are out too. On a
             // world that wraps (MD44), each where it is nearest the plane.
             let flying = self.plane.as_ref().map_or(Vf::ZERO, |p| p.body.position);
+            // The bikes are searched in the list's order, player 1's slot its wreck bike's while it
+            // flies and its landing back on the bike a put-back (S514, [`node_order`]).
+            self.follow_bike_order();
             let bikes: Vec<flight_search::Bike> = self
                 .others
                 .iter()
@@ -525,8 +528,9 @@ impl Sim {
             let planes = hulls.len();
             let n = self.players();
             hulls.extend(self.parked_cars.iter().enumerate().map(|(k, p)| p.hull(n + planes + k)));
+            let order = self.bike_order.of(n);
             let seated: Vec<(&Rider, bool)> = std::iter::once((&self.rider, false)).chain(self.others.iter().map(|p| (&p.rider, true))).collect();
-            let (lists, mirrors, parked) = match rider_contact::contacts_met(&seated, &hulls, dt, &*world) {
+            let (lists, mirrors, parked) = match rider_contact::contacts_met_in(&seated, &hulls, &order, dt, &*world) {
                 Some((lists, mut mirrors)) => {
                     let parked = mirrors.split_off(planes.min(mirrors.len()));
                     (Some(lists), mirrors.into_iter().next().unwrap_or_default(), parked)

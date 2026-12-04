@@ -3613,7 +3613,7 @@ async fn ride(mut args: Args, shell: Option<&mut Shell>) -> Result<Leave, String
             s.garage.in_play.hand_to(&mut s.sim, &driven);
         }
     }
-    let mut world = World { place: sim, seats, tape: recorder, played_dt: None };
+    let mut world = World { place: sim, seats, tape: recorder, played_dt: None, bike_order: Default::default() };
     // `--fly-at` (V96): the first seat's plane flying high over the world from the first tick, at
     // the biplane's cruise.
     if let Some([x, z, deg, ft]) = args.fly_at {
@@ -5291,7 +5291,7 @@ async fn ride(mut args: Args, shell: Option<&mut Shell>) -> Result<Leave, String
                     None => false,
                 })
                 .collect();
-            let stand_in = World { place, seats: world.seats.clone(), tape: None, played_dt: world.played_dt };
+            let stand_in = World { place, seats: world.seats.clone(), tape: None, played_dt: world.played_dt, bike_order: world.bike_order.clone() };
             let input = engine_input(&world.seats[0].reports[0]);
             let now = pace::tick_clock(pacer.ticks());
             let world = std::mem::replace(&mut world, stand_in);

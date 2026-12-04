@@ -21,20 +21,28 @@
 //! at 5164, then P1 first again; its images 3402, 4661, 5074 and 5505 show just that
 //! (`tests/rider_rider_capture.rs`). C10's 2p state was saved with P2 first.
 //!
-//! Not proved: a player who leaves the bike for another machine is taken out swap-last and put on the
-//! end when back, as a put-back does, without the machine's own objects (which the node lists too)
-//! in the order; and the wreck bike's object leaving the node before the put-back (an at-rest
-//! disable) gives the same order only with two riders.
+//! A player who leaves the bike for another machine (S514) is wrecked by Switch To Machine (reason
+//! `0xe`): its wreck bike holds the slot while it is up on the machine, and the way back is a
+//! put-back. C34's free06 images show the slot holding the wreck bike on the buggy and the bike once
+//! back on it; biplane.p2m2's shows player 1's wreck bike in its slot between three AI riders'
+//! while it flies (`tests/node_order_machine.rs`). The machines' own records are listed ahead of
+//! every rider's slot, built with the level, so they do not move the riders' order. The port follows
+//! a player on a machine as [`Slot::Down`] ([`crate::rider_contact::slot_on`]): a Sim's player 1 on
+//! its plane, car or quad, and split screen's seats, whose order the shell keeps across their Sims.
+//!
+//! Not proved: the wreck bike's object leaving the node before the put-back (an at-rest disable)
+//! gives the same order only with two riders; and no image holds several riders after a return from
+//! a machine, so the put-back on the way back is proved only for one rider.
 
 /// What stands in a player's slot.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Slot {
-    /// In no slot: no bike in the riders' world (no collision files, or on another machine).
+    /// In no slot: no bike in the riders' world (no collision files).
     #[default]
     Away,
     /// The bike's own object.
     Riding,
-    /// The wreck bike's object, in the bike's slot, while the rider is down.
+    /// The wreck bike's object, in the bike's slot, while the rider is down or up on another machine.
     Down,
 }
 
