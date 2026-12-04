@@ -444,7 +444,11 @@ async fn front_end(args: Args) -> Result<(), String> {
     let mut pick_markers = saved_markers::PickMarkers::default();
     // the handling mod 1P's lobby pick rides (P387a), and what it was read off
     let mut picked_mod = (String::new(), None);
+    // F84: on a phone the menus rest at a low rate, up at once on a touch, a press or an animation.
+    let mut menu_rate = menu_rate::MenuRate::here();
     loop {
+        // Whether this frame saw a touch, a click or a press (F84).
+        let mut menu_input = false;
         // The picture before this one is the page's until its next frame (P196).
         pace::shown().await;
         if matches!(act, Act::Ride(_) | Act::Online) {
@@ -791,11 +795,15 @@ async fn front_end(args: Args) -> Result<(), String> {
                 .and_then(|d| reports.iter().find(|(r, _, _, _)| *r == d))
                 .map_or((Report::idle(), 0, None), |(_, r, taps, m)| (*r, *taps, m.as_deref()));
             let p = reader.read_timed(&[(report, taps, moments)], now);
+            menu_input |= p != menu::Press::default();
             shell.front.menu.step_seat(i, p);
             while let Some(p) = reader.more() {
+                menu_input = true;
                 shell.front.menu.step_seat(i, p);
             }
         }
+        menu_input |= presses.iter().any(|(_, p)| *p != menu::Press::default());
+        menu_input |= !window.clicks().is_empty() || !window.mouse().is_empty();
         // A card dragged on the Controllers screen (P214), drawn over the whole frame here.
         let (fw, fh) = (frame.width, frame.height);
         drag_cards(&mut shell.front.menu, window.mouse(), (window.width, window.height, window.scale), (fw, fh), [0, 0, fw, fh]);
@@ -816,6 +824,7 @@ async fn front_end(args: Args) -> Result<(), String> {
         while act == Act::Stay
             && let Some(more) = shell.front.readers.more()
         {
+            menu_input = true;
             act = shell.front.menu.step_devices(&more);
             shell.front.cue(true);
         }
@@ -1045,7 +1054,11 @@ async fn front_end(args: Args) -> Result<(), String> {
             }
         }
         let window = shell.window.as_mut().expect("the front end has a window");
-        let floor = picture_floor(window, args.pacing(&shell.front.menu.settings));
+        // F84: busy on input, the Garage's turning stand, or a download's moving bar.
+        let moving = menu_input || stage.is_some() || keep_awake::AWAKE.on();
+        let (vsync, asked) = args.pacing(&shell.front.menu.settings);
+        let limit = menu_rate.limit(Instant::now(), menu_rate::Scene::Menu { busy: moving }, asked);
+        let floor = picture_floor(window, (vsync, limit));
         limiter.wait(args.draw_frame().or(menu_floor(window, floor)));
     }
     if args.timings {

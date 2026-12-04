@@ -262,6 +262,8 @@ mod away;
 mod update;
 // F83: the phone's auto-lock off while anything downloads.
 mod keep_awake;
+// F84: a phone's menus at a low frame rate while nothing moves.
+mod menu_rate;
 mod saved_markers;
 // P349: a free ride's progression kept per track, which opens its start zones.
 mod track_progress;

@@ -31,8 +31,7 @@ impl Awake {
         Keep(self)
     }
 
-    /// Whether any download holds it.
-    #[cfg(test)]
+    /// Whether any download holds it (and the menus with it up at the full rate, F84).
     pub fn on(&self) -> bool {
         *self.held.lock().unwrap_or_else(PoisonError::into_inner) > 0
     }

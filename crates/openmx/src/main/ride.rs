@@ -4085,6 +4085,8 @@ async fn ride(mut args: Args, shell: Option<&mut Shell>) -> Result<Leave, String
     let mut ridden: Vec<Ridden> = Vec::with_capacity(args.players);
     let mut top = Instant::now();
     let mut limiter = pace::Limiter::default();
+    // F84: on a phone a ride stood still under its pause rests at the menus' low rate.
+    let mut menu_rate = menu_rate::MenuRate::here();
     // The settings a ride without the front end paces its picture by (P90).
     let ride_settings = match (&front, &window) {
         (None, Some(_)) => menu::load(&menu::store_dir(Disc::configured_path().ok().as_deref())).0,
@@ -4141,6 +4143,8 @@ async fn ride(mut args: Args, shell: Option<&mut Shell>) -> Result<Leave, String
     }
     // How many ticks went there, which `--trace-hash` says at the end (F25).
     let mut threaded_ticks = 0u64;
+    // Whether the pause's players pressed anything since the last picture (F84).
+    let mut pause_input = false;
     loop {
         // The picture before this one is the page's until its next frame (P196). A tick is not a
         // picture: waiting for the page's frame after one as well spent a display frame on every
@@ -4573,6 +4577,7 @@ async fn ride(mut args: Args, shell: Option<&mut Shell>) -> Result<Leave, String
             for (i, r) in (1..world.seats.len().min(args.players)).zip(&mut start_readers) {
                 presses.push(read(r, &[(menu_report(i), menu_moment(i))]));
             }
+            pause_input |= presses.iter().any(|p| *p != menu::Press::default());
             match menu_us {
                 Some(now) => front.menu.elapse_to(now),
                 None => front.menu.elapse(1_000_000 / u64::from(RIDE_HZ)),
@@ -4629,6 +4634,7 @@ async fn ride(mut args: Args, shell: Option<&mut Shell>) -> Result<Leave, String
                 if round.iter().all(Option::is_none) {
                     break;
                 }
+                pause_input = true;
                 act = front.menu.step_seats(&round.into_iter().map(Option::unwrap_or_default).collect::<Vec<_>>());
             }
             for &(d, p) in &idle_presses {
@@ -8456,8 +8462,20 @@ async fn ride(mut args: Args, shell: Option<&mut Shell>) -> Result<Leave, String
         // picture is a jumpier one and never a slower game.
         // VSync and the frame limit (P90), from the front end's settings as they are now, or the
         // file's for a ride without one; `--draw-fps` wins over both.
+        // F84: a ride stood still under its pause (offline, every seat paused, no moving camera or
+        // stand over it) rests at the menus' low rate on a phone; else the full rate.
+        let still = online.is_none()
+            && front.as_ref().is_some_and(|f| {
+                (0..world.seats.len()).all(|i| f.menu.paused(i))
+                    && !matches!(f.menu.screen(), Some(menu::Screen::Tricks | menu::Screen::PauseGarage | menu::Screen::Photo))
+            });
         let floor = match window.as_mut() {
-            Some(w) => picture_floor(w, args.pacing(front.as_ref().map_or(&ride_settings, |f| &f.menu.settings))),
+            Some(w) => {
+                let (vsync, asked) = args.pacing(front.as_ref().map_or(&ride_settings, |f| &f.menu.settings));
+                let busy = std::mem::take(&mut pause_input) || !w.clicks().is_empty() || !w.mouse().is_empty();
+                let scene = if still { menu_rate::Scene::Menu { busy } } else { menu_rate::Scene::Ride };
+                picture_floor(w, (vsync, menu_rate.limit(Instant::now(), scene, asked)))
+            }
             None => None,
         };
         let refresh = window.as_ref().and_then(|w| w.refresh()).map(|hz| Duration::from_secs_f32(1.0 / hz));
