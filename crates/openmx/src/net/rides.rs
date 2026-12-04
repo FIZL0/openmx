@@ -219,6 +219,12 @@ impl Game for Rides<'_> {
 
     fn step(&mut self, tick: usize, pads: &[Report]) {
         let dt = game_sim::modifiers::scaled_dt(tick_dt(tick), self.time_scale);
+        // B60: the bikes searched in the order the original's node lists them, which every seat's
+        // put-back moves (`game_sim::node_order`), kept across the seats' Sims as split screen's
+        // (S514). It rides in the first seat's Sim ([`seats_bike_order`]), out of it while the seats
+        // step so that Sim's own one-rider following cannot touch it, and back in at the tick's end.
+        let mut bike_order = self.sims.first_mut().map(|s| std::mem::take(&mut s.bike_order)).unwrap_or_default();
+        bike_order.follow(&seat_slots(self.sims));
         // Where every seat's rider is before anybody's tick, which is where a marker's Up rides to
         // (P88): the same on every machine, as every seat's state is. A flying seat's is its plane
         // as it flies (P141; the ground under it while it is on or near the ground, P107, as
@@ -261,7 +267,7 @@ impl Game for Rides<'_> {
         let quadded: Vec<usize> = hulls[flown.len() + driven.len()..].iter().map(|h| h.seat).collect();
         let on: Vec<(&game_sim::rider::Rider, bool)> =
             self.sims.iter().zip(&touching).map(|(s, &t)| (&s.rider, t && s.plane.is_none() && s.car.is_none() && s.quad.is_none())).collect();
-        let met = rider_contact::contacts_met(&on, &hulls, dt, &*self.world);
+        let met = rider_contact::contacts_met_in(&on, &hulls, &bike_order.of(self.sims.len()), dt, &*self.world);
         drop((on, hulls));
         let (mut lists, mut mirrors) = match met {
             Some((l, m)) => (Some(l), m),
@@ -468,19 +474,28 @@ impl Game for Rides<'_> {
         if let Some(p) = props {
             p.finish(&mut self.sims.iter_mut().collect::<Vec<_>>(), dt, self.world);
         }
+        if let Some(s) = self.sims.first_mut() {
+            s.bike_order = bike_order;
+        }
     }
 
     /// Every seat's hash, and its put-back ghost beside it (P59): a one-player [`Sim`]'s walk leaves
     /// the ghost out (S63), and online every seat is one, so the checksum peers compare names it here.
+    /// And the seats' bikes' list order (B60, [`seats_bike_order`]) after them, only once a put-back
+    /// has moved it from seat order, so every other ride hashes as before.
     fn hash(&self) -> u64 {
-        self.sims.iter().fold(0, |h, s| {
+        let h = self.sims.iter().fold(0, |h, s| {
             let g = &s.rider.ghost;
             let mut bytes = s.hash().to_le_bytes().to_vec();
             bytes.extend(g.clock.0.to_bits().to_le_bytes());
             bytes.extend(g.alpha.0.to_bits().to_le_bytes());
             bytes.push(g.on as u8);
             game_sim::state_hash(&bytes, h)
-        })
+        });
+        match seats_bike_order(self.sims) {
+            Some(o) if !o.plain() => game_sim::state_hash(&o.bytes(), h),
+            _ => h,
+        }
     }
 
     /// Every seat's state in [`game_sim::snapshot`]'s codec (N1): the seat count, then each seat's
@@ -577,6 +592,11 @@ impl Game for Rides<'_> {
         };
         let first = sim.plane.as_ref().map_or(0, |f| f.skin);
         from_seat_bytes(&mut sim, state).map_err(|e| format!("the spawn: {e}"))?;
+        // The seats' list order (B60) stays the first seat's: a spawn taken from it brings none.
+        sim.bike_order = match seat {
+            0 => self.sims[0].bike_order.clone(),
+            _ => Default::default(),
+        };
         // Flying in another plane than the first seat's (N26), its own plane's probe and steps.
         if let Some(f) = sim.plane.as_mut()
             && f.skin != first
@@ -774,6 +794,22 @@ pub fn spawn_flying_on(
 /// shipped one on pad 1, which no online seat reads) is the seat's.
 pub fn preset(sim: &Sim) -> Option<usize> {
     (0..game_sim::bindings::PRESETS).find(|&p| game_sim::bindings::Table::built([p, 0]) == sim.bindings)
+}
+
+/// **The seats' bikes' list order** (B60, `game_sim::node_order`): the order the original's node
+/// lists the riders' bikes in, and so the order their searches go in, across the seats' Sims. Every
+/// online seat is a one-rider Sim, whose own order never leaves player order, so the seats' order
+/// rides in the first seat's [`Sim::bike_order`]: a rollback's copy of the seats keeps it, the
+/// first seat's bytes carry it to a resync or a restart, and only once a put-back moves it from
+/// seat order ([`game_sim::snapshot`]'s rule), so every other state is the bytes it was.
+pub fn seats_bike_order(sims: &[Sim]) -> Option<&game_sim::node_order::NodeOrder> {
+    sims.first().map(|s| &s.bike_order)
+}
+
+/// What stands in each seat's slot of the node's list (B60): its bike, or its wreck bike while it is
+/// down or up on its plane, a car or a quad (S514, [`rider_contact::slot_on`]).
+pub fn seat_slots(sims: &[Sim]) -> Vec<game_sim::node_order::Slot> {
+    sims.iter().map(|s| rider_contact::slot_on(&s.rider, s.plane.is_some() || s.car.is_some() || s.quad.is_some())).collect()
 }
 
 /// The Timer 0 a PS2 holding 30 fps reads at its `frame`th frame: two NTSC fields a frame, 19,219.2
