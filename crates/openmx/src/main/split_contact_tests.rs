@@ -932,7 +932,7 @@ mod split_contact {
     /// its own 100 ft off. Whichever seat flies at it (the first plane, whose met holds the cars, or
     /// the second), its rays strike the truck's hull: the truck is woken and shoved along the plane's
     /// way, the plane is held behind it, and both seats' Sims hold the one truck. And it goes where
-    /// a lone plane's truck goes. Before F75a1 both planes flew through it.
+    /// a lone plane's truck goes.
     #[test]
     fn split_screens_planes_flown_together_wake_and_push_the_shared_truck() {
         use game_render::disc::Disc;
