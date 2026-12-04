@@ -851,7 +851,7 @@ impl Menu {
                 "Model Detail",
                 &super::video::Detail::ALL.map(super::video::Detail::label),
                 at(&super::video::Detail::ALL, s.detail),
-                "Full draws each model as detailed as the game picks for its distance. Reduced switches to the simpler ones at half the distance, which is faster.",
+                "Full draws each model as detailed as the game picks for its distance. Reduced switches to the simpler ones at half the distance, and paints the freeride maps' ground without its fine detail up close, which is faster.",
             ),
             Row::heading("Performance"),
             Row::choice(Key::RenderScale, "Render Scale", &scales, at(&RenderScale::ALL, s.render_scale), "How much of the window's resolution the 3D is drawn at. Auto drops it when frames run long and climbs back when there's room."),

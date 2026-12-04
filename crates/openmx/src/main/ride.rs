@@ -3032,6 +3032,8 @@ async fn ride(mut args: Args, shell: Option<&mut Shell>) -> Result<Leave, String
         // Model Detail (P223), from the first frame.
         let detail = args.detail.unwrap_or_default();
         r.lod_bias = detail.lod_bias();
+        // F97: and Reduced, the disc maps' ground from their baked pages alone.
+        r.sharp_reach = detail.sharp_reach().unwrap_or(game_render::gpu::SHARP_EVERYWHERE);
         println!("model detail: {}", detail.word());
         let lit = Lighting::of(&look);
         let (fog, far) = r.fog(&lit);
@@ -4690,6 +4692,7 @@ async fn ride(mut args: Args, shell: Option<&mut Shell>) -> Result<Leave, String
                 // Model Detail (P223), from the next frame.
                 if let Some(r) = renderer_of(&mut offscreen, window) {
                     r.lod_bias = front.menu.settings.detail.lod_bias();
+                    r.sharp_reach = front.menu.settings.detail.sharp_reach().unwrap_or(game_render::gpu::SHARP_EVERYWHERE);
                 }
                 // Shadows and Shadow Quality (V108, user 2026-10-30), from the next frame.
                 if shadows != (front.menu.settings.shadows, front.menu.settings.shadow_quality) {
