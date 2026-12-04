@@ -15,6 +15,8 @@ use super::*;
 
 /// The grid's tabs: `modstore::TABS`.
 pub const STORE_TABS: [&str; 6] = ["Tracks", "Trick Packs", "Music", "Texture Packs", "Machines", "Handling"];
+/// B51b2: the Trick Packs tab.
+pub const TRICKS_TAB: usize = 1;
 /// P230: the Texture Packs tab.
 pub const TEXTURES_TAB: usize = 3;
 /// The grid's columns.
@@ -203,6 +205,9 @@ pub struct Shop {
     pub packs: Vec<PackRow>,
     /// P293: the downloads' and uploads' batches, and the reload they end in (`menu_transfers.rs`).
     pub t: Transfers,
+    /// B51b2: a trick pack's install was asked, so the next new trick pack the folder lists is
+    /// turned on if the Ride tab's Tricks row is on Original ([`Menu::set_trick_packs`]).
+    pub trick_install: bool,
     pub(super) asks: Vec<StoreAsk>,
 }
 
@@ -384,6 +389,7 @@ impl Menu {
             for i in all {
                 let card = &mut self.store.cards[i];
                 card.progress = Some((0.0, "Waiting to download".into()));
+                self.store.trick_install |= card.tab == TRICKS_TAB;
                 self.store.asks.push(StoreAsk::Install(card.key.clone()));
             }
             if n > 0 {
@@ -429,6 +435,7 @@ impl Menu {
         let card = &mut self.store.cards[i];
         if p.ok && card.progress.is_none() && matches!(card.got, Got::No | Got::Update) {
             card.progress = Some((0.0, "Waiting to download".into()));
+            self.store.trick_install |= card.tab == TRICKS_TAB;
             self.store.asks.push(StoreAsk::Install(card.key.clone()));
             self.store.queued(1);
         } else if p.delete && card.progress.is_none() && matches!(card.got, Got::Installed | Got::Update) {

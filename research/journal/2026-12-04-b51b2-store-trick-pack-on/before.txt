@@ -1,0 +1,13 @@
+running 1 test
+test a_store_trick_pack_is_on_after_the_reload ... FAILED
+
+failures:
+
+---- a_store_trick_pack_is_on_after_the_reload stdout ----
+
+thread 'a_store_trick_pack_is_on_after_the_reload' (3510499) panicked at crates/openmx/tests/store_menu.rs:457:5:
+assertion `left == right` failed: the Tricks row turned to Trick Packs
+  left: Original
+ right: MxVsAtv
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+

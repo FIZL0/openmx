@@ -420,3 +420,48 @@ fn download_all_passes_worlds_by_in_the_browser() {
     m.store.web = true;
     assert_eq!(m.store.downloadable(), [0, 2]);
 }
+
+/// B51b2: a trick pack the store installs is on after the Reload: the Ride tab's Tricks row was on
+/// Original, so the pack's tricks would not be reachable until the player found that row. A pack
+/// already on stays the player's pick: the next install lists unlit beside it.
+#[test]
+fn a_store_trick_pack_is_on_after_the_reload() {
+    let mut reader = Reader::new();
+    let mut m = Menu::new(Settings::default(), Controls::default());
+    m.step(reader.read(&Report::idle()));
+    m.open(Screen::Store);
+    m.store.cards = vec![card("a/t0", 0, Got::No), card("a/tricks_one", 1, Got::No), card("a/tricks_two", 1, Got::No)];
+    m.store.listed = Listed::Shown;
+    let pack = |id: &str| menu::TrickPack { id: id.into(), name: id.into(), extras: Vec::new(), phy: false };
+
+    // a track: the Tricks row stays on Original
+    tap(&mut m, &mut reader, Control::Cross);
+    m.store_installed("a/t0", true);
+    m.take_store_asks();
+    // the shell's reload (`mod_kinds::reload`)
+    m.mods_reloaded();
+    m.set_trick_packs(Vec::new());
+    assert_eq!(m.settings.tricks, menu::Tricks::Original);
+
+    // the trick pack, from its tab, then Reload on the popup
+    m.store_tab(1);
+    tap(&mut m, &mut reader, Control::Cross);
+    assert_eq!(m.take_store_asks(), [StoreAsk::Install("a/tricks_one".into())]);
+    m.store_installed("a/tricks_one", true);
+    m.step(reader.read(&Report::idle()));
+    assert_eq!(m.reload_asking().map(|(_, _, row)| row), Some(0), "the popup is up, on Reload");
+    tap(&mut m, &mut reader, Control::Cross);
+    assert_eq!(m.take_store_asks(), [StoreAsk::Reload]);
+    m.set_trick_packs(vec![pack("tricks_one")]);
+    let ids = m.trick_pack_ids();
+    assert_eq!(m.settings.tricks, menu::Tricks::MxVsAtv, "the Tricks row turned to Trick Packs");
+    assert_eq!(m.settings.trick_packs_on(&ids), ["tricks_one"], "the pack's tricks are reachable");
+
+    // a second one lists, unlit: the first stays the pick
+    tap(&mut m, &mut reader, Control::Right);
+    tap(&mut m, &mut reader, Control::Cross);
+    assert_eq!(m.take_store_asks(), [StoreAsk::Install("a/tricks_two".into())]);
+    m.store_installed("a/tricks_two", true);
+    m.set_trick_packs(vec![pack("tricks_one"), pack("tricks_two")]);
+    assert_eq!(m.settings.trick_packs_on(&m.trick_pack_ids()), ["tricks_one"]);
+}
