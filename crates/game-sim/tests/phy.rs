@@ -510,10 +510,11 @@ fn the_readers_primitives_are_the_games_own() {
     heap(&mut ee);
 
     let mut files: Vec<(String, Vec<u8>)> = vec![("the generated file".into(), AWKWARD.into())];
-    if let Some(mut f) = container() {
-        let psr = directory(&mut f);
-        files.extend(phy_files(&mut f, &psr, &RETAIL));
-    }
+    // The game can be found while the disc container is not (a slot with kit.toml but no
+    // extracted MX.PSR): `container` has said why, so skip rather than fail.
+    let Some(mut f) = container() else { return };
+    let psr = directory(&mut f);
+    files.extend(phy_files(&mut f, &psr, &RETAIL));
     assert!(files.len() >= 2, "no retail .phy came off the disc — only the generated file was read");
 
     let (mut keys, mut steps) = (0usize, 0u64);
