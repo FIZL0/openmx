@@ -1,8 +1,12 @@
 # T18: the views pass in parts on the iPhone
 
-Result: the maps' own ground is the cost. Left out, the GPU's time a frame falls from
-9-14 ms to 2.2-2.9 ms. The plants and the joins' ground cost under about 1 ms each,
-inside the noise. The ground's cost goes with the pixels, not the triangles.
+Result: the maps' own ground is the cost. Left out, the GPU's average time a frame falls
+from 9-14 ms to 2.2-2.9 ms. At scale 75 the plants' and joins' steps are lost in the
+phone's warming drift (one moving joins' step read 4.8 ms under the next "none" step,
+one standing plants' step read higher than "none"). At scale 50, with no drift, each
+cost under 0.7 ms. The ground's cost goes with the pixels, not the triangles.
+
+The maps' ground switch also hides the far stand-in, so the 7-11 ms is the two together.
 
 ## How it was timed
 
@@ -13,7 +17,8 @@ inside the noise. The ground's cost goes with the pixels, not the triangles.
   maps' ground, joins' ground, each 60 s (30 s in the scale-50 run). The line a second
   says which part is off and each part's draws and triangles a frame.
 - Standing: the first cycle (runs 0-3). Moving: gas held, stick weaving every 5 s,
-  270 s (runs 5-10; a few wrecks). Run 4 is half standing, half a 30 s test ride.
+  about 340 s (runs 5-10; a few wrecks; run 10 cut at 38 s). Run 4 is half standing,
+  half a 30 s test ride. So moving has one clean step per part, and one "none" (run 8).
 - First 3 s of each step left out of the averages.
 - Logs: `2026-12-03-phone-parts-scale75.txt`, `2026-12-03-phone-parts-scale50.txt`.
 
@@ -63,7 +68,10 @@ for this spot.
 The maps' ground pixel shader. On `world_mxu_free` each disc map's pixel runs its
 splat per pixel (MD35: every splat layer's read), times a modulate page read, on top
 of the leaf and page reads. The joins' ground uses the same shader but covers few
-pixels.
+pixels. F97 should time the far stand-in apart first, since this switch hid it too.
+
+Plant counts take any model drawn as a plant that frame, so a prop sharing a plant's
+model would count as a plant.
 
 Next: add a switch that draws the maps' ground from their baked pages alone (no
 per-pixel splat) and time it the same way. If that removes most of the 7-11 ms, make
