@@ -403,6 +403,9 @@ struct Routes {
     drops: HashMap<String, usize>,
     /// K45: GETs wait unanswered while this is set.
     held: bool,
+    /// B61: the GETs waiting for their answer now, and the most there were at once.
+    waiting: usize,
+    most_waiting: usize,
 }
 
 struct Fake {
@@ -431,10 +434,16 @@ impl Fake {
                     let line = head.lines().next().unwrap_or("").to_string();
                     let path = line.split(' ').nth(1).unwrap_or("").to_string();
                     let range = head.lines().find_map(|l| l.to_ascii_lowercase().strip_prefix("range: bytes=")?.strip_suffix('-')?.parse::<u64>().ok());
+                    {
+                        let mut routes = r.lock().unwrap();
+                        routes.waiting += 1;
+                        routes.most_waiting = routes.most_waiting.max(routes.waiting);
+                    }
                     while r.lock().unwrap().held {
                         std::thread::sleep(Duration::from_millis(1));
                     }
                     let mut routes = r.lock().unwrap();
+                    routes.waiting -= 1;
                     routes.asked.push(path.clone());
                     if let Some(n) = routes.drops.get_mut(&path).filter(|n| **n > 0) {
                         *n -= 1;
@@ -1222,5 +1231,52 @@ fn live_store_lists_installs_updates_and_removes() {
     assert_eq!(tree_of(&mods.join("tracks")), Vec::<String>::new());
 
     eprintln!("live: Report {}", report_url(&e));
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// B61: opening the store asks for every card's preview at once. On the iPhone each job's own thread
+/// and runtime ran it out of open files ("no runtime for a job: Too many open files"), and those
+/// previews never came. 40 previews queued against a store that holds its answers: only a few are
+/// asked for at once, on the one shared runtime, and every one comes back once the store answers.
+#[test]
+fn forty_previews_share_one_runtime_and_all_come_back() {
+    let fake = Fake::start();
+    let (dir, mods) = scratch("previews");
+    let s = Store::new(&fake.base, &dir, &mods);
+    let all: Vec<Entry> = (0..40)
+        .map(|i| {
+            let id = format!("track_{i}");
+            let z = zip(&track(&id, format!("scene {i}").as_bytes()));
+            let m = meta(&id, Kind::Track, &z);
+            fake.publish("main", &m, &z, Some(webp(8 + i, 4)));
+            entry(m, "main", None)
+        })
+        .collect();
+    fake.routes.lock().unwrap().held = true;
+    for e in &all {
+        s.preview(e);
+    }
+    // the asks that will be made while the store holds them, all made
+    let end = Instant::now() + Duration::from_secs(10);
+    while fake.routes.lock().unwrap().waiting < PREVIEWS_AT_ONCE && Instant::now() < end {
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    std::thread::sleep(Duration::from_millis(500));
+    let most = fake.routes.lock().unwrap().most_waiting;
+    fake.routes.lock().unwrap().held = false;
+    let mut got = BTreeMap::new();
+    let end = Instant::now() + Duration::from_secs(30);
+    while got.len() < all.len() && Instant::now() < end {
+        for ev in s.take() {
+            if let Event::Preview(sha, p) = ev {
+                got.insert(sha, p.map(|p| p.width));
+            }
+        }
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    let want: BTreeMap<String, Option<usize>> = all.iter().enumerate().map(|(i, e)| (e.meta.sha256.clone(), Some(8 + i))).collect();
+    assert_eq!(got, want, "every preview, with its picture");
+    assert_eq!(most, PREVIEWS_AT_ONCE, "previews asked for at once");
+    assert_eq!(runtimes_built(), 1, "runtimes the store's jobs built");
     let _ = std::fs::remove_dir_all(&dir);
 }

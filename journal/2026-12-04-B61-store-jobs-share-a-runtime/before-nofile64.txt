@@ -1,0 +1,47 @@
+
+running 1 test
+test modstore::tests::forty_previews_share_one_runtime_and_all_come_back ... FAILED
+
+failures:
+
+---- modstore::tests::forty_previews_share_one_runtime_and_all_come_back stdout ----
+mod store: no runtime for a job: Too many open files (os error 24)
+mod store: no runtime for a job: Too many open files (os error 24)
+mod store: no runtime for a job: Too many open files (os error 24)
+mod store: no runtime for a job: Too many open files (os error 24)
+mod store: no runtime for a job: Too many open files (os error 24)
+mod store: no runtime for a job: Too many open files (os error 24)
+mod store: no runtime for a job: Too many open files (os error 24)
+mod store: no runtime for a job: Too many open files (os error 24)
+mod store: no runtime for a job: Too many open files (os error 24)
+mod store: no runtime for a job: Too many open files (os error 24)
+mod store: no runtime for a job: Too many open files (os error 24)
+mod store: no runtime for a job: Too many open files (os error 24)
+mod store: no runtime for a job: Too many open files (os error 24)
+mod store: no runtime for a job: Too many open files (os error 24)
+mod store: no runtime for a job: Too many open files (os error 24)
+mod store: no runtime for a job: Too many open files (os error 24)
+mod store: no runtime for a job: Too many open files (os error 24)
+mod store: no runtime for a job: Too many open files (os error 24)
+mod store: no runtime for a job: Too many open files (os error 24)
+mod store: no runtime for a job: Too many open files (os error 24)
+mod store: no runtime for a job: Too many open files (os error 24)
+mod store: no runtime for a job: Too many open files (os error 24)
+mod store: no runtime for a job: Too many open files (os error 24)
+mod store: no runtime for a job: Too many open files (os error 24)
+mod store: no runtime for a job: Too many open files (os error 24)
+mod store: no runtime for a job: Too many open files (os error 24)
+mod store: no runtime for a job: Too many open files (os error 24)
+
+thread 'modstore::tests::forty_previews_share_one_runtime_and_all_come_back' (4045345) panicked at crates/openmx/src/modstore_tests.rs:1278:5:
+assertion `left == right` failed: every preview, with its picture
+  left: {"0872e61fe75c2157b7969cfabe9fb66689a051a45f36b43b2219ecdbd5f89504": Some(11), "0ede78ddb02ac0cf8a73339e5fef7a2bac5c694b9fae26886380727ee3e5e1c5": Some(17), "1567fdb80af23cae90787feae61faab27eba84e0d84cc33fd00919096301f906": Some(24), "36ee86f4292bc7827aa5c219b83ceffabbe73e5363729f1a3a84b2e463c6630a": None, "44ff5d40f5ee2a68d214200d0659edb3f9af38b1a0d94a5675b8b59b6a9afced": Some(14), "6f92c9fa62ede15e5bfae26d99551441ed0c0c19d85c49e357aa2604b058d6e7": Some(10), "7887040bd2d2fdc968db01b783f0f2aab0e4fa08d7e6d4878ae66f895459a5fc": Some(12), "b4ef71f486d59d9d6310622382bc5d9bd47d67b7128f858105c32eeac5922eb0": None, "cd6964c02f3a94904e856ac60ce65505e1b3aff5309a362e2217c10c46b1944a": Some(13), "e4c798719c146309c84f30a7ca241904404efeabecc25d72a18ed424f58454a2": Some(8), "e62a47c085198ba0d2bb6aec6af56c417450cdbc286d8d5ddc02c7e5db37c1ca": None, "f2b26ed55e49c364b5ee2c5614fd9053b274682b9719f2af29ba3114629fc741": Some(16), "f4fc0ba1895d108d8d74bea34c43b437d862b26707a1860c9b9bfb27bbc57720": Some(18)}
+ right: {"0872e61fe75c2157b7969cfabe9fb66689a051a45f36b43b2219ecdbd5f89504": Some(11), "09bbf24acd53e8edb861f7050fa0a4fcc009277d5d92ded56e49c63e38cd0784": Some(19), "0ede78ddb02ac0cf8a73339e5fef7a2bac5c694b9fae26886380727ee3e5e1c5": Some(17), "105e87cc50aa7c59f0c70ac80b26dfb47efbbfea227e504910aa034de81b1ced": Some(28), "1567fdb80af23cae90787feae61faab27eba84e0d84cc33fd00919096301f906": Some(24), "1f20394c0400b9524c391fb446e07b3545958e47ac20d041fa95a6f18e1b4a8c": Some(37), "1fdf3590c45a87d8b3f1fae75dd9575ee495cc43ef4f746c89eb23b99f85bcf3": Some(39), "36ee86f4292bc7827aa5c219b83ceffabbe73e5363729f1a3a84b2e463c6630a": Some(9), "39fa4eda1fc3e270d0bc44a8b2941e9d679ada87b3438d6acdea64c67c98e751": Some(29), "44ff5d40f5ee2a68d214200d0659edb3f9af38b1a0d94a5675b8b59b6a9afced": Some(14), "450d35a98daa8073af4f9c87c6dfbd719b34281d0c268ec5e1b5e83833677901": Some(43), "4be6e15e5f64ff0e4b8bea8adf4b578aa8d3443894a640f993da33fc847484d4": Some(45), "644689e3863de9007ad4b118add7327f18050a0c33f078e8a3b81dda833cd249": Some(26), "6f92c9fa62ede15e5bfae26d99551441ed0c0c19d85c49e357aa2604b058d6e7": Some(10), "7887040bd2d2fdc968db01b783f0f2aab0e4fa08d7e6d4878ae66f895459a5fc": Some(12), "7ae3caad962c4cddaa173a83c30984436c23ed211bbc5f90f1fa9257c8e4f772": Some(40), "84e17a0499a9252e7b94282dd1bdd98184f5b1f79ab09026e9d501b717e102de": Some(38), "87ec19e470efdd084b2a689cff25ac719f987f04d51f555582d4f3dadecb2812": Some(47), "94ab5f1579ac805ee36b717539a73d173e945ffcf82d0c252d64dbbb6dec388d": Some(36), "96097ef874c0ebca60e5381eb53b0c6eaf82efd153b7f609d5ce42117cf268c4": Some(35), "983f95cfc3b14ee6423ab72e207bda01230b83e51be51b8180b22c6476c60884": Some(44), "a4867945ff0573c7fcf0d1120499419efa0d00ab49ade5d05807337d676e2937": Some(46), "aeeaf834035510faebbe9a17561221d28732f87a86cec6d7f01a2277d4f83e2b": Some(25), "b05758562e8fb9ad8c4a66726a2ce615f4a231593fe2cf0a1cce31e97358093a": Some(42), "b4ef71f486d59d9d6310622382bc5d9bd47d67b7128f858105c32eeac5922eb0": Some(20), "bbebbfb579dc1fdbe98c3ef3f282b94babf116b35140f4a3480287e98789b497": Some(27), "c05dc87490ba9aa1532aa8e5eff6657b1c22b62666d250267611690ad2672424": Some(21), "c8f576f9b89c95edc2442c31c7e9118555e825daf0b34fd0a3388ba3d836cf27": Some(34), "cd6964c02f3a94904e856ac60ce65505e1b3aff5309a362e2217c10c46b1944a": Some(13), "ced79403e3f85905dc475f546a34094fda2a8df7cbbab747fdd172b52014cd32": Some(22), "d6186b026b2761a624975cfcb169e87f95b9891f372c3ae2fccf3fa4c986f35c": Some(32), "d7eb64ced2c2fa8af5bf443ca81e8e398a6972282db9077d09670f84bc9dd122": Some(23), "dea46812616d0d63c26eedd2ea0895669c44457d1c604531d4e252d57e2eddc5": Some(31), "e4997065217e72ed5dbf498dafd00a94502a9ba0f0444dcb1cc54da7c4a0ed4a": Some(33), "e4c798719c146309c84f30a7ca241904404efeabecc25d72a18ed424f58454a2": Some(8), "e62a47c085198ba0d2bb6aec6af56c417450cdbc286d8d5ddc02c7e5db37c1ca": Some(15), "eace546f920505226db15a42c3cafacec219270f791dcaa26c6ddc8e0313ce3d": Some(41), "eada4ca216b36b4829df2a104965799e90c7f74960d1575a68a7251f0e026cba": Some(30), "f2b26ed55e49c364b5ee2c5614fd9053b274682b9719f2af29ba3114629fc741": Some(16), "f4fc0ba1895d108d8d74bea34c43b437d862b26707a1860c9b9bfb27bbc57720": Some(18)}
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    modstore::tests::forty_previews_share_one_runtime_and_all_come_back
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 385 filtered out; finished in 30.51s
+
