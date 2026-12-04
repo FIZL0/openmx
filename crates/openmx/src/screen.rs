@@ -201,8 +201,8 @@ impl Screen {
     }
 
     /// The phone's screen asked to run at the frame limit (P248, `ios_gpu.rs`), which
-    /// [`Screen::refresh`] then says.
-    #[cfg(target_os = "ios")]
+    /// [`Screen::refresh`] then says; the Android phone's (F98, `android_gpu.rs`) as a hint.
+    #[cfg(any(target_os = "ios", target_os = "android"))]
     pub fn screen_rate(&mut self, limit: crate::menu::FrameLimit, vsync: bool) {
         if let Inner::Gpu(w) = &mut self.inner {
             w.screen_rate(limit, vsync);
