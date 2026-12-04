@@ -99,6 +99,11 @@ struct FrameSecond {
     frames: u32,
     /// The most sprites a frame drew over the views (the HUD and the pause).
     sprites: usize,
+    /// T18: the plants', maps' ground's and joins' ground's draws and triangles over the frames
+    /// drawn, and the part [`game_render::gpu::PartsCycle`] has off, if it runs.
+    parts: game_render::gpu::PartCounts,
+    parts_frames: u32,
+    off: Option<&'static str>,
 }
 
 impl FrameSecond {
@@ -122,6 +127,12 @@ impl FrameSecond {
             self.gpu_worst = self.gpu_worst.max(*t);
             self.timed += 1;
         }
+    }
+
+    /// A drawn frame's parts (T18).
+    fn parts(&mut self, parts: game_render::gpu::PartCounts) {
+        self.parts = self.parts.plus(parts);
+        self.parts_frames += 1;
     }
 
     /// The sun maps' GPU time of each frame that drew them (F96).
@@ -152,8 +163,15 @@ impl FrameSecond {
             (n, Some([a, b])) => format!("{gpu}, {n} untimed ({} busy, {} unusable, ticks {a} {b})", m.busy, m.unusable),
         };
         let waited = ms(self.waited) / f64::from(self.frames.max(1));
-        let line = format!("widest gap {:.1} ms, waited {waited:.2} ms a frame, {} sprites, {gpu}", ms(self.widest), self.sprites);
-        *self = FrameSecond { last: self.last, timer: self.timer, ..FrameSecond::default() };
+        let mut line = format!("widest gap {:.1} ms, waited {waited:.2} ms a frame, {} sprites, {gpu}", ms(self.widest), self.sprites);
+        // T18: `; parts plants 120 draws 310k tris, … (off: plants)`, a frame each.
+        if self.parts_frames > 0 {
+            line += &format!("; {}", self.parts.line(self.parts_frames));
+        }
+        if let Some(off) = self.off {
+            line += &format!(" (off: {off})");
+        }
+        *self = FrameSecond { last: self.last, timer: self.timer, off: self.off, ..FrameSecond::default() };
         line
     }
 }

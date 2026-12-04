@@ -2945,6 +2945,8 @@ async fn ride(mut args: Args, shell: Option<&mut Shell>) -> Result<Leave, String
                     Err(e) => println!("world stand-in: none: {e}"),
                 }
             }
+            // T18: the pieces after the tiles are joins, counted (and switched off) apart.
+            r.set_first_join_piece((w.tile_count < w.pieces.len()).then_some(w.tile_count as u32));
             // Each piece up as it is built, not all held till the last is (P283).
             let (mut built, mut failed) = (0, Ok(()));
             let mut stream = worlds::GroundStream::start_into(w, cells, reach, args.world_fine, &starts, args.world_ground_all, &mut |i, made| {
@@ -4017,6 +4019,12 @@ async fn ride(mut args: Args, shell: Option<&mut Shell>) -> Result<Leave, String
     // The phone's line a second (P324): the frame's stages, the widest gap between two frames and
     // the GPU's own time, which `--timings` gives the desktop.
     let mut second = FrameSecond::default();
+    // T18: with `views-off.txt` in the working folder (the iPhone's Documents), the views pass's
+    // parts each off in turn, to time each by its absence; the line a second says which.
+    let parts_cycle = game_render::gpu::PartsCycle::from_folder().map(|c| (c, Instant::now()));
+    if let Some((c, _)) = parts_cycle {
+        println!("views parts: none, plants, maps' ground, joins' ground off in turn, {} s each ({})", c.secs, game_render::gpu::PARTS_CYCLE_FILE);
+    }
     // The disc reads, texture decodes and bytes read by the end of the first frame: none should
     // follow.
     let mut loaded: Option<(game_render::tally::Tally, Option<u64>)> = None;
@@ -7800,6 +7808,13 @@ async fn ride(mut args: Args, shell: Option<&mut Shell>) -> Result<Leave, String
                     Some(d)
                 }
                 (None, Some(w)) => {
+                    if let Some((c, at)) = parts_cycle {
+                        let (name, off) = c.at(at.elapsed().as_secs_f32());
+                        w.renderer.parts_off = off;
+                        second.off = Some(name);
+                    } else {
+                        w.renderer.parts_off = Default::default();
+                    }
                     w.renderer.set_graphics(graphics);
                     set_plane_sprites(&mut w.renderer, &mut fx_sheet, &sprites);
                     set_glows(&mut w.renderer, &mut glow_textures, &glows);
@@ -7888,6 +7903,7 @@ async fn ride(mut args: Args, shell: Option<&mut Shell>) -> Result<Leave, String
                     );
                 }
                 lazy_uploads += d.uploads;
+                second.parts(d.parts);
                 ground_visits = (ground_visits.0 + d.ground_visits, ground_visits.1.max(d.ground_visits), ground_visits.2 + 1);
                 for (v, tris) in d.triangles.iter().enumerate() {
                     view_triangles[v] += tris;
