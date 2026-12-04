@@ -610,9 +610,7 @@ impl GpuWindow {
     /// nothing at 3700-13556 fps in the user's 0.10.3 logs. Away, wait for it to come back, at most
     /// [`AWAY_REST`], and draw nothing.
     fn rest(&mut self) -> bool {
-        let rest_at = Instant::now();
-        openmx_ios::rest_while_away(AWAY_REST);
-        self.rested = rest_at.elapsed();
+        self.rested = openmx_ios::rest_while_away(AWAY_REST);
         // Back while it rested: this frame is drawn.
         if openmx_ios::is_away() {
             if self.resting.is_none() {
