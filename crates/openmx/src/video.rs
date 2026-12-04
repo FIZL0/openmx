@@ -54,7 +54,7 @@ impl Detail {
 
     /// The renderer's `sharp_reach` in feet, `None` for everywhere (F97): Reduced draws a world's
     /// disc maps' ground from their baked pages alone, without the splat per pixel. On the iPhone
-    /// 15 Pro at mxu_free07, Phone's GPU frame went from 9.6 to 6.1 ms with it (worst 7.7); the
+    /// 15 Pro at mxu_free07, Phone's GPU frame went from 9.5 to 6.1 ms with it (research/f97); the
     /// splat kept within 60 feet saved only 0.5 ms, since most of the ground's pixels are that near.
     pub fn sharp_reach(self) -> Option<f32> {
         match self {

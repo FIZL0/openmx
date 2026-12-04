@@ -85,7 +85,7 @@ pub const CYCLE_FILE: &str = "views-off.txt";
 pub struct PartsCycle {
     pub secs: u32,
     /// The [`STEPS`] in the cycle, a bit each; "none" always.
-    steps: u8,
+    steps: u32,
     /// The feet the "near" step keeps the splat within: `reach=N` in the file, [`NEAR_REACH`] if
     /// it says nothing.
     pub near: u16,
@@ -111,8 +111,8 @@ impl PartsCycle {
     /// the parts its words name (every part if none), and `reach=N` the "near" step's feet.
     pub fn from_text(text: &str) -> PartsCycle {
         let secs = text.split_whitespace().find_map(|w| w.parse::<u32>().ok()).filter(|&s| s > 0).unwrap_or(60);
-        let named = STEPS.iter().enumerate().skip(1).filter(|(_, s)| text.split_whitespace().any(|w| w == s.0)).fold(0u8, |b, (i, _)| b | 1 << i);
-        let steps = if named == 0 { (1u8 << STEPS.len()) - 1 } else { named | 1 };
+        let named = STEPS.iter().enumerate().skip(1).filter(|(_, s)| text.split_whitespace().any(|w| w == s.0)).fold(0u32, |b, (i, _)| b | 1 << i);
+        let steps = if named == 0 { (1u32 << STEPS.len()) - 1 } else { named | 1 };
         let near = text.split_whitespace().find_map(|w| w.strip_prefix("reach=")?.parse::<u16>().ok()).unwrap_or(NEAR_REACH);
         PartsCycle { secs, steps, near }
     }

@@ -6038,12 +6038,13 @@ fn mirror(xz: vec2f, r: vec4f) -> vec2f {{ let p = near(xz, r); return vec2f(mir
                     _ => "let painted = t;".to_string(),
                 };
                 // A disc map's splat per pixel (MD35), times what its baked page does to the passes,
-                // within the view's sharp reach (F97); past it the baked page alone, and the two
-                // blended over the reach's last stretch.
+                // within the view's sharp reach (F97); past it the baked page (with its detail map,
+                // as a map without the splat), and the two blended over the reach's last stretch.
+                // Each side read only where it shows.
                 let detail = match (t.sharp(), splat_first.get(i).copied().flatten()) {
                     (Some(sharp), Some(first)) => format!(
                         "var mixed = t;
-  {{
+  if sharp_mix < 1.0 {{
   {detail}
   mixed = painted;
   }}
