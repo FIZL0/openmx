@@ -373,7 +373,9 @@ impl GpuWindow {
     /// top rate and the loop's floor keeps the limit whatever the screen does. Asked again only
     /// when the rate changes or a new native window comes.
     pub fn screen_rate(&mut self, limit: crate::menu::FrameLimit, vsync: bool) {
-        let top = self.refresh;
+        // A screen that does not say its rate (winit's monitor often does not here) is taken as 60,
+        // as the loop's floor takes it: 30 divides any phone's 60, 90 or 120.
+        let top = Some(self.refresh.unwrap_or(60.0));
         let rate = crate::pace::window_frame_rate(top, top.and_then(|t| limit.fps(t)), vsync && self.waits());
         let state = &mut self.host.as_mut().expect("lent").state;
         if state.surface.is_none() || state.screen_asked == Some(rate) {

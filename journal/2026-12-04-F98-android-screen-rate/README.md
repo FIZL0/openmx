@@ -21,3 +21,27 @@ the iPhone's P248 ask does: 30 for the menus at rest (F84), nothing (0, the scre
   rate). Android treats the ask as a hint it may pass over, so the loop's floor keeps holding 30;
   dropping the floor would let a phone that ignores the ask run the menus at 60 again.
 - Compatibility "default" (the app's own pictures), not "fixed source" (video).
+- winit's monitor did not say the emulator's refresh, so the first build asked "its top rate" even
+  at rest. A screen with no stated rate is now taken as 60, as the loop's floor already takes it.
+- The `unsafe` FFI (`dlopen`/`dlsym` and the call) lives in `crates/openmx-android/src/sys.rs`
+  (`openmx_android::ask_frame_rate`), as the crate's other JNI and libc calls do: `crates/openmx`
+  denies unsafe code, and the first APK build failed on that.
+
+## Checked
+
+- `cargo test` unit test `the_android_window_asks_for_the_resting_rate` (pace.rs, run from
+  tests/markers.rs).
+- Emulator (AVD openmx36, Android 16 / API 36, x86_64 APK from `tools/apk.sh`), app log:
+  - title screen at rest: `menu rate: at rest, 30 fps` then `android: the screen asked for 30 fps`
+  - a touch: `menu rate: up to the asked rate (60)` then `android: the screen asked for its top rate`
+  - into a ride (Cross on the touch pad): `asked for its top rate`, and no 30 ask through the ride
+  - the pause, still: `menu rate: at rest, 30 fps` then `android: the screen asked for 30 fps`
+
+## Not verified
+
+- That the emulator's or a phone's display really switched rate: the ask returned 0 (taken), but
+  Android is free to pass over it, and the emulator's display has no rate of its own to change.
+  A real 90/120 Hz Android phone is not attached to this machine.
+- The Android 8-10 path (no `ANativeWindow_setFrameRate`, logs "not asked"): no such image here.
+
+Next: none.
