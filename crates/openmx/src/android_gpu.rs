@@ -369,14 +369,14 @@ impl GpuWindow {
 
     /// The window's screen asked to run at the frame limit where that divides its top rate (F98,
     /// as the iPhone's P248 ask, [`crate::pace::window_frame_rate`]): 30 for the menus at rest
-    /// (F84), nothing in a ride. Android takes it as a hint, so [`GpuWindow::refresh`] stays the
-    /// top rate and the loop's floor keeps the limit whatever the screen does. Asked again only
-    /// when the rate changes or a new native window comes.
+    /// (F84), a ride's limit only where it divides the screen's rate (else nothing). Android takes
+    /// it as a hint, so [`GpuWindow::refresh`] stays the top rate and the loop's floor keeps the
+    /// limit whatever the screen does. Asked again only when the rate changes or a new native
+    /// window comes.
     pub fn screen_rate(&mut self, limit: crate::menu::FrameLimit, vsync: bool) {
-        // A screen that does not say its rate (winit's monitor often does not here) is taken as 60,
-        // as the loop's floor takes it: 30 divides any phone's 60, 90 or 120.
-        let top = Some(self.refresh.unwrap_or(60.0));
-        let rate = crate::pace::window_frame_rate(top, top.and_then(|t| limit.fps(t)), vsync && self.waits());
+        let top = self.refresh;
+        let fps = limit.fps(top.unwrap_or(60.0));
+        let rate = crate::pace::window_frame_rate(top, fps, vsync && self.waits());
         let state = &mut self.host.as_mut().expect("lent").state;
         if state.surface.is_none() || state.screen_asked == Some(rate) {
             return;

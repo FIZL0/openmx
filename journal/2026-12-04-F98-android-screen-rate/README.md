@@ -1,7 +1,8 @@
 # F98: the Android app asks its screen for the menus' low rate
 
 The Android window now asks its screen for the frame limit through `ANativeWindow_setFrameRate`, as
-the iPhone's P248 ask does: 30 for the menus at rest (F84), nothing (0, the screen's top) in a ride.
+the iPhone's P248 ask does: 30 for the menus at rest (F84); in a ride the frame limit only where it divides the screen's rate
+(60 on a 120 Hz screen), else nothing (0, the screen's top), as on the iPhone.
 
 ## What changed
 
@@ -22,7 +23,8 @@ the iPhone's P248 ask does: 30 for the menus at rest (F84), nothing (0, the scre
   dropping the floor would let a phone that ignores the ask run the menus at 60 again.
 - Compatibility "default" (the app's own pictures), not "fixed source" (video).
 - winit's monitor did not say the emulator's refresh, so the first build asked "its top rate" even
-  at rest. A screen with no stated rate is now taken as 60, as the loop's floor already takes it.
+  at rest. A screen with no stated rate is now taken as 60, as the loop's floor already takes it
+  (in `pace::window_frame_rate`, so the unit test covers it; the spec review caught it untested).
 - The `unsafe` FFI (`dlopen`/`dlsym` and the call) lives in `crates/openmx-android/src/sys.rs`
   (`openmx_android::ask_frame_rate`), as the crate's other JNI and libc calls do: `crates/openmx`
   denies unsafe code, and the first APK build failed on that.
