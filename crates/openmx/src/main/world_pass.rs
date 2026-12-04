@@ -26,19 +26,20 @@ impl<P: sim_world::World> Game for World<P> {
         // [`Seat::pass`]); back in every seat after ([`World::parked_back`]).
         let mut parked = self.parked_out();
         // F75a: with one plane flown (one with a hull, as `flown` below) they step in its world
-        // instead, as a Sim's plane lane has them (S489), and its pass says which went to rest. Two
-        // planes flown together step them here as before: their joint frame holds no parked car.
-        let lone_plane = (self.seats.iter())
+        // instead, as a Sim's plane lane has them (S489), and its pass says which went to rest.
+        // F75a1: two planes flown together the same, in their joint frame ([`World::fly_held`]).
+        let hulled = (self.seats.iter())
             .filter(|s| !s.waiting && s.riding && s.garage.flight_flown().is_some_and(|f| f.hull(0).is_some()))
-            .count()
-            == 1;
+            .count();
+        let lone_plane = hulled == 1;
+        let planes_cars = hulled > 1;
         // S499: with no lone plane and one car driven (one with a hull and a collision object) they
         // step in its world instead, as a lone plane's (`CarRide::step_traffic`), and its pass says
         // which went to rest.
         let meets_cars = |s: &Seat| !s.waiting && s.riding && s.garage.car_up().is_some_and(|c| c.hull.is_some() && c.struck.is_some() && c.driven.is_some());
-        let lone_car = !lone_plane && self.seats.iter().filter(|s| meets_cars(s)).count() == 1;
+        let lone_car = !lone_plane && !planes_cars && self.seats.iter().filter(|s| meets_cars(s)).count() == 1;
         let mut resting: Vec<bool> = match parked.as_mut() {
-            Some(cars) if lone_plane || lone_car => vec![false; cars.len()],
+            Some(cars) if lone_plane || lone_car || planes_cars => vec![false; cars.len()],
             Some(cars) => {
                 let t = &self.seats[0].sim.tables.ride;
                 cars.iter_mut().map(|p| p.frame(&mut self.place, dt, &t.acos, &t.curve)).collect()
@@ -242,7 +243,8 @@ impl<P: sim_world::World> Game for World<P> {
                 let ready = controls.as_ref().filter(|_| seat.riding).and_then(|_| seat.garage.ready_plane(&mut seat.sim, dt, &mut self.place, props.as_mut()));
                 held.push(Held { me, plane, controls, ready, met, bikes, bump });
                 if order.get(step + 1).is_none_or(|&j| !flying[j]) {
-                    self.fly_held(dt, &spots, &on, std::mem::take(&mut held), &mut struck, props.as_mut());
+                    let cars = parked.as_mut().filter(|_| planes_cars);
+                    self.fly_held(dt, &spots, &on, std::mem::take(&mut held), &mut struck, props.as_mut(), cars, &mut resting);
                 }
                 continue;
             }
@@ -660,6 +662,12 @@ impl<P: sim_world::World> World<P> {
     /// in the ride meet them (S276a, [`game_sim::wreck_plane::search_downed_by`]): each wreck bike
     /// searched with every plane's hull before the frame and stepped with every plane's body after,
     /// which the rider's own pass later in the walk does not repeat.
+    ///
+    /// F75a1: the shared parked `cars` meet them as a lone plane's frame has them (F75a, S489): each
+    /// car's hull and body first in every plane's met, struck by every plane's rays and by the
+    /// downed wreck bikes, and the cars, handed to the first plane's met, stepped in the planes' one
+    /// world ([`game_sim::flight::frames_together`]); then back, `resting` saying which went to rest.
+    #[allow(clippy::too_many_arguments)]
     fn fly_held(
         &mut self,
         dt: F,
@@ -668,7 +676,10 @@ impl<P: sim_world::World> World<P> {
         mut held: Vec<Held>,
         struck: &mut [Vec<Vec<game_sim::contact::Contact>>],
         props: Option<&mut game_sim::prop_seats::Shared>,
+        mut cars: Option<&mut Vec<game_sim::car::Parked>>,
+        resting: &mut Vec<bool>,
     ) {
+        let n = self.seats.len();
         {
             let mut seats: Vec<Option<&mut Seat>> = self.seats.iter_mut().map(Some).collect();
             let mut tables = None;
@@ -691,7 +702,23 @@ impl<P: sim_world::World> World<P> {
                     Some((&**flight, met.as_deref_mut()?))
                 })
                 .unzip();
-            let downed = game_sim::wreck_plane::search_downed_by(&mut riders, &planes, dt, &mut self.place, &mut mets);
+            // Kept: which cars a wreck bike struck, and which were awake before.
+            let mut lane: Option<(Vec<bool>, Vec<bool>)> = None;
+            let downed = match cars.as_deref_mut().filter(|c| !c.is_empty() && !mets.is_empty()) {
+                Some(cars) => {
+                    let ins: Vec<Vec<game_sim::wreck_plane::ParkedIn>> =
+                        planes.iter().map(|p| game_sim::parked_wreck::cars_in_plane(cars, n, p.body.position, &self.place)).collect();
+                    let (downed, wrecked) = game_sim::wreck_plane::search_downed_parked_by(&mut riders, &planes, &ins, dt, &mut self.place, &mut mets);
+                    let was_awake = cars.iter().map(game_sim::car::Parked::awake).collect();
+                    for (p, _) in cars.iter_mut().zip(&wrecked).filter(|(_, s)| **s) {
+                        p.struck();
+                    }
+                    mets[0].cars = std::mem::take(cars).into_iter().enumerate().map(|(k, p)| game_sim::car::InPlane::new(p, k)).collect();
+                    lane = Some((wrecked, was_awake));
+                    downed
+                }
+                None => game_sim::wreck_plane::search_downed_by(&mut riders, &planes, dt, &mut self.place, &mut mets),
+            };
             drop((planes, mets));
             if let Some(tables) = tables {
                 // In the set's pass (B34a): a prop a plane wakes searches at once.
@@ -710,6 +737,30 @@ impl<P: sim_world::World> World<P> {
                     })
                     .unzip();
                 game_sim::wreck_plane::step_downed_by(&mut riders, &mut planes, downed, &mut mets, dt, &self.place, true);
+            }
+            // The cars back out of the planes' world after the wreck bikes' step (which leaves the
+            // cars' bodies in the first met's wrecks), what the frame did written back, every car any
+            // plane's rays struck woken, and those that stepped to rest put to sleep after the bikes
+            // ([`World::parked_back`]), as the lone plane's pass has them.
+            match (lane, cars) {
+                (Some((wrecked, was_awake)), Some(cars)) => {
+                    let mut mets: Vec<&mut game_sim::flight::Met> = fleet.iter_mut().filter_map(|f| f.met.as_deref_mut()).collect();
+                    let stepped: Vec<bool> = mets[0].cars.iter().map(|c| c.stepped).collect();
+                    *cars = std::mem::take(&mut mets[0].cars).into_iter().map(|c| c.parked).collect();
+                    game_sim::parked_wreck::cars_from_plane(cars, mets[0], &wrecked);
+                    for m in &mets[1..] {
+                        for (p, _) in cars.iter_mut().zip(&m.hit).filter(|(_, h)| !h.is_empty()) {
+                            p.struck();
+                        }
+                    }
+                    *resting = (cars.iter().zip(stepped.iter().zip(&was_awake))).map(|(p, (s, a))| *s && *a && p.machine.at_rest(&p.car)).collect();
+                }
+                // No plane flew to meet them: framed on their own, as a pass with no lone plane has them.
+                (None, Some(cars)) => {
+                    let t = &self.seats[0].sim.tables.ride;
+                    *resting = cars.iter_mut().map(|p| p.frame(&mut self.place, dt, &t.acos, &t.curve)).collect();
+                }
+                _ => {}
             }
         }
         for h in held {
