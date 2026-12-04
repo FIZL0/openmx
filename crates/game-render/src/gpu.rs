@@ -617,6 +617,12 @@ struct PagedPaint {
     leaves: wgpu::Texture,
     /// Each map of the world, by its index.
     tiles: Vec<Option<PagedTile>>,
+    /// F99: each array made again at resume ([`Renderer::take_back_ground_paint`]), the layers the
+    /// ground's draws use of it so far; empty once every array is used whole. The first draw through
+    /// a fresh array's layers costs ~0.02 ms of CPU a layer (R72: ~23 ms for 1153), so the ground's
+    /// view of it grows by [`WARM_LAYERS`] a frame, and a map past those layers stays on its far
+    /// pages till they reach it.
+    warm: Vec<u32>,
 }
 
 struct PagedTile {
@@ -677,15 +683,70 @@ impl PagedPaint {
 
     /// Map `tile`'s leaves as the leaf image holds them: a leaf's red and green its page's layer + 1
     /// where the map is shown, its blue and alpha its far page + 1; 0 for none.
-    fn leaf_texels(t: &PagedTile) -> Vec<u8> {
+    /// A map whose layers reach past `warmed` ([`PagedPaint::warm`]) reads its far pages yet.
+    fn leaf_texels(t: &PagedTile, warmed: u32) -> Vec<u8> {
         let mut rgba = vec![0u8; (t.across * t.along * 4) as usize];
+        let held = t.held.filter(|&at| t.shown && at + t.layers <= warmed);
         for (i, page) in t.page_of.iter().enumerate() {
             let Some(n) = *page else { continue };
-            let near = t.held.filter(|_| t.shown).map_or(0, |at| at + u32::from(n) + 1);
+            let near = held.map_or(0, |at| at + u32::from(n) + 1);
             let far = t.far.map_or(0, |f| f + u32::from(n) + 1);
             rgba[i * 4..i * 4 + 4].copy_from_slice(&[(near & 0xff) as u8, (near >> 8) as u8, (far & 0xff) as u8, (far >> 8) as u8]);
         }
         rgba
+    }
+
+    /// The layers of array `k` the ground's draws use so far ([`PagedPaint::warm`]).
+    fn warmed(&self, k: usize) -> u32 {
+        self.warm.get(k).copied().unwrap_or(u32::MAX)
+    }
+
+    /// The ground's views ([`GpuGround::textures`]) with each array being warmed seen through its
+    /// first [`PagedPaint::warmed`] layers (two at least: wgpu's GL makes one a plain 2D texture).
+    fn warm_views(&self, textures: &[wgpu::TextureView]) -> Vec<wgpu::TextureView> {
+        let mut views = textures.to_vec();
+        for (k, (texture, _, _)) in self.arrays.iter().enumerate() {
+            let layers = texture.depth_or_array_layers();
+            let n = self.warmed(k);
+            if n < layers && let Some(v) = views.get_mut(if k == 0 { 0 } else { 2 + k }) {
+                *v = texture.create_view(&wgpu::TextureViewDescriptor {
+                    dimension: Some(wgpu::TextureViewDimension::D2Array),
+                    base_array_layer: 0,
+                    array_layer_count: Some(n.max(2).min(layers)),
+                    ..Default::default()
+                });
+            }
+        }
+        views
+    }
+
+    /// [`WARM_LAYERS`] more layers of the arrays being warmed, the first array's first; the maps
+    /// those layers now cover read their own pages. False once no array is being warmed.
+    fn warm_step(&mut self, queue: &wgpu::Queue, budget: u32) -> bool {
+        let mut left = budget;
+        let mut grown = Vec::new();
+        for k in 0..self.warm.len() {
+            let layers = self.arrays[k].0.depth_or_array_layers();
+            let was = self.warm[k];
+            if was >= layers || left == 0 {
+                continue;
+            }
+            let now = (was + left).min(layers);
+            left -= now - was;
+            self.warm[k] = now;
+            grown.push((k as u32, was, now));
+        }
+        for i in 0..self.tiles.len() {
+            let Some(t) = &self.tiles[i] else { continue };
+            let Some(at) = t.held.filter(|_| t.shown) else { continue };
+            if grown.iter().any(|&(k, was, now)| k == t.array && at + t.layers > was && at + t.layers <= now) {
+                self.write_leaves(queue, i);
+            }
+        }
+        if self.warm.iter().zip(&self.arrays).all(|(&n, a)| n >= a.0.depth_or_array_layers()) {
+            self.warm.clear();
+        }
+        !self.warm.is_empty()
     }
 
     fn write_leaves(&self, queue: &wgpu::Queue, tile: usize) {
@@ -695,7 +756,7 @@ impl PagedPaint {
         }
         queue.write_texture(
             wgpu::TexelCopyTextureInfo { texture: &self.leaves, mip_level: 0, origin: wgpu::Origin3d { x: 0, y: t.row, z: 0 }, aspect: wgpu::TextureAspect::All },
-            &Self::leaf_texels(t),
+            &Self::leaf_texels(t, self.warmed(t.array as usize)),
             wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(t.across * 4), rows_per_image: Some(t.along) },
             wgpu::Extent3d { width: t.across, height: t.along, depth_or_array_layers: 1 },
         );
@@ -1326,6 +1387,10 @@ impl FrameUploads {
 
 /// [`Renderer::upload_budget`]'s share of a frame (P342).
 pub const LAZY_UPLOADS_A_FRAME: std::time::Duration = std::time::Duration::from_millis(4);
+
+/// The layers of the paint's page arrays made again at resume that the ground's draws take on a
+/// frame (F99, [`PagedPaint::warm`]): ~2 ms of CPU on an iPhone 15 Pro (R72).
+pub const WARM_LAYERS: u32 = 64;
 
 /// What a [`Renderer`] hands each validation error scope it pushed around a create, with what the
 /// scope covered (P257): the browser's page pops it and says what failed. A browser reports an
@@ -2234,6 +2299,7 @@ fn upload_world_paged(device: &wgpu::Device, queue: &wgpu::Queue, w: &WorldPaint
             view_formats: &[],
         }),
         tiles: Vec::new(),
+        warm: Vec::new(),
     };
     // The far atlas's runs, in the world's order.
     let mut far_next = 0u32;
@@ -3130,7 +3196,8 @@ impl Renderer {
             }
         }
         if let Some(g) = &self.ground {
-            let bind = self.ground_bind(&g.layout, &g.shadow, &g.textures);
+            let views = g.paged.as_ref().map_or_else(|| g.textures.clone(), |p| p.warm_views(&g.textures));
+            let bind = self.ground_bind(&g.layout, &g.shadow, &views);
             let g = self.ground.as_mut().expect("just read");
             g.bind = bind;
             g.anisotropy = anisotropy;
@@ -3958,6 +4025,7 @@ impl Renderer {
         // The page arrays, each for one of a layer: a world's paint views start with its first array,
         // then the leaves and the details, then the arrays after the first.
         if let Some(p) = &mut g.paged {
+            p.warm.clear();
             for tile in 0..p.tiles.len() {
                 if p.give_back(tile) {
                     p.write_leaves(&self.queue, tile);
@@ -3984,10 +4052,12 @@ impl Renderer {
 
     /// The paint's page arrays [`Renderer::give_back_ground`] let go, made again at their own size
     /// (P307), empty, every map still on its far pages. False if none was let go.
+    /// The ground's draws take them [`WARM_LAYERS`] a frame (F99, [`Renderer::ground_paint_warming`]).
     pub fn take_back_ground_paint(&mut self) -> bool {
         let Some(mut g) = self.ground.take() else { return false };
         let mut made = false;
         if let Some(p) = &mut g.paged {
+            let mut warm = vec![u32::MAX; p.arrays.len()];
             for k in 0..p.arrays.len() {
                 let ((pw, ph), mips) = (p.arrays[k].1, p.arrays[k].2);
                 let layers = array_layers(p.capacity[k].max(1), pw, ph);
@@ -3997,14 +4067,36 @@ impl Renderer {
                 let (texture, view) = paged_array(&self.device, (pw, ph), layers, mips);
                 p.arrays[k].0 = texture;
                 g.textures[if k == 0 { 0 } else { 2 + k }] = view;
+                warm[k] = 0;
                 made = true;
             }
             if made {
-                g.bind = self.ground_bind(&g.layout, &g.shadow, &g.textures);
+                p.warm = warm;
+                p.warm_step(&self.queue, WARM_LAYERS);
+                g.bind = self.ground_bind(&g.layout, &g.shadow, &p.warm_views(&g.textures));
             }
         }
         self.ground = Some(g);
         made
+    }
+
+    /// F99: of each paint page array [`Renderer::take_back_ground_paint`] made again and the ground's
+    /// draws have not used whole yet, the layers they use so far and its layers; empty when none.
+    pub fn ground_paint_warming(&self) -> Vec<(u32, u32)> {
+        let Some(p) = self.ground.as_ref().and_then(|g| g.paged.as_ref()) else { return Vec::new() };
+        p.warm.iter().zip(&p.arrays).map(|(&n, a)| (n, a.0.depth_or_array_layers())).filter(|&(n, l)| n < l).collect()
+    }
+
+    /// After a frame whose views drew the ground: its view of the arrays being warmed grows by
+    /// [`WARM_LAYERS`] for the next (F99).
+    fn warm_ground_paint(&mut self) {
+        let Some(g) = &mut self.ground else { return };
+        let Some(p) = g.paged.as_mut().filter(|p| !p.warm.is_empty()) else { return };
+        p.warm_step(&self.queue, WARM_LAYERS);
+        let views = p.warm_views(&g.textures);
+        let g = self.ground.as_ref().expect("just read");
+        let bind = self.ground_bind(&g.layout, &g.shadow, &views);
+        self.ground.as_mut().expect("just read").bind = bind;
     }
 
     /// Wait for everything submitted so far to be drawn.
@@ -4918,6 +5010,11 @@ impl Renderer {
         let submit_at = Instant::now();
         self.queue.submit([encoder.finish()]);
         drawn.submit_time = submit_at.elapsed();
+        // The paint arrays made again at resume, a few more layers next frame (F99): after the
+        // submit, as the maps' leaves it writes would otherwise go ahead of this frame's draws.
+        if ground_counts.iter().any(|&n| n > 0) {
+            self.warm_ground_paint();
+        }
         drop(scope);
         if let (Some(t), Some(k)) = (self.timer.as_mut(), timed) {
             t.submitted(&self.queue, k);
