@@ -74,10 +74,14 @@ struct State {
     /// besides the back callback by 16.
     backs: u32,
     started: Instant,
+    /// The frame rate asked of the native window there is now (F98, [`ask_frame_rate`]); `None`
+    /// until asked, and again for each new native window.
+    screen_asked: Option<f32>,
 }
 
 impl State {
     fn surface_again(&mut self) {
+        self.screen_asked = None;
         let Some(window) = self.window.clone() else { return };
         match self.instance.create_surface(window) {
             Ok(s) => {
@@ -189,6 +193,7 @@ fn host() -> Result<Host, String> {
         clicks: Vec::new(),
         backs: 0,
         started: Instant::now(),
+        screen_asked: None,
     };
     Ok(Host { events, state })
 }
@@ -360,6 +365,28 @@ impl GpuWindow {
 
     pub fn waits(&self) -> bool {
         self.config.present_mode == wgpu::PresentMode::Fifo
+    }
+
+    /// The window's screen asked to run at the frame limit where that divides its top rate (F98,
+    /// as the iPhone's P248 ask, [`crate::pace::window_frame_rate`]): 30 for the menus at rest
+    /// (F84), a ride's limit only where it divides the screen's rate (else nothing). Android takes
+    /// it as a hint, so [`GpuWindow::refresh`] stays the top rate and the loop's floor keeps the
+    /// limit whatever the screen does. Asked again only when the rate changes or a new native
+    /// window comes.
+    pub fn screen_rate(&mut self, limit: crate::menu::FrameLimit, vsync: bool) {
+        let top = self.refresh;
+        let fps = limit.fps(top.unwrap_or(60.0));
+        let rate = crate::pace::window_frame_rate(top, fps, vsync && self.waits());
+        let state = &mut self.host.as_mut().expect("lent").state;
+        if state.surface.is_none() || state.screen_asked == Some(rate) {
+            return;
+        }
+        state.screen_asked = Some(rate);
+        match openmx_android::ask_frame_rate(rate) {
+            Ok(()) if rate > 0.0 => println!("android: the screen asked for {rate} fps"),
+            Ok(()) => println!("android: the screen asked for its top rate"),
+            Err(e) => println!("android: the screen's rate not asked: {e}"),
+        }
     }
 
     /// Take in whatever the window has said, without waiting, and the activity's insets every

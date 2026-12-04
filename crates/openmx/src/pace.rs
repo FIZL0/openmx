@@ -262,6 +262,17 @@ pub fn screen_rate(top: f32, limit: Option<f32>) -> Option<f32> {
     (n >= 1.5 && (n - n.round()).abs() < 0.01).then_some(fps)
 }
 
+/// The rate the Android app asks its window for (F98, `ANativeWindow_setFrameRate`): the
+/// [`screen_rate`] for `limit` on a screen whose top rate is `top`, where the present waits for the
+/// refresh (`paced`, VSync on); else 0, which asks nothing of the screen and leaves it at its top.
+/// A screen that does not say its rate (winit's monitor often does not there) is taken as 60, as
+/// [`frame_floor`]'s callers take it: 30 divides any phone's 60, 90 or 120. The ask is only a hint
+/// the phone may pass over, so the loop's floor still keeps the limit.
+pub fn window_frame_rate(top: Option<f32>, limit: Option<f32>, paced: bool) -> f32 {
+    let top = top.unwrap_or(60.0);
+    paced.then(|| screen_rate(top, limit)).flatten().unwrap_or(0.0)
+}
+
 /// Holds the pictures to a floor (P90): each frame ends no sooner than the floor after the last
 /// one's end was due, so a frame limit of 60 is sixty pictures a second on average, the sleep's own
 /// lateness not piling up. Behind, it starts again from now rather than hurrying to catch up.
@@ -731,6 +742,22 @@ mod tests {
         assert_eq!(screen_rate(120.0, Some(240.0)), None);
         assert_eq!(screen_rate(120.0, None), None);
         assert_eq!(screen_rate(60.0, Some(60.0)), None);
+    }
+
+    /// F98: the Android window asks for the menus' resting 30, a ride's limit where it divides the
+    /// screen's rate, and nothing (0) for a ride at the screen's own rate or with VSync off; a
+    /// screen that does not say its rate is taken as 60.
+    #[test]
+    fn the_android_window_asks_for_the_resting_rate() {
+        assert_eq!(window_frame_rate(Some(60.0), Some(30.0), true), 30.0);
+        assert_eq!(window_frame_rate(Some(120.0), Some(30.0), true), 30.0);
+        assert_eq!(window_frame_rate(Some(120.0), Some(60.0), true), 60.0);
+        assert_eq!(window_frame_rate(Some(60.0), Some(60.0), true), 0.0);
+        assert_eq!(window_frame_rate(Some(60.0), None, true), 0.0);
+        assert_eq!(window_frame_rate(Some(90.0), Some(60.0), true), 0.0);
+        assert_eq!(window_frame_rate(Some(60.0), Some(30.0), false), 0.0);
+        assert_eq!(window_frame_rate(None, Some(30.0), true), 30.0);
+        assert_eq!(window_frame_rate(None, Some(60.0), true), 0.0);
     }
 
     #[test]

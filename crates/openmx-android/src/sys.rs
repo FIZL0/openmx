@@ -410,3 +410,39 @@ pub fn vibrate(to: Vibrator, level: u8, millis: u32) {
         });
     });
 }
+
+/// `ANativeWindow_setFrameRate(window, rate, compatibility)`, Android 11's (API 30).
+type SetFrameRate = unsafe extern "C" fn(*mut libc::c_void, f32, i8) -> i32;
+
+/// `ANativeWindow_setFrameRate`, looked up at the first ask (F98): the app runs from Android 8
+/// (API 26), so it is not linked, and older phones have none.
+fn set_frame_rate() -> Option<SetFrameRate> {
+    static FOUND: OnceLock<Option<SetFrameRate>> = OnceLock::new();
+    *FOUND.get_or_init(|| {
+        // SAFETY: libandroid.so is loaded already (the native activity's own library), and the
+        // symbol, where there is one, has the NDK's signature.
+        unsafe {
+            let lib = libc::dlopen(c"libandroid.so".as_ptr(), libc::RTLD_NOW);
+            if lib.is_null() {
+                return None;
+            }
+            let f = libc::dlsym(lib, c"ANativeWindow_setFrameRate".as_ptr());
+            (!f.is_null()).then(|| std::mem::transmute::<*mut libc::c_void, SetFrameRate>(f))
+        }
+    })
+}
+
+/// Ask the screen under the app's native window for `rate` pictures a second, 0 for no preference
+/// (F98), with the default compatibility (the app's own pictures, which the screen may show at a
+/// multiple of the rate). Android takes it as a hint. An error when there is no window, or no call
+/// before Android 11.
+pub fn ask_frame_rate(rate: f32) -> Result<(), String> {
+    const COMPATIBILITY_DEFAULT: i8 = 0;
+    let f = set_frame_rate().ok_or("no ANativeWindow_setFrameRate before Android 11")?;
+    let window = app().and_then(|a| a.native_window()).ok_or("no native window")?;
+    // SAFETY: `window` holds a reference on the native window until it drops, after the call.
+    match unsafe { f(window.ptr().as_ptr().cast(), rate, COMPATIBILITY_DEFAULT) } {
+        0 => Ok(()),
+        e => Err(format!("ANativeWindow_setFrameRate said {e}")),
+    }
+}
