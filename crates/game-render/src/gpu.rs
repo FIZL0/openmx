@@ -4121,6 +4121,11 @@ impl Renderer {
             }
             let texture = &assets.textures[t];
             let slow = keep > SOLID_MIPS || texture.width * texture.height > MIPS_IN_THE_FRAME;
+            // Asking the thread copies the texture: not once the budget is spent.
+            if slow && up.spent() && !self.mips_off.asked.contains(&(t, keep)) {
+                up.left = true;
+                return None;
+            }
             let mips = match slow.then(|| self.mips_off.take(assets, t, keep)) {
                 Some(Ok(Some(mips))) => Some(mips),
                 Some(Ok(None)) => {
@@ -4570,6 +4575,8 @@ impl Renderer {
         }
         if !up.left {
             self.upload_budget = None;
+            // Levels made for a model no longer drawn are let go, and the thread with them (B62).
+            self.mips_off = MipsOff::default();
         }
         let (uploads, upload_time) = (self.model_ids.len() - known, resolve_at.elapsed());
         // The sun's shadow maps (V108), each with uniforms of its own after the passes': planned once

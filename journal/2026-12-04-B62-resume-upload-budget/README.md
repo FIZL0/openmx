@@ -53,6 +53,17 @@ On the phone (iPhone 15 Pro, `ssh omarchy-desktop`, iFizBox `tools/ui-15.sh`): f
 
 - The first frame back's submit is now the cost: ~29 ms, with 8 models and 111 draws (`gpu: slow submit`). It was 19 ms in P397's log. That is outside B62's upload budget. Filed as a follow-up.
 
+## Review
+
+- Fixed: asking the thread copies the texture, and that could happen after the budget was spent. Now a texture not yet asked for is not asked for once the budget is spent.
+- Fixed: levels made for a model no longer drawn stayed held until the next give-back. They are now let go, with the thread, once the budget lifts.
+- Kept: the "at most X ms a frame" text in `ride.rs`. It is outside the brief's file, but it is how the phone check reads the number.
+- Kept: the actors are under the budget. They go first, and the first upload of a frame always goes, so the rider comes back at once.
+- Answered: the browser has no thread, but it never gives models back (only iOS and Android do), so it never runs under a budget.
+
 ## Not verified
+
+- The tests check the budget by counts (the first frame back leaves some for later). Their time limit is loose (10× the budget) so they hold under a loaded gate. The phone run is the timing check.
+- The last tweaks after the third phone run (no thread request once the budget is spent; levels let go when the budget lifts) were not run on the phone again. They only take work out of the frame.
 
 - The web build (wasm32) was not compiled. This machine has no wasm32 target. The new code compiles the thread path there but never runs it (`cfg!(target_arch = "wasm32")` returns first).
