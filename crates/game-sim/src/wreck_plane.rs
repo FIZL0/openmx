@@ -311,6 +311,36 @@ pub fn search_downed_parked(
     (out, struck)
 }
 
+/// **[`search_downed_parked`] among several flown planes** (F75a1, the planes
+/// [`crate::flight::frames_together`] flies): every plane's met takes each car's hull and body
+/// first, as a lone plane's does, `cars[k]` placed for `mets[k]` (each the copy nearest its plane,
+/// [`crate::parked_wreck::cars_in_plane`]), so every plane's rays strike the hulls and the joint frame
+/// pushes one body per car (named by its `object`). Each downed rider's wreck bike is searched with
+/// the cars' hulls after the planes' and steps among their bodies in the first plane's met, as
+/// [`search_downed_in`] has it. `cars` holds one list per met, all of one length.
+pub fn search_downed_parked_by(
+    riders: &mut [&mut Rider],
+    planes: &[&Flight],
+    cars: &[Vec<ParkedIn>],
+    dt: F,
+    world: &mut dyn World,
+    mets: &mut [&mut Met],
+) -> (Downed, Vec<bool>) {
+    for (met, cars) in mets.iter_mut().zip(cars) {
+        for c in cars {
+            let j = met.wrecks.len();
+            met.hulls.resize(j, None);
+            met.hulls.push(Some(c.hull.clone()));
+            met.wrecks.push(c.body.clone());
+        }
+    }
+    let first = cars.first().map_or(&[][..], Vec::as_slice);
+    let mut struck = vec![false; first.len()];
+    let mut out = search_downed_in(riders, planes, first, &mut struck, dt, world, mets);
+    out.cars = (0..first.len()).collect();
+    (out, struck)
+}
+
 /// [`search_downed_by`] with `cars` (S486a, [`search_downed_parked`]) in every wreck bike's world
 /// after the planes' hulls; `struck` says which a wreck bike's rays struck.
 fn search_downed_in(
