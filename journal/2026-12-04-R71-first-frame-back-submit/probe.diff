@@ -1,0 +1,67 @@
+diff --git i/crates/game-render/src/gpu.rs w/crates/game-render/src/gpu.rs
+index b2654f153..4e125eb6d 100644
+--- i/crates/game-render/src/gpu.rs
++++ w/crates/game-render/src/gpu.rs
+@@ -2090,6 +2090,15 @@ pub struct ArrayShape {
+ /// wgpu's GL makes a one-layer 2D texture a plain 2D one, and a square one of six (or 12, ...) a
+ /// cube map, and either samples black through a `texture_2d_array` (the sky drew black). A spare
+ /// layer past the used ones is never read.
++static R71_ONCE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
++unsafe extern "C" {
++    fn clock_gettime(clk: i32, ts: *mut [i64; 2]) -> i32;
++}
++fn r71_cpu() -> f64 {
++    let mut ts = [0i64; 2];
++    unsafe { clock_gettime(16, &mut ts) };
++    ts[0] as f64 + ts[1] as f64 * 1e-9
++}
+ fn array_layers(n: u32, width: u32, height: u32) -> u32 {
+     let n = n.max(2);
+     match width == height && n % 6 == 0 {
+@@ -3918,6 +3927,7 @@ impl Renderer {
+             p.model = None;
+         }
+         self.depth = None;
++        R71_ONCE.store(true, std::sync::atomic::Ordering::Relaxed);
+         self.sun.world.generation += 1;
+         self.upload_budget = Some(LAZY_UPLOADS_A_FRAME);
+         // Levels made but not uploaded are let go too, and the thread with them (B62).
+@@ -4916,7 +4926,37 @@ impl Renderer {
+             self.draw_overlay(&mut pass, target, frame, sprites, &mut drawn);
+         }
+         let submit_at = Instant::now();
+-        self.queue.submit([encoder.finish()]);
++        let r71_cb = encoder.finish();
++        let r71_finish = submit_at.elapsed();
++        if R71_ONCE.swap(false, std::sync::atomic::Ordering::Relaxed) {
++            let (c0, w0) = (r71_cpu(), Instant::now());
++            let depth = self.depth_for(target.size);
++            let mut e = self.device.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("r71") });
++            {
++                let _p = e.begin_render_pass(&wgpu::RenderPassDescriptor {
++                    label: Some("r71 depth"),
++                    color_attachments: &[],
++                    depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
++                        view: &depth,
++                        depth_ops: Some(wgpu::Operations { load: wgpu::LoadOp::Clear(1.0), store: wgpu::StoreOp::Store }),
++                        stencil_ops: None,
++                    }),
++                    timestamp_writes: None,
++                    occlusion_query_set: None,
++                    multiview_mask: None,
++                });
++            }
++            self.queue.submit([e.finish()]);
++            println!("R71 depth probe: {:.2} ms wall, {:.2} ms cpu", w0.elapsed().as_secs_f64() * 1e3, (r71_cpu() - c0) * 1e3);
++        }
++        let r71_cpu0 = r71_cpu();
++        let r71_real_at = Instant::now();
++        self.queue.submit([r71_cb]);
++        let r71_real = r71_real_at.elapsed();
++        let r71_cpu = r71_cpu() - r71_cpu0;
++        if submit_at.elapsed().as_secs_f64() > 0.005 {
++            println!("R71 submit parts: finish {:.2} ms, frame's commands {:.2} ms wall, {:.2} ms thread cpu, {} draws", r71_finish.as_secs_f64() * 1e3, r71_real.as_secs_f64() * 1e3, r71_cpu * 1e3, drawn.draws);
++        }
+         drawn.submit_time = submit_at.elapsed();
+         drop(scope);
+         if let (Some(t), Some(k)) = (self.timer.as_mut(), timed) {
