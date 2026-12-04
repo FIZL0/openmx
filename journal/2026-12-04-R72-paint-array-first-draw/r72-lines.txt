@@ -26,3 +26,35 @@ R72 probe ground: one draw, whole array: 0.14 ms cpu 0.14 wall
 R72 probe ground: all: 0.18 ms cpu 0.26 wall
 R72 before the picture and overlay: finish 0.27 ms cpu 0.27 wall, submit 0.04 ms cpu 0.04 wall
 R72 last: finish 0.14 ms cpu 0.14 wall, submit 0.05 ms cpu 0.05 wall, 137 draws
+
+# Builds 1-5, lines copied from each build's phone log as pulled (the log is overwritten at each launch; build 6's lines are above)
+# build 1
+R72 before the ground meshes: finish 0.51 ms cpu 0.51 wall, submit 0.13 ms cpu 0.13 wall
+R72 before the views: finish 0.00 ms cpu 0.00 wall, submit 0.02 ms cpu 0.02 wall
+R72 before the picture and overlay: finish 0.54 ms cpu 3.90 wall, submit 23.10 ms cpu 28.73 wall
+R72 last: finish 0.13 ms cpu 0.13 wall, submit 0.11 ms cpu 0.11 wall, 111 draws
+# build 2
+R72 probe sky: 0.29 ms cpu 0.30 wall
+R72 probe ground: 22.93 ms cpu 31.08 wall
+R72 probe opaque models: 0.22 ms cpu 0.22 wall
+R72 probe blended models: 0.06 ms cpu 0.06 wall
+R72 probe ghosts: 0.14 ms cpu 0.14 wall
+R72 probe particles+glows: 0.19 ms cpu 0.19 wall
+R72 probe sky again: 0.16 ms cpu 0.16 wall
+R72 probe ground again: 0.18 ms cpu 0.18 wall
+# build 3
+R72 probe ground: pipeline only: 0.50 ms cpu 0.73 wall
+R72 probe ground: + ground bind group: 0.28 ms cpu 0.79 wall
+R72 probe ground: + meshes bind group: 0.15 ms cpu 0.16 wall
+R72 probe ground: + draws: 22.05 ms cpu 32.39 wall
+R72 probe ground: draws again: 0.35 ms cpu 0.37 wall
+# build 4
+R72 probe ground: one draw: 25.92 ms cpu 31.51 wall
+R72 probe ground: stand-in only: 0.18 ms cpu 0.18 wall
+R72 probe ground: pieces only: 0.46 ms cpu 0.46 wall
+R72 probe ground: all: 0.15 ms cpu 0.15 wall
+# build 5
+R72 swapping arrays [128x128 x1153 layers x8 mips]
+R72 probe ground: one draw, paint arrays swapped for 1-layer: 0.37 ms cpu 0.37 wall
+R72 probe ground: one draw, real: 23.41 ms cpu 26.43 wall
+R72 probe ground: all: 0.28 ms cpu 0.35 wall

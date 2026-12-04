@@ -57,7 +57,9 @@ Per layer and mip work the first time the texture is used in a submit (wgpu's la
 
 ## How to spread it
 
-- At resume, after the paint arrays are made again and while the front end still draws the rest picture, first use the array 64 layers a frame (~2 ms each, ~18 frames) with a one-triangle ground draw through a bind group whose array view is the next layer range. Or sooner, with fewer, bigger steps if 4 ms a frame is fine.
+- At resume, after the paint arrays are made again and while the front end still draws the rest picture, first use the array 64 layers a frame (~2 ms each, ~18 frames) with a one-triangle ground draw through a bind group whose array view is layers 0 to N, N growing by 64 a frame (the shape tested in build 6; views of a middle range were not tried). Or with fewer, bigger steps if 4 ms a frame is fine.
+- The resources the brief listed: ground bind group 0.3 ms, sun maps (the shadow targets) 0.1 ms, stand-in pages and pipelines 0.2-0.5 ms but only after the array had paid, picture target (the "picture and overlay" pass) 0.1 ms. The array's cost hid them in the first frame; with it swapped out (build 5) the first draw was 0.37 ms in all, so none of them holds a cost over ~0.4 ms.
+- Builds 1-5's lines are copied into `r72-lines.txt` from the logs as pulled (the log is overwritten at each launch).
 - The probe in `probe.diff` does the same through the real draws with the layers' view; it needs a lighter draw (one triangle).
 - Filed as a follow-up (below).
 
