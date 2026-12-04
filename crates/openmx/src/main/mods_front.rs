@@ -1,9 +1,9 @@
 /// The track mods a front end lists (MD2), saying why each one left out was: `--mods`' folder if it
 /// was given (`off` is none), else the one beside the settings in `dir` while the Mods row is `on`.
-/// With none, nothing is read.
-fn mod_tracks(args: &Args, dir: &std::path::Path, on: bool) -> Vec<(String, String)> {
-    let Some(folder) = mods_folder(args, dir, on) else { return Vec::new() };
-    let scan = track_mods::scan(&folder);
+/// With none, nothing is read. B51: `folder` is that one ([`mod_kinds::Folders::listed`]).
+fn mod_tracks(folder: Option<&std::path::Path>) -> Vec<(String, String)> {
+    let Some(folder) = folder else { return Vec::new() };
+    let scan = track_mods::scan(folder);
     for line in &scan.log {
         mods_line(line.clone());
     }
@@ -24,9 +24,9 @@ fn mods_line(line: String) {
 }
 
 /// The music packs in the same folder as [`mod_tracks`]' (P122), for the Mods page.
-fn music_packs(args: &Args, dir: &std::path::Path, on: bool) -> Vec<(String, String, usize)> {
-    let Some(folder) = mods_folder(args, dir, on) else { return Vec::new() };
-    let packs = track_mods::music_packs(&folder);
+fn music_packs(folder: Option<&std::path::Path>) -> Vec<(String, String, usize)> {
+    let Some(folder) = folder else { return Vec::new() };
+    let packs = track_mods::music_packs(folder);
     if !packs.is_empty() {
         println!("mods: {} music packs", packs.len());
     }
@@ -35,9 +35,9 @@ fn music_packs(args: &Args, dir: &std::path::Path, on: bool) -> Vec<(String, Str
 
 /// The trick packs in the mods folder (MD77), for the Ride tab's rows: listed while the Mods row is
 /// off too, as the rows grey; with the extras each could add past `stunts`, the rider's own 24.
-fn trick_pack_rows(args: &Args, dir: &std::path::Path, stunts: &Set) -> Vec<menu::TrickPack> {
-    let Some(folder) = mods_folder(args, dir, true) else { return Vec::new() };
-    let (packs, why) = trick_packs::listed(&folder);
+fn trick_pack_rows(folder: Option<&std::path::Path>, stunts: &Set) -> Vec<menu::TrickPack> {
+    let Some(folder) = folder else { return Vec::new() };
+    let (packs, why) = trick_packs::listed(folder);
     for line in why {
         println!("tricks: {line}");
     }
@@ -340,17 +340,17 @@ impl StoreFront {
 }
 
 /// The listed mod tracks' source games (MD11), which the pick's filters are by.
-fn mod_games(args: &Args, dir: &std::path::Path, on: bool, listed: &[(String, String)]) -> Vec<(String, String)> {
-    let Some(folder) = mods_folder(args, dir, on) else { return Vec::new() };
+fn mod_games(folder: Option<&std::path::Path>, listed: &[(String, String)]) -> Vec<(String, String)> {
+    let Some(folder) = folder else { return Vec::new() };
     let ids: Vec<String> = listed.iter().map(|(id, _)| id.clone()).collect();
-    track_mods::source_games(&folder, &ids)
+    track_mods::source_games(folder, &ids)
 }
 
 /// The listed mod tracks' categories (MD66), which the pick's second filter is by.
-fn mod_categories(args: &Args, dir: &std::path::Path, on: bool, listed: &[(String, String)]) -> Vec<(String, String)> {
-    let Some(folder) = mods_folder(args, dir, on) else { return Vec::new() };
+fn mod_categories(folder: Option<&std::path::Path>, listed: &[(String, String)]) -> Vec<(String, String)> {
+    let Some(folder) = folder else { return Vec::new() };
     let ids: Vec<String> = listed.iter().map(|(id, _)| id.clone()).collect();
-    track_mods::categories(&folder, &ids)
+    track_mods::categories(folder, &ids)
 }
 
 /// The mods folder a front end reads, as [`mod_tracks`] says: `--mods`' if it was given, else the
