@@ -1038,6 +1038,8 @@ impl Store {
         let url = self.file_url(&e.rev, &format!("mods/{}/preview.webp", e.meta.id));
         let s = self.clone();
         let started = self.spawn(async move {
+            // the turn is given back however the job ends, a panic too
+            let _turn = PreviewTurn(s.clone());
             let b = match crate::files::read(&kept) {
                 Ok(b) => b,
                 Err(_) => match s.get(&url, MAX_PREVIEW).await {
@@ -1054,8 +1056,6 @@ impl Store {
                 },
             };
             s.send(Event::Preview(sha, decode_preview(&b)));
-            s.shared.jobs.lock().unwrap().previews_running -= 1;
-            s.pump_previews();
         });
         if !started {
             self.shared.jobs.lock().unwrap().previews_running -= 1;
@@ -1227,6 +1227,19 @@ impl Store {
 /// "12 / 340 MB".
 fn progress_line(got: u64, size: u64) -> String {
     format!("Downloading {} / {} MB", got >> 20, (size >> 20).max(1))
+}
+
+/// B61: a preview's turn of [`PREVIEWS_AT_ONCE`], given back when its job ends, and the next started.
+struct PreviewTurn(Store);
+
+impl Drop for PreviewTurn {
+    fn drop(&mut self) {
+        self.0.shared.jobs.lock().unwrap_or_else(|e| e.into_inner()).previews_running -= 1;
+        // a job that panicked leaves the next to the next ask
+        if !std::thread::panicking() {
+            self.0.pump_previews();
+        }
+    }
 }
 
 /// Every future in `all`, one at a time: a crawl is only for a PR the index has not read, a few
