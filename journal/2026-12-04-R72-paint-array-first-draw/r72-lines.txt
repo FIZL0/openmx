@@ -1,0 +1,28 @@
+R72 before the ground meshes: finish 0.30 ms cpu 0.30 wall, submit 0.12 ms cpu 0.65 wall
+R72 before the views: finish 0.00 ms cpu 0.00 wall, submit 0.05 ms cpu 0.05 wall
+R72 swapping arrays [128x128 x1153 layers x8 mips]
+R72 probe ground: one draw, view of the first layer: 0.45 ms cpu 0.47 wall
+R72 swapping arrays [128x128 x1153 layers x8 mips]
+R72 probe ground: one draw, view of 64 layers: 1.92 ms cpu 2.04 wall
+R72 swapping arrays [128x128 x1153 layers x8 mips]
+R72 probe ground: one draw, view of 576 layers: 11.87 ms cpu 16.13 wall
+R72 swapping arrays [128x128 x1153 layers x8 mips]
+R72 probe ground: one draw, view of 1000 layers: 7.91 ms cpu 12.78 wall
+R72 probe ground: one draw, whole array: 1.98 ms cpu 2.00 wall
+R72 probe ground: all: 0.15 ms cpu 0.19 wall
+R72 before the picture and overlay: finish 0.27 ms cpu 0.27 wall, submit 0.03 ms cpu 0.03 wall
+R72 last: finish 0.15 ms cpu 0.15 wall, submit 0.16 ms cpu 0.16 wall, 69 draws
+R72 before the ground meshes: finish 0.12 ms cpu 0.12 wall, submit 0.11 ms cpu 0.12 wall
+R72 before the views: finish 0.00 ms cpu 0.00 wall, submit 0.05 ms cpu 0.05 wall
+R72 swapping arrays [128x128 x1153 layers x8 mips]
+R72 probe ground: one draw, view of the first layer: 0.19 ms cpu 0.19 wall
+R72 swapping arrays [128x128 x1153 layers x8 mips]
+R72 probe ground: one draw, view of 64 layers: 0.09 ms cpu 0.09 wall
+R72 swapping arrays [128x128 x1153 layers x8 mips]
+R72 probe ground: one draw, view of 576 layers: 0.22 ms cpu 0.22 wall
+R72 swapping arrays [128x128 x1153 layers x8 mips]
+R72 probe ground: one draw, view of 1000 layers: 0.16 ms cpu 0.16 wall
+R72 probe ground: one draw, whole array: 0.14 ms cpu 0.14 wall
+R72 probe ground: all: 0.18 ms cpu 0.26 wall
+R72 before the picture and overlay: finish 0.27 ms cpu 0.27 wall, submit 0.04 ms cpu 0.04 wall
+R72 last: finish 0.14 ms cpu 0.14 wall, submit 0.05 ms cpu 0.05 wall, 137 draws

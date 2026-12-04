@@ -1,0 +1,236 @@
+diff --git i/crates/game-render/src/gpu.rs w/crates/game-render/src/gpu.rs
+index b2654f153..64be424ee 100644
+--- i/crates/game-render/src/gpu.rs
++++ w/crates/game-render/src/gpu.rs
+@@ -2090,6 +2090,38 @@ pub struct ArrayShape {
+ /// wgpu's GL makes a one-layer 2D texture a plain 2D one, and a square one of six (or 12, ...) a
+ /// cube map, and either samples black through a `texture_2d_array` (the sky drew black). A spare
+ /// layer past the used ones is never read.
++static R72_G: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(99);
++fn r72_g(step: u32) -> bool {
++    R72_G.load(std::sync::atomic::Ordering::Relaxed) >= step
++}
++static R72_P: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
++fn r72_part(piece: u32) -> bool {
++    match R72_P.load(std::sync::atomic::Ordering::Relaxed) {
++        1 => piece == STAND_IN,
++        2 => piece != STAND_IN,
++        _ => true,
++    }
++}
++fn r72_take() -> usize {
++    match R72_P.load(std::sync::atomic::Ordering::Relaxed) {
++        3 => 1,
++        _ => usize::MAX,
++    }
++}
++static R72_ONLY: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
++fn r72_on(bit: u32) -> bool {
++    let only = R72_ONLY.load(std::sync::atomic::Ordering::Relaxed);
++    only == 0 || only == bit
++}
++static R72_LEFT:std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
++unsafe extern "C" {
++    fn clock_gettime(clk: i32, ts: *mut [i64; 2]) -> i32;
++}
++fn r72_cpu() -> f64 {
++    let mut ts = [0i64; 2];
++    unsafe { clock_gettime(16, &mut ts) };
++    ts[0] as f64 + ts[1] as f64 * 1e-9
++}
+ fn array_layers(n: u32, width: u32, height: u32) -> u32 {
+     let n = n.max(2);
+     match width == height && n % 6 == 0 {
+@@ -2934,11 +2966,18 @@ impl Renderer {
+     /// WebKit says only "encoder state is invalid" of an encoder any command in it broke, whatever
+     /// that was, so this way the stage that broke it is named. Elsewhere one encoder holds the frame.
+     fn stage(&self, encoder: &mut wgpu::CommandEncoder, scope: &mut Option<Watch>, what: &'static str) {
+-        if !self.staged {
++        let r72 = R72_LEFT.load(std::sync::atomic::Ordering::Relaxed) > 0;
++        if !self.staged && !r72 {
+             return;
+         }
+         let done = std::mem::replace(encoder, self.device.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some(what) }));
+-        self.queue.submit([done.finish()]);
++        let (c0, w0) = (r72_cpu(), Instant::now());
++        let cb = done.finish();
++        let (c1, w1) = (r72_cpu(), w0.elapsed());
++        self.queue.submit([cb]);
++        if r72 {
++            println!("R72 before {what}: finish {:.2} ms cpu {:.2} wall, submit {:.2} ms cpu {:.2} wall", (c1 - c0) * 1e3, w1.as_secs_f64() * 1e3, (r72_cpu() - c1) * 1e3, (w0.elapsed() - w1).as_secs_f64() * 1e3);
++        }
+         drop(scope.take());
+         *scope = Some(self.watched(what));
+     }
+@@ -3918,6 +3957,7 @@ impl Renderer {
+             p.model = None;
+         }
+         self.depth = None;
++        R72_LEFT.store(2, std::sync::atomic::Ordering::Relaxed);
+         self.sun.world.generation += 1;
+         self.upload_budget = Some(LAZY_UPLOADS_A_FRAME);
+         // Levels made but not uploaded are let go too, and the thread with them (B62).
+@@ -4885,6 +4925,64 @@ impl Renderer {
+             let size = scale::scaled((pw, ph), scale);
+             self.stage(&mut encoder, &mut scope, "the views");
+             let (low, low_depth) = self.upscale.low(&self.device, self.format, &self.clamp_sampler, size);
++            if R72_LEFT.load(std::sync::atomic::Ordering::Relaxed) > 0 {
++                let names = [(3, Some(1), "ground: one draw, view of the first layer"), (3, Some(64), "ground: one draw, view of 64 layers"), (3, Some(576), "ground: one draw, view of 576 layers"), (3, Some(1000), "ground: one draw, view of 1000 layers"), (3, None, "ground: one draw, whole array"), (0, None, "ground: all")];
++                for (mode, swap, name) in names {
++                    let (bit, level) = (2, 5);
++                    let mut swapped = None;
++                    if let Some(n) = swap && let Some(g) = &self.ground && let Some(p) = &g.paged {
++                        let mut views = g.textures.clone();
++                        let mut keep = vec![];
++                        let mut note = String::new();
++                        for k in 0..p.arrays.len() {
++                            let (t, (apw, aph), mips) = &p.arrays[k];
++                            if t.depth_or_array_layers() > 1 {
++                                note += &format!(" [{}x{} x{} layers x{} mips]", apw, aph, t.depth_or_array_layers(), mips);
++                                let v = t.create_view(&wgpu::TextureViewDescriptor {
++                                    dimension: Some(wgpu::TextureViewDimension::D2Array),
++                                    base_array_layer: 0,
++                                    array_layer_count: Some(n),
++                                    ..Default::default()
++                                });
++                                keep.push(v.clone());
++                                views[if k == 0 { 0 } else { 2 + k }] = v;
++                            }
++                        }
++                        println!("R72 swapping arrays{note}");
++                        swapped = Some((self.ground_bind(&g.layout, &g.shadow, &views), keep));
++                    }
++                    if let (Some((b, _)), Some(g)) = (&mut swapped, self.ground.as_mut()) {
++                        std::mem::swap(&mut g.bind, b);
++                    }
++                    R72_P.store(mode, std::sync::atomic::Ordering::Relaxed);
++                    R72_ONLY.store(bit, std::sync::atomic::Ordering::Relaxed);
++                    R72_G.store(level, std::sync::atomic::Ordering::Relaxed);
++                    let mut e = self.device.create_command_encoder(&Default::default());
++                    {
++                        let mut pass = begin_pass(&mut e, &low, &low_depth, "r72", None);
++                        let (kx, ky) = (size.0 as f32 / pw as f32, size.1 as f32 / ph as f32);
++                        let rect = |r: [u32; 4]| {
++                            let [x, y, w, h] = view_rect(target, bleed, r);
++                            let (x, y) = (x - px, y - py);
++                            let (x0, y0) = ((x as f32 * kx).round() as u32, (y as f32 * ky).round() as u32);
++                            let (x1, y1) = (((x + w) as f32 * kx).round() as u32, ((y + h) as f32 * ky).round() as u32);
++                            [x0, y0, x1.saturating_sub(x0), y1.saturating_sub(y0)]
++                        };
++                        let mut scratch = Drawn::default();
++                        scratch.triangles = drawn.triangles.clone();
++                        self.draw_views(&mut pass, views, &passes, &ground_counts, rect, size, &mut scratch);
++                    }
++                    R72_ONLY.store(0, std::sync::atomic::Ordering::Relaxed);
++                    R72_G.store(99, std::sync::atomic::Ordering::Relaxed);
++                    R72_P.store(0, std::sync::atomic::Ordering::Relaxed);
++                    let (c0, w0) = (r72_cpu(), Instant::now());
++                    self.queue.submit([e.finish()]);
++                    println!("R72 probe {name}: {:.2} ms cpu {:.2} wall", (r72_cpu() - c0) * 1e3, w0.elapsed().as_secs_f64() * 1e3);
++                    if let (Some((b, _)), Some(g)) = (&mut swapped, self.ground.as_mut()) {
++                        std::mem::swap(&mut g.bind, b);
++                    }
++                }
++            }
+             {
+                 let mut pass = begin_pass(&mut encoder, &low, &low_depth, "views", timestamps(&self.timer, timed, true, false));
+                 let (kx, ky) = (size.0 as f32 / pw as f32, size.1 as f32 / ph as f32);
+@@ -4916,7 +5014,15 @@ impl Renderer {
+             self.draw_overlay(&mut pass, target, frame, sprites, &mut drawn);
+         }
+         let submit_at = Instant::now();
+-        self.queue.submit([encoder.finish()]);
++        let r72 = R72_LEFT.load(std::sync::atomic::Ordering::Relaxed) > 0;
++        let (c0, w0) = (r72_cpu(), Instant::now());
++        let cb = encoder.finish();
++        let (c1, w1) = (r72_cpu(), w0.elapsed());
++        self.queue.submit([cb]);
++        if r72 {
++            println!("R72 last: finish {:.2} ms cpu {:.2} wall, submit {:.2} ms cpu {:.2} wall, {} draws", (c1 - c0) * 1e3, w1.as_secs_f64() * 1e3, (r72_cpu() - c1) * 1e3, (w0.elapsed() - w1).as_secs_f64() * 1e3, drawn.draws);
++            R72_LEFT.fetch_sub(1, std::sync::atomic::Ordering::Relaxed);
++        }
+         drawn.submit_time = submit_at.elapsed();
+         drop(scope);
+         if let (Some(t), Some(k)) = (self.timer.as_mut(), timed) {
+@@ -5147,7 +5253,7 @@ impl Renderer {
+             pass.set_scissor_rect(x, y, w, h);
+             let offset = [(p as u64 * VIEW_STRIDE) as u32];
+             // The backdrop: the sky, or the fog's colour.
+-            if copy.is_none() && !self.over {
++            if copy.is_none() && !self.over && r72_on(1) {
+                 pass.set_pipeline(&self.sky_pipeline);
+                 pass.set_bind_group(0, &self.view_bind, &offset);
+                 let sky = match self.view_skies.get(v) {
+@@ -5162,11 +5268,15 @@ impl Renderer {
+             if let Some(ground) = &self.ground
+                 && let Some(gv) = ground.views.get(slot)
+                 && ground_counts[p] > 0
++                && r72_on(2)
+             {
+                 pass.set_pipeline(&ground.pipeline);
+                 pass.set_bind_group(0, &self.view_bind, &offset);
+-                pass.set_bind_group(1, &ground.bind, &[]);
+-                if let Some(m) = &ground.meshes {
++                if r72_g(2) {
++                    pass.set_bind_group(1, &ground.bind, &[]);
++                }
++                if !r72_g(3) {
++                } else if let Some(m) = &ground.meshes {
+                     pass.set_bind_group(2, m.bind(v), &[]);
+                 } else if let Some((_, empty)) = &ground.no_meshes {
+                     pass.set_bind_group(2, empty, &[]);
+@@ -5177,7 +5287,7 @@ impl Renderer {
+                 // left out under its switch.
+                 let is_join = |piece: u32| piece != STAND_IN && self.first_join.is_some_and(|f| piece >= f);
+                 let off = self.parts_off;
+-                for (key, part) in gv.parts.iter().filter(|(_, p)| p.count > 0) {
++                for (key, part) in gv.parts.iter().filter(|(k, p)| p.count > 0 && r72_g(5) && r72_part(k.0)).take(r72_take()) {
+                     let join = is_join(key.0);
+                     let stand_in = key.0 == STAND_IN;
+                     if (join && off.joins_ground) || (stand_in && off.stand_in) || (!join && !stand_in && off.maps_ground) {
+@@ -5201,7 +5311,7 @@ impl Renderer {
+                     }
+                     using = wants;
+                     pass.set_index_buffer(part.buffer.slice(..), wgpu::IndexFormat::Uint32);
+-                    for &(page, first, count) in &part.runs {
++                    for &(page, first, count) in part.runs.iter().take(r72_take()) {
+                         pass.set_vertex_buffer(0, ground.pages[page as usize].slice(..));
+                         pass.draw_indexed(first..first + count, 0, fade..fade + 1);
+                         drawn.draws += 1;
+@@ -5219,7 +5329,10 @@ impl Renderer {
+             // those that write depth first, then those that leave it alone (V107), which can hide
+             // nothing and so must come after whatever is behind them: the prop's spinning disc.
+             for (blended, writes) in [(false, true), (true, true), (true, false)] {
+-                let late = |r: &Range| r.blended == blended && (!blended || self.materials[r.material].pipeline.depth_write == writes);
++                if !r72_on(if blended { 8 } else { 4 }) {
++                    continue;
++                }
++                let late =|r: &Range| r.blended == blended && (!blended || self.materials[r.material].pipeline.depth_write == writes);
+                 let mut current: Option<PipelineKey> = None;
+                 let mut bound: Option<usize> = None;
+                 for batch in mine.iter().filter(|b| b.ghost == 0) {
+@@ -5270,7 +5383,7 @@ impl Renderer {
+             // its solid ones first, at its alpha as the blend constant.
+             let mut current: Option<PipelineKey> = None;
+             let mut bound: Option<usize> = None;
+-            for batch in mine.iter().filter(|b| b.ghost != 0) {
++            for batch in mine.iter().filter(|b| b.ghost != 0 && r72_on(16)) {
+                 let model = &self.models[batch.model];
+                 let alpha = f32::from_bits(batch.ghost) as f64;
+                 pass.set_blend_constant(wgpu::Color { r: alpha, g: alpha, b: alpha, a: alpha });
+@@ -5317,13 +5430,14 @@ impl Renderer {
+             }
+             // The particles, over the models (P58).
+             if let Some(particles) = &self.particles
++                && r72_on(32)
+                 && particles.draw(pass, &self.view_bind, &offset)
+             {
+                 drawn.draws += 1;
+                 self.note_drawn(12, || "particles".to_string(), drawn);
+             }
+             // The start zones' and markers' glows, over the particles (V51).
+-            if let Some(glows) = &self.glows {
++            if let Some(glows) = self.glows.as_ref().filter(|_| r72_on(32)) {
+                 let draws = glows.draw(pass, &self.view_bind, &offset, v);
+                 if draws > 0 {
+                     self.note_drawn(13, || "glows".to_string(), drawn);
