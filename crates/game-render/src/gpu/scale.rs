@@ -73,7 +73,9 @@ impl AutoScale {
     pub fn under(&mut self, top: f32) {
         let top = quantise(top);
         if top != self.top {
-            (self.top, self.scale, self.sum, self.frames, self.late) = (top, top, Duration::ZERO, 0, false);
+            // Running already: no higher than where it is, so a lower top on a hot GPU is no jump up.
+            let scale = if self.top.is_nan() { top } else { self.scale.min(top) };
+            (self.top, self.scale, self.sum, self.frames, self.late) = (top, scale, Duration::ZERO, 0, false);
         }
     }
 
@@ -365,8 +367,20 @@ mod tests {
         auto.stop();
         auto.under(0.75);
         assert_eq!(auto.scale, 0.75);
-        // Back to an Auto scale: whole again, climbing to whole.
+        // A lower top while it runs on a hot GPU (the preset stepped down): no jump up to it.
+        for _ in 0..WINDOW {
+            auto.gpu(hot, 0.75);
+        }
+        assert_eq!(auto.scale, AUTO_MIN);
+        auto.under(0.6);
+        assert_eq!(auto.scale, AUTO_MIN);
+        // Back to an Auto scale: from where it is, climbing to whole once cool.
         auto.under(1.0);
+        assert_eq!(auto.scale, AUTO_MIN);
+        for _ in 0..WINDOW * 40 {
+            let at = auto.scale;
+            auto.gpu(cool.mul_f32(at * at), at);
+        }
         assert_eq!(auto.scale, 1.0);
     }
 

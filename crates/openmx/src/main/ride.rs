@@ -7854,7 +7854,8 @@ async fn ride(mut args: Args, shell: Option<&mut Shell>) -> Result<Leave, String
                     second.shadows(&w.renderer.gpu_shadow_times());
                     let cpu = scale_frame_at.map_or(Duration::ZERO, |(t, w)| spent.duration_since(t).saturating_sub(w));
                     scale_frame_at = Some((spent, waited));
-                    if let Some(top) = ladder_top {
+                    // Under the Auto preset only where the GPU times itself (P399): not on the CPU guess.
+                    if let Some(top) = ladder_top.filter(|_| render_scale.is_none() || w.renderer.timed()) {
                         auto_scale.under(top);
                         let was = w.renderer.render_scale;
                         w.renderer.render_scale = match w.renderer.timed() {
