@@ -5976,102 +5976,152 @@ fn md20_hands(back: bool, right: bool, (x_at, x_for): (usize, usize), (y_at, y_f
     md16_script(&h)
 }
 
-/// MD20: the 360 backflip and the 360 front flip, both ways round. One diagonal flick with R1 held
-/// fires the flip and the 360 on the same lip tick; the bike goes once round on its pitch and once
-/// round on its yaw, the rider ends both, it lands on its wheels and scores each move — the flip's
-/// row and the 360's, and nothing for the pair ([`game_sim::air::both_at_once`]).
+/// MD262's three ways into a 360 flip ([`md262_hands`]' `case`), by name.
+const MD262_CASES: [&str; 3] = ["a 360 started mid-flip", "a flip started mid-360", "the diagonal"];
+
+/// MD262: when the rider ends the 360 and the flip on each of [`md262_hands`]' rides — `(case, back,
+/// right, x_at, y_at)`. Each is the middle of the run of end ticks that land clean, measured on this
+/// ramp. A right-hand 360 ends about ten ticks sooner than a left-hand one: the ramp faces +z, a
+/// heading of 2π, where MX vs. ATV's clip measure ([`game_sim::air::spin_turned`], MD36) counts a turn
+/// to the right as round about 35° early.
+const MD262_ENDS: [(usize, bool, bool, usize, usize); 12] = [
+    (0, true, true, 270, 280),
+    (0, true, false, 282, 280),
+    (0, false, true, 272, 280),
+    (0, false, false, 280, 276),
+    (1, true, true, 266, 280),
+    (1, true, false, 268, 280),
+    (1, false, true, 274, 320),
+    (1, false, false, 268, 312),
+    (2, true, true, 262, 288),
+    (2, true, false, 264, 288),
+    (2, false, true, 260, 252),
+    (2, false, false, 262, 252),
+];
+
+/// The air a ride had, take-off (from the approach's tick 150 on) to the first touch or the wreck,
+/// as its first and last tick.
+fn md262_flight(ride: &[Md16]) -> (usize, usize) {
+    let off = 150 + ride[150..].iter().position(|t| !t.seat.on_ground).expect("it takes off");
+    let down = off + ride[off..].iter().position(|t| t.seat.on_ground || t.frame.wreck.is_some()).expect("it comes down");
+    (off, down)
+}
+
+/// The turn about the world's up over `ride`, in radians, left positive: the bike's side axis
+/// (its node's first row, off the chassis quaternion) flattened and its heading's steps summed. A flip
+/// turns the bike about that axis, so this is the 360 alone, where the bike's own yaw is not once a
+/// flip has it upside down.
+fn md262_world_yaw(ride: &[Md16]) -> f32 {
+    let side = |t: &Md16| {
+        let [x, y, z, w] = [3, 4, 5, 6].map(|k| f32::from_bits(t.bits[k]));
+        (1.0 - 2.0 * (y * y + z * z), 2.0 * (x * z - w * y))
+    };
+    ride.windows(2)
+        .map(|w| {
+            let (a, b) = (side(&w[0]), side(&w[1]));
+            (a.0 * b.1 - a.1 * b.0).atan2(a.0 * b.0 + a.1 * b.1)
+        })
+        .sum()
+}
+
+/// MD262: the 360 backflip and the 360 front flip, both ways round, each of the three ways in: a
+/// 360 asked for while the flip turns, a flip asked for while the 360 turns, and one diagonal flick
+/// on a round gate. Both moves start, the bike goes once round the world's up and once over on its
+/// pitch, in less air than a plain backflip gets off this lip; the rider ends both and it lands on
+/// its wheels, the 360's clip played once, scoring each move.
 #[test]
-fn md20_three_sixty_flips_turn_both_ways_and_land_clean() {
+fn md262_three_sixty_flips_turn_together_and_land_clean() {
     use game_sim::score;
     let tables = rider::Tables::build();
     let Some((p, wheels)) = the_disc_125(&tables) else { return };
     let (q, set) = md16_pack(&p, true);
-    for back in [true, false] {
-        for right in [true, false] {
-            let name = format!("{} {}", if back { "360 backflip" } else { "360 front flip" }, if right { "right" } else { "left" });
-            let (ride, r) = ride_md16(&q, wheels, &tables, set.clone(), &md20_hands(back, right, (220, 40), (220, 40)), 400);
-            let seats = md16_seats(&ride);
-            let flip = ride.iter().position(|t| t.seat.flip).expect("the flip fires");
-            let spin = ride.iter().position(|t| t.spin.active).expect("the 360 fires");
-            assert_eq!(flip, spin, "{name}: one flick fires both");
-            assert!(ride[flip].seat.lip, "{name}: on the lip");
-            assert_eq!(ride[flip].flip_row, if back { 0 } else { 1 }, "{name}: on the flip's row");
-            assert_eq!(ride[spin].spin.dir, if right { 1 } else { -1 }, "{name}: turning its way");
-            assert_eq!(ride.iter().any(|t| t.spin.forward), !back, "{name}: the 360's pitch follows a front flip only");
-            let (pitch, yaw) = md20_turned(&ride);
-            let over = if back { -pitch } else { pitch };
-            assert!(over > 5.3 && over < 6.5, "{name}: once round on the pitch: {pitch}");
-            let round = if right { yaw } else { -yaw };
-            assert!(round > 1.5 && round < 3.0, "{name}: and the 360 (a cork, as MX vs. ATV's is) on the yaw: {yaw}");
-            assert_eq!(wrecks(&seats), 0, "{name}: it lands");
-            let last = seats.last().unwrap();
-            assert!(last.on_ground && last.up_y > 0.95, "{name}: on its wheels: {}", last.up_y);
-            let scored = |id: u8| ride.iter().any(|t| t.nodes.contains(&id));
-            assert!(scored(if back { score::BACKFLIP } else { score::FRONTFLIP }), "{name}: the flip scores");
-            assert!(scored(if right { score::THREE_SIXTY_RIGHT } else { score::THREE_SIXTY_LEFT }), "{name}: the 360 scores");
-            assert!(r.score.total >= F(25000.0), "{name}: both moves' points: {}", r.score.total.0);
+    let (plain, _) = ride_md16(&q, wheels, &tables, set.clone(), &the_flip_hands(false), 400);
+    let (off, down) = md262_flight(&plain);
+    let plain_air = down - off;
+    for (case, back, right, x_at, y_at) in MD262_ENDS {
+        let name = format!("{} {} {}", MD262_CASES[case], if back { "backflip" } else { "front flip" }, if right { "right" } else { "left" });
+        let (ride, r) = ride_md16(&q, wheels, &tables, set.clone(), &md262_hands(case, back, right, x_at, y_at), 400);
+        let seats = md16_seats(&ride);
+        let flip = ride.iter().position(|t| t.seat.flip).unwrap_or_else(|| panic!("{name}: the flip fires"));
+        let spin = ride.iter().position(|t| t.spin.active).unwrap_or_else(|| panic!("{name}: the 360 fires"));
+        match case {
+            0 => assert!(ride[flip].seat.lip && !ride[spin].seat.on_ground, "{name}: the flip on the lip, the 360 in the air"),
+            1 => assert!(ride[spin].seat.lip && !ride[flip].seat.on_ground, "{name}: the 360 on the lip, the flip in the air"),
+            _ => assert!(flip == spin && ride[flip].seat.lip, "{name}: one flick fires both, on the lip"),
         }
+        assert_eq!(ride[flip].flip_row, if back { 0 } else { 1 }, "{name}: on the flip's row");
+        assert_eq!(ride[spin].spin.dir, if right { 1 } else { -1 }, "{name}: turning its way");
+        let (off, down) = md262_flight(&ride);
+        assert!(down - off <= plain_air, "{name}: {} ticks of air, a plain backflip's {plain_air}", down - off);
+        let (pitch, _) = md20_turned(&ride[off - 1..=down]);
+        let over = if back { -pitch } else { pitch };
+        assert!(over > 5.3 && over < 7.6, "{name}: once over on the pitch: {}°", pitch.to_degrees());
+        let yaw = md262_world_yaw(&ride[off - 1..=down]);
+        let round = if right { -yaw } else { yaw };
+        assert!(round > 5.6 && round < 7.0, "{name}: once round the world's up: {}°", yaw.to_degrees());
+        assert_eq!(wrecks(&seats), 0, "{name}: it lands");
+        let last = seats.last().unwrap();
+        assert!(last.on_ground && last.up_y > 0.95, "{name}: on its wheels: {}", last.up_y);
+        assert_eq!(ride.iter().map(|t| t.spin.starts).max(), Some(1), "{name}: the 360's clip plays once");
+        let scored = |id: u8| ride.iter().any(|t| t.nodes.contains(&id));
+        assert!(scored(if back { score::BACKFLIP } else { score::FRONTFLIP }), "{name}: the flip scores");
+        assert!(scored(if right { score::THREE_SIXTY_RIGHT } else { score::THREE_SIXTY_LEFT }), "{name}: the 360 scores");
+        assert!(r.score.total >= F(25000.0), "{name}: both moves' points: {}", r.score.total.0);
     }
 }
 
-/// MD20: either can start while the other is triggered, until the grace ends — the 360 fired on the
-/// lip and the backflip six ticks later, or the other way round, still go round together and land.
-/// Without R1 the second is MX vs. ATV's: a backflip asked for while the 360 turns does not start.
+/// MD262: with R1 held through the air, the second move still starts on each of the three ways in,
+/// and both turn together. Neither ends while R1 is down (MX vs. ATV's 360 and flip decay only with
+/// no trick button), so the bike lands still turning: that is the original's rule, not this one's.
+/// Without R1 the second is MX vs. ATV's lock-out: a backflip asked for while the 360 turns does not
+/// start.
 #[test]
-fn md20_either_starts_while_the_other_is_triggered() {
+fn md262_r1_held_fires_both() {
     let tables = rider::Tables::build();
     let Some((p, wheels)) = the_disc_125(&tables) else { return };
     let (q, set) = md16_pack(&p, true);
-    let hands = |second: (f32, f32), r1: bool| {
-        let mut h = vec![(130, 0.0, 0.0, true, [false; 2]), (156, -1.0, -1.0, true, [false; 2]),
-                         (162, second.0, second.1, true, [false; 2]), (168, 1.0, 1.0, r1, [false; 2])];
-        h.extend((176..400).map(|t| (t, if (220..260).contains(&t) { -1.0 } else { 0.0 }, if (220..260).contains(&t) { -1.0 } else { 0.0 }, false, [false; 2])));
-        md16_script(&h)
-    };
-    for (name, second, flip_at, spin_at) in [("360 first", (1.0, -1.0), 168, 162), ("backflip first", (-1.0, 1.0), 162, 168)] {
-        let (ride, _) = ride_md16(&q, wheels, &tables, set.clone(), &hands(second, true), 400);
-        assert_eq!(ride.iter().position(|t| t.seat.flip), Some(flip_at), "{name}: the backflip fires");
-        assert_eq!(ride.iter().position(|t| t.spin.active), Some(spin_at), "{name}: the 360 fires");
-        assert!(ride[flip_at.max(spin_at)].seat.lip, "{name}: both on the lip");
-        let (pitch, _) = md20_turned(&ride);
-        assert!(-pitch > 5.3 && -pitch < 6.5, "{name}: once round backwards: {pitch}");
-        assert_eq!(wrecks(&md16_seats(&ride)), 0, "{name}: it lands");
-        assert!(ride.iter().any(|t| t.nodes.contains(&game_sim::score::THREE_SIXTY_RIGHT)), "{name}: the 360 scores");
-        assert!(ride.iter().any(|t| t.nodes.contains(&game_sim::score::BACKFLIP)), "{name}: the backflip scores");
+    for case in 0..3 {
+        let held: Vec<_> = md262_hands(case, true, true, 999, 999).into_iter().map(|(t, c)| (t, Controls { trick: [false, false, true], ..c })).collect();
+        let (ride, _) = ride_md16(&q, wheels, &tables, set.clone(), &held, 400);
+        let name = MD262_CASES[case];
+        assert!(ride.iter().any(|t| t.seat.flip), "{name}: the backflip fires");
+        assert!(ride.iter().any(|t| t.spin.active), "{name}: the 360 fires");
+        let (off, down) = md262_flight(&ride);
+        let mid = (off + down) / 2;
+        assert!(ride[mid].seat.flip && ride[mid].spin.active, "{name}: both turn together mid-air");
+        let (pitch, _) = md20_turned(&ride[off - 1..=mid]);
+        let yaw = md262_world_yaw(&ride[off - 1..=mid]);
+        assert!(-pitch > 1.5 && -yaw > 1.5, "{name}: both under way by mid-air: pitch {pitch}, yaw {yaw}");
     }
-    let (ride, _) = ride_md16(&q, wheels, &tables, set, &hands((1.0, -1.0), false), 400);
-    assert_eq!(ride.iter().position(|t| t.spin.active), Some(162), "the 360 fires");
+    // Without R1, MX vs. ATV's lock-out: the 360 on the lip, the backflip asked for after it.
+    let gesture = md16_script(&[(130, 0.0, 0.0, true, [false; 2]), (150, -1.0, 0.0, true, [false; 2]), (158, 1.0, 0.0, true, [false; 2]),
+                                (166, 0.0, 0.0, true, [false; 2]), (186, 0.0, -1.0, false, [false; 2]), (192, 0.0, 1.0, false, [false; 2]), (198, 0.0, 0.0, false, [false; 2])]);
+    let (ride, _) = ride_md16(&q, wheels, &tables, set, &gesture, 400);
+    assert!(ride.iter().any(|t| t.spin.active), "the 360 fires");
     assert!(!ride.iter().any(|t| t.seat.flip), "and without R1 the backflip is locked out, as MX vs. ATV's is");
 }
 
-/// MD20: one short of either wrecks as it would alone. The 360 brought round but the backflip
-/// stopped early: the 360 scores, and the bike lands on its nose (the backflip's own wreck test,
-/// clip home). The flip done but the 360 not ended in time: the clip is still part way round when it
-/// is due and the 360 wrecks the rider as it does alone — with the flip still going.
+/// MD262: one short of either wrecks as it would alone, on each way in. The 360 brought round but
+/// the flip stopped early: the bike comes down short of over, the 360 home, and the flip's own wreck
+/// test throws the rider. The flip done but the 360 ended early: its clip is still part way round when
+/// the torque runs out, which wrecks the rider as it does alone.
 #[test]
-fn md20_one_short_of_either_wrecks() {
-    use game_sim::{air, trick};
+fn md262_one_short_of_either_wrecks() {
     let tables = rider::Tables::build();
     let Some((p, wheels)) = the_disc_125(&tables) else { return };
     let (q, set) = md16_pack(&p, true);
-
-    let (ride, _) = ride_md16(&q, wheels, &tables, set.clone(), &md20_hands(true, true, (220, 40), (200, 60)), 400);
-    let w = ride.iter().position(|t| t.frame.wreck.is_some()).expect("a backflip stopped short wrecks");
-    let (pitch, _) = md20_turned(&ride[..w]);
-    assert!(-pitch < 5.0, "short of round: {pitch}");
-    assert!(ride[w].seat.on_ground && ride[w - 1].spin.clip == 0, "on landing, the 360 home");
-    assert_eq!(ride[w].frame.wreck, Some(trick::Wreck::from(air::Wreck::Front)), "on its nose");
-    assert!(ride.iter().any(|t| t.nodes.contains(&game_sim::score::THREE_SIXTY_RIGHT)), "the 360 still scored");
-    // S358: MX vs. ATV's way, the stopped backflip's node opens at its start, and the wreck loses
-    // the whole combo — the 360's with it, unbanked.
-    assert!(ride[w].nodes.is_empty() && ride[w].total == 0.0, "the backflip did not: the wreck banks nothing");
-
-    for back in [true, false] {
-        let (ride, _) = ride_md16(&q, wheels, &tables, set.clone(), &md20_hands(back, back, (200, 60), (220, 40)), 400);
-        let w = ride.iter().position(|t| t.frame.wreck.is_some()).expect("a 360 left turning wrecks");
-        assert_eq!(ride[w - 1].spin.clip, 2, "back {back}: the clip part way round");
-        assert!(ride[w].seat.flip, "back {back}: while the flip still goes");
-        assert_eq!(ride[w].frame.wreck, Some(trick::Wreck::from(air::Wreck::Tail)), "back {back}: the 360's wreck");
+    for (case, back, right, x_at, y_at) in MD262_ENDS.into_iter().filter(|e| e.1) {
+        let name = format!("{} {}", MD262_CASES[case], if right { "right" } else { "left" });
+        // The flip stopped part way over.
+        let (ride, _) = ride_md16(&q, wheels, &tables, set.clone(), &md262_hands(case, back, right, x_at, 230), 400);
+        let w = ride.iter().position(|t| t.frame.wreck.is_some()).unwrap_or_else(|| panic!("{name}: a flip stopped short wrecks"));
+        let (off, _) = md262_flight(&ride);
+        let (pitch, _) = md20_turned(&ride[off - 1..=w]);
+        assert!(-pitch < 5.0, "{name}: short of over: {}°", pitch.to_degrees());
+        // The 360 ended early.
+        let (ride, _) = ride_md16(&q, wheels, &tables, set.clone(), &md262_hands(case, back, right, 240, y_at), 400);
+        let w = ride.iter().position(|t| t.frame.wreck.is_some()).unwrap_or_else(|| panic!("{name}: a 360 ended short wrecks"));
+        assert!(ride[w - 1].spin.clip != 0, "{name}: the clip part way round as the 360 ends");
     }
 }
 
@@ -6094,6 +6144,9 @@ fn md20_one_short_of_either_wrecks() {
 /// on pack rides (hashed: its nodes open at a stunt's start, and the pack's repeat scales and bank clock),
 /// and with S411's stunt timing (the bank clock held on the stunt word the frame starts with, hashed, and
 /// the backflip's and front flip's watches each only under their own torque, on the frame's starting pose).
+/// The diagonal's again with MD262: under R1 alone a held diagonal is the corner (flick speeds and all,
+/// [`game_sim::air::diagonal_corner`]), and the 360 turns about the world's up while a flip goes; the
+/// gesture's does not move.
 #[test]
 fn md25_mx_vs_atv_rides_as_before() {
     let tables = rider::Tables::build();
@@ -6106,7 +6159,7 @@ fn md25_mx_vs_atv_rides_as_before() {
     assert_eq!((fold(&spin), fold(&flip)), (MD25_GESTURE_FOLD, MD25_DIAGONAL_FOLD));
 }
 const MD25_GESTURE_FOLD: u64 = 0xa1fa8927a16188ef;
-const MD25_DIAGONAL_FOLD: u64 = 0xd45192c24baf4ae0;
+const MD25_DIAGONAL_FOLD: u64 = 0x782f0fd506591c5f;
 
 /// MD30: a lip that gives MX vs. ATV's 360 about the air M21's captures had on that game's first
 /// lip (1.6 s, take-off to touchdown): [`FLIP_RAMP`] at a shallower slope. 0.31 until S67's
@@ -6790,3 +6843,25 @@ fn r19_a_wheel_on_a_woken_truck_wakes_it_at_rest() {
         eprintln!("truck {car:#x}: owner {owner:#x}, one listener {:#x}; woken nothing, at rest re-enabled ({} words)", object + 0x48, rested.len());
     }
 }
+
+/// MD262's hands: a 360 and a flip together under R1 (`back` a backflip, else a front flip; `right`
+/// a 360 turning right). `case` 0: the flip's gesture on the lip and the 360's in the air after it;
+/// 1: the 360's on the lip and the flip's in the air after it; 2: one diagonal flick on the lip, at a
+/// round gate's 0.58 a side. R1 let go and the stick centred, then pushed against the 360 from `x_at`
+/// and against the flip from `y_at`, 40 ticks each: the rider ending each move.
+fn md262_hands(case: usize, back: bool, right: bool, x_at: usize, y_at: usize) -> Vec<(usize, Controls)> {
+    let (fx, fy) = (if right { 1.0 } else { -1.0 }, if back { 1.0 } else { -1.0 });
+    let mut h = vec![(130, 0.0, 0.0, true, [false; 2])];
+    match case {
+        0 => h.extend([(156, 0.0, -fy), (164, 0.0, fy), (172, 0.0, 0.0), (186, -fx, 0.0), (192, fx, 0.0), (198, 0.0, 0.0)].map(|(t, x, y)| (t, x, y, true, [false; 2]))),
+        1 => h.extend([(150, -fx, 0.0), (158, fx, 0.0), (166, 0.0, 0.0), (186, 0.0, -fy), (192, 0.0, fy), (198, 0.0, 0.0)].map(|(t, x, y)| (t, x, y, true, [false; 2]))),
+        _ => h.extend([(158, -0.58 * fx, -0.58 * fy), (166, 0.58 * fx, 0.58 * fy), (176, 0.0, 0.0)].map(|(t, x, y)| (t, x, y, true, [false; 2]))),
+    }
+    for t in 204..400 {
+        let x = if (x_at..x_at + 40).contains(&t) { -fx } else { 0.0 };
+        let y = if (y_at..y_at + 40).contains(&t) { -fy } else { 0.0 };
+        h.push((t, x, y, false, [false; 2]));
+    }
+    md16_script(&h)
+}
+

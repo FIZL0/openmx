@@ -1285,7 +1285,7 @@ wire!(crate::handling::Flip { clip, wrecked, cut, came_round, struck, stunt, pre
 wire!(crate::trick_pack::State { spin, flip_row, side, side_flick, front_watch, score });
 wire!(crate::score::Atv { scales, bank, held, wheel });
 wire!(crate::score::Scale { id, scale });
-wire!(crate::air::Spin { applied, ramp, active, armed, grace, dir, start, torque, clip, came_round, wrecked, forward, cut, starts, held });
+wire!(crate::air::Spin { applied, ramp, active, armed, grace, dir, start, torque, clip, came_round, wrecked, forward, cut, starts, held, with_flip });
 wire!(crate::ride::Back { at, facing, up });
 wire!(crate::rider_anim::Body { veh, player, ready, picked, look, looking, settled, machine });
 wire!(crate::state::Ride { wreck, counting, elapsed, kind, pending, fresh, wrecking, wrecks, entries });
