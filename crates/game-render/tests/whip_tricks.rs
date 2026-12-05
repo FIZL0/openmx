@@ -164,6 +164,8 @@ struct Seen {
     /// The 360 is shown ([`game_sim::air::Spin::shown`], S467): its clip runs, or it started and the
     /// 360 has not ended yet — which on this ramp is the landing.
     shown: bool,
+    /// The bike's flip is turning ([`game_sim::air::Air::flipping`]), MD262.
+    flipping: bool,
 }
 
 impl Seen {
@@ -257,6 +259,7 @@ fn ride(kit: &mut Kit, script: &[(usize, Controls)], frames: usize) -> Vec<Seen>
             spin_yaw: r.ride.tricks.as_ref().map_or(0.0, |t| t.spin.torque.y()),
             spin_start: r.ride.tricks.as_ref().map_or(0.0, |t| t.spin.start.0),
             shown: r.ride.tricks.as_ref().is_some_and(|t| t.spin.shown()),
+            flipping: r.ride.air.flipping,
         });
     }
     out
@@ -398,6 +401,42 @@ fn a_360_holds_its_row_to_the_landing() {
 
 /// MD248: the 360's exit fade is the original's half second, 30 frames here.
 const EXIT: usize = 30;
+
+/// **MD262:** a 360 backflip looks like both. One diagonal flick under R1 (a round gate's 0.58 a
+/// side) fires both moves; the body shows the backflip's clip while the flip turns and the 360 is
+/// not yet past its angle, then `threesixtyR` once, in one run over the flip's turn, and the bike
+/// runs the state the body runs the whole way.
+#[test]
+fn a_360_backflip_plays_the_360_once_over_the_flip() {
+    let Some(mut kit) = kit() else { return };
+    let r1 = |x: f32, y: f32| hands([false, false, true], [false; 2], (x, y));
+    let frames = FRAMES + EXIT;
+    let ride = ride(&mut kit, &[(130, r1(0.0, 0.0)), (158, r1(-0.58, -0.58)), (166, r1(0.58, 0.58)), (176, Controls::default())], frames);
+    let flip = ride.iter().position(|s| s.flipping).expect("the flip turns");
+    let spin: Vec<usize> = (0..frames).filter(|&k| ride[k].body == game_sim::vehicle_anim::SPIN_RIGHT).collect();
+    let line: String = ride[flip.saturating_sub(4)..].iter().take(150).map(|s| match s.body {
+        game_sim::vehicle_anim::SPIN_RIGHT => 'S',
+        game_sim::vehicle_anim::BACKFLIP => 'B',
+        game_sim::vehicle_anim::AIR => 'a',
+        _ => '.',
+    }).collect();
+    println!("MD262: the flip from {flip}, the body's states from {}: {line}", flip.saturating_sub(4));
+    assert!(spin.len() > 30, "the body played threesixtyR for {} frames", spin.len());
+    let (from, to) = (spin[0], *spin.last().unwrap());
+    assert_eq!(spin.len(), to - from + 1, "threesixtyR plays once, in one run: {line}");
+    assert!((from..=to).any(|k| ride[k].flipping), "the 360's clip plays over the flip's turn: {line}");
+    assert!((flip..from).any(|k| ride[k].body == game_sim::vehicle_anim::BACKFLIP), "the backflip's clip shows first: {line}");
+    for (k, s) in ride.iter().enumerate().take(to + 1).skip(flip) {
+        assert_eq!(s.bike, s.body, "MD262 at {k}: the bike runs {} under a body in {}", s.bike, s.body);
+    }
+    // Hands on the bars in the air: the clips keep them as close as the 360 alone does (0.86 ft at
+    // worst, on its landing; [`a_360_holds_its_row_to_the_landing`]). This ride ends neither move,
+    // so its landing, wrecks off, is no landing to measure.
+    let down = from + ride[from..].iter().position(|s| s.on_ground).expect("a landing");
+    let off = (from..down).map(|k| ride[k].off()).fold(0.0, f32::max);
+    println!("MD262: in the air the clips keep the hands within {off:.2} ft of the grips");
+    assert!(off < 0.86, "the hands come {off:.2} ft off the grips in the air");
+}
 
 /// The stick for each of [`game_sim::trick::slot_of`]'s directions: up, down, left, right.
 const DIRS: [(f32, f32); 4] = [(0.0, -1.0), (0.0, 1.0), (-1.0, 0.0), (1.0, 0.0)];
@@ -729,6 +768,7 @@ fn whip_with_doll(kit: &mut Kit) -> Vec<Doll> {
                 spin_yaw: 0.0,
                 spin_start: 0.0,
                 shown: false,
+                flipping: false,
             },
             doll_pelvis: v3(f32::NAN, f32::NAN, f32::NAN),
             doll_off: [f32::NAN; 2],

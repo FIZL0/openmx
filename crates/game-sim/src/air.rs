@@ -1061,7 +1061,8 @@ fn rotate(rows: &[Rotation], active: &mut usize, p: &Params, air: &mut Air, chas
     air.flip_torque_applied = false;
     if !air.flip_active {
         let armed = &rows[*active];
-        if !on_a_lip(air, chassis, step) || ((step.spinning || step.spin_active) && !both_at_once(step)) {
+        let lip = on_a_lip(air, chassis, step) || joins_in_the_air(air, step, step.spin_active);
+        if !lip || ((step.spinning || step.spin_active) && !both_at_once(step)) {
             air.flip_active = false;
             air.flip_armed = false;
         } else if air.flip_armed && (!armed.modifier || step.modifier) && along(armed.gesture, step) > HELD {
@@ -1257,6 +1258,11 @@ pub struct Spin {
     /// its stunt row's `+0x44` while it is ([`crate::vehicle_anim::Request::spin_hold`]). Animation
     /// only, so it is not hashed.
     pub held: bool,
+    /// **The port's own (MD262):** a flip has turned with this 360 ([`Air::flip_active`] on one of
+    /// its turning substeps), latched to its end and cleared when the next 360 fires. While it holds
+    /// the 360 turns about the world's up and is measured off the bike's level heading
+    /// ([`SPIN_ABOUT_THE_WORLD_IN_A_FLIP`]). False on every 360 alone.
+    pub with_flip: bool,
 }
 
 impl Spin {
@@ -1308,6 +1314,87 @@ pub fn both_at_once(step: &Step) -> bool {
 /// give MX vs. ATV's exclusive rule (M21) on every ride.
 pub const BOTH_AT_ONCE_UNDER_R1: bool = true;
 
+/// **The port's own (MD262):** with R1 alone held on a ride on MX vs. ATV's tricks, a stick on a
+/// diagonal with each axis at least this far past the dead zone (the player-range stick, 0 to 1)
+/// counts as pushed all the way into that corner ([`diagonal_corner`]). A pad's round gate puts a full
+/// diagonal at about 0.71 a side, which the player range's dead zone makes about 0.58 and the
+/// squaring about 0.34: under [`HELD`] (0.8) and [`SPIN_HELD`] (0.7) both, and under the flick rings'
+/// 0.8, so MD20's diagonal fired neither move, or only the one whose axis the thumb pushed further,
+/// and with its weakest torque. 0.35 takes a full push within about 12° either side of the diagonal;
+/// nearer an axis it is that axis alone, as it was. No game has a number for it: MX vs. ATV never
+/// fires both.
+pub const DIAGONAL_HELD: f32 = 0.35;
+
+/// The player-range stick a ride on MX vs. ATV's tricks reads under `r1_alone` (MD262): a diagonal
+/// past [`DIAGONAL_HELD`] on both axes becomes the corner, ±1 on each, so the flip's and the 360's
+/// gestures and their flick speeds read it as two whole pushes at once. Anything else, and every ride
+/// without R1 alone, is the stick as it is.
+pub fn diagonal_corner(stick: (F, F), r1_alone: bool) -> (F, F) {
+    let (x, y) = stick;
+    let full = |v: F| if v < F::ZERO { -F::ONE } else { F::ONE };
+    if BOTH_AT_ONCE_UNDER_R1 && r1_alone && x.abs() >= DIAGONAL_HELD && y.abs() >= DIAGONAL_HELD {
+        (full(x), full(y))
+    } else {
+        stick
+    }
+}
+
+/// **The port's own (MD262):** under [`both_at_once`], the second move may start in the air while the
+/// first is still triggered or turning: a 360 during a flip, a flip during a 360. MD20 let either start
+/// only while the other waited on the lip, a few ticks a player rarely has: the flip's gesture is
+/// usually finished as the wheels leave, and the 360 asked for after it found no lip and never
+/// started. A move started in the air turns as one started on the lip, with its own torque and decay
+/// and its own ending and landing test; a 360 started so measures its turn from the way the bike is
+/// travelling ([`three_sixty`]), as the heading it left the ground on. `false` gives MD20's lip-only
+/// rule.
+pub const JOIN_IN_THE_AIR: bool = true;
+
+/// [`JOIN_IN_THE_AIR`]: R1 alone held, the wheels off, and `other` — the other move triggered or
+/// turning.
+fn joins_in_the_air(air: &Air, step: &Step, other: bool) -> bool {
+    JOIN_IN_THE_AIR && both_at_once(step) && !air.on_ground && other
+}
+
+/// **The port's own (MD262): a 360 with a flip spins about the world's up.** MX vs. ATV's 360 is a
+/// torque about the bike's own pitch and yaw axes at once, which turns the bike about one tilted axis
+/// of its own: alone, a cork that comes round. With a flip's pitch torque on top, that axis tilts
+/// nearly onto the pitch axis and the 360 all but disappears: MD20's 360 backflip turned 280° of pitch
+/// and only about 120° of the bike's own yaw (20° off a gentle flick), a backflip with a twist that
+/// scored as a 360 only because the flattened heading jumps half a turn as the nose goes over.
+///
+/// So while a flip turns with it ([`Spin::with_flip`]), the 360's yaw torque is put about the world's
+/// up rather than the bike's, scaled by [`SPIN_YAW_IN_A_FLIP`], and its pitch share is left out: the
+/// flip pitches the bike over its own side axis as it does alone, so the pair fits the air a plain
+/// flip gets, and the 360 turns that side axis once round the vertical. A flip's whole turn and a
+/// 360's whole turn together bring the bike back the way it took off, wheels down. The 360's clip is
+/// measured off the bike's level heading ([`level_heading`]), which the flip leaves alone, so it plays
+/// once over the turn and comes round when the bike does. Each move keeps its own torque size, decay,
+/// ending and landing test. `false` gives MD20's body-axis pair.
+pub const SPIN_ABOUT_THE_WORLD_IN_A_FLIP: bool = true;
+
+/// **The port's own (MD262):** the 360's yaw torque, as a multiple of its own, while it turns about
+/// the world's up with a flip ([`SPIN_ABOUT_THE_WORLD_IN_A_FLIP`]). Alone, the 360's yaw is helped
+/// round by its pitch share (the cork's tilted axis sweeps the heading faster than the bike yaws);
+/// with the share left out the yaw alone has to bring the heading round in a backflip's air. At 1.0
+/// the heading came round after the wheels were down, and every ending wrecked; at 1.6 a 360 flip
+/// is round in about 2.1 s of air off the tests' flip lip, inside the 2.57 s a plain backflip gets
+/// there, with room to end both.
+pub const SPIN_YAW_IN_A_FLIP: f32 = 1.6;
+
+/// The way the bike would face if its flip were taken out: its side axis (`up × heading`) turned a
+/// quarter round the vertical. A flip turns the bike about that side axis, so this does not move
+/// under one, where the heading itself points straight up and then back the way it came.
+fn level_heading(step: &Step) -> Vf {
+    let side = cross(step.up, step.heading);
+    Vf::new(-side.z(), 0.0, side.x(), 1.0)
+}
+
+/// The world's up in the bike's own axes (side, up, forward), the frame the chassis' moment is in.
+fn world_up_in_the_bike(step: &Step) -> Vf {
+    let side = cross(step.up, step.heading);
+    Vf::new(side.y(), step.up.y(), step.heading.y(), 1.0)
+}
+
 /// **The port's own (MD20):** a 360 that leaves the ground with the front flip turns its pitch share
 /// nose-down ([`Spin::forward`]), so the cork leans the way the flip goes. MX vs. ATV's 360 pitches
 /// the nose up (−600 to −1100 on the generated bike, against the front flip's 1000 to 1400), and
@@ -1330,7 +1417,8 @@ pub fn three_sixty(t: &SpinTuning, p: &Params, air: &mut Air, spin: &mut Spin, c
     spin.applied = false;
     let x = step.stick.0;
     if !spin.active {
-        let lip = on_a_lip(air, chassis, step) && (both_at_once(step) || (!air.flip_torque_applied && !air.flip_active));
+        let lip = (on_a_lip(air, chassis, step) && (both_at_once(step) || (!air.flip_torque_applied && !air.flip_active)))
+            || joins_in_the_air(air, step, air.flip_active);
         if !lip {
             spin.active = false;
             spin.armed = false;
@@ -1346,6 +1434,16 @@ pub fn three_sixty(t: &SpinTuning, p: &Params, air: &mut Air, spin: &mut Spin, c
             spin.active = true;
             spin.grace = F(SPIN_GRACE);
             spin.starts = 0;
+            spin.with_flip = false;
+            if !air.on_ground {
+                // Fired in the air beside a flip (MD262, [`JOIN_IN_THE_AIR`]): there is no take-off
+                // to wait for, and the heading the 360 is measured from is the way the bike travels,
+                // as the heading it left the ground on. The flip's own heading may point anywhere by
+                // now, even straight up or back the way it came.
+                spin.armed = true;
+                spin.start = spin_heading(chassis.vel, table);
+                spin.forward = SPIN_PITCH_FOLLOWS_THE_FLIP && air.flip_active && air.flip_torque.x() > 0.0;
+            }
         } else if step.modifier {
             if x < -SPIN_HELD {
                 spin.armed = true;
@@ -1369,7 +1467,12 @@ pub fn three_sixty(t: &SpinTuning, p: &Params, air: &mut Air, spin: &mut Spin, c
             }
         }
     } else {
-        let turned = spin_turned(spin.start, spin_heading(step.heading, table));
+        // MD262: a flip turning with this 360, from the first substep it does to the 360's end.
+        if SPIN_ABOUT_THE_WORLD_IN_A_FLIP && air.flip_active {
+            spin.with_flip = true;
+        }
+        let h = if spin.with_flip { level_heading(step) } else { step.heading };
+        let turned = spin_turned(spin.start, spin_heading(h, table));
         if air.on_ground || step.touching || F(spin.torque.y()).abs() < t.min_torque_y {
             spin.active = false;
             spin.armed = false;
@@ -1388,7 +1491,14 @@ pub fn three_sixty(t: &SpinTuning, p: &Params, air: &mut Air, spin: &mut Spin, c
             // The torque keeps the original's pitch and its decay; only the moment's sign turns with
             // a front flip.
             let pitch = if spin.forward { -F(spin.torque.x()) } else { F(spin.torque.x()) };
-            let m = Vf::new(pitch.0, spin.torque.y(), 0.0, 1.0);
+            let m = if spin.with_flip {
+                // MD262: with a flip, the yaw turns about the world's up and the flip does the pitching.
+                let w = world_up_in_the_bike(step);
+                let k = F(SPIN_YAW_IN_A_FLIP) * F(spin.torque.y());
+                Vf::new((k * F(w.x())).0, (k * F(w.y())).0, (k * F(w.z())).0, 1.0)
+            } else {
+                Vf::new(pitch.0, spin.torque.y(), 0.0, 1.0)
+            };
             chassis.moment = chassis.moment.merge(Dest::XYZ, chassis.moment.add(m));
             spin.applied = true;
             spin.ramp = true;
