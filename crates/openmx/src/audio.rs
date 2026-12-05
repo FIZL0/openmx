@@ -632,6 +632,14 @@ impl Mixer {
         self.voices.len()
     }
 
+    /// After a mix that panicked twice in a row (B89): every voice stopped, the song skipped and the
+    /// menu's loop from its start, so whatever tripped the mix is gone and the next buffer sounds.
+    pub fn start_over(&mut self) {
+        self.voices.clear();
+        self.music.next();
+        self.menu_pos = 0.0;
+    }
+
     /// Every voice's clip and gain, in the order they were started.
     pub fn clips(&self) -> Vec<(Arc<Clip>, f32)> {
         self.voices.iter().map(|v| (v.clip.clone(), v.play.gain)).collect()
@@ -761,6 +769,10 @@ impl Mixer {
         let ch = clip.channels.max(1) as usize;
         let step = clip.rate as f64 / RATE as f64;
         let back = if (MENU_LOOP_FROM as usize) < n - 1 { MENU_LOOP_FROM } else { 0.0 };
+        // B89: a shorter loop put in under a place in the last one starts from its own start
+        if self.menu_pos >= n as f64 {
+            self.menu_pos = 0.0;
+        }
         for f in 0..frames {
             let g = if self.music_silenced() { 0.0 } else { self.music_volume } * at(f);
             let i = self.menu_pos as usize;
@@ -773,7 +785,8 @@ impl Mixer {
                 acc[f * 2 + c] += (a + (b - a) * t) * g;
             }
             self.menu_pos += step;
-            if self.menu_pos >= n as f64 {
+            // B89: a while, not an if: a loop shorter than a step would else read past its end
+            while self.menu_pos >= n as f64 {
                 self.menu_pos -= n as f64 - back;
             }
         }
@@ -4357,30 +4370,43 @@ impl Output {
             let (said, opened) = std::sync::mpsc::channel();
             let m = mixer.clone();
             let thread = std::thread::spawn(move || {
-                let fill = Box::new(move |out: &mut [i16]| match m.lock() {
-                    // P311: silent, and the mix not moved on, from the moment the app went away
-                    // till the stream stands still, or if it would not
-                    #[cfg(target_os = "android")]
-                    Ok(_) if openmx_android::away::paused() => out.fill(0),
-                    Ok(mut m) => m.render(out),
-                    Err(_) => out.fill(0),
-                });
+                let fill = || -> Box<dyn FnMut(&mut [i16]) + Send> {
+                    let mut feed = feed(m.clone());
+                    Box::new(move |out: &mut [i16]| {
+                        // P311: silent, and the mix not moved on, from the moment the app went away
+                        // till the stream stands still, or if it would not
+                        #[cfg(target_os = "android")]
+                        if openmx_android::away::paused() {
+                            return out.fill(0);
+                        }
+                        feed(out)
+                    })
+                };
                 // the stream lives as long as this thread holds it (`.err()` on it would drop it at once)
-                let _sound = match DeviceSound::start(RATE, fill) {
-                    Ok(s) => s,
+                let mut kept = match DeviceSound::start(RATE, fill()) {
+                    Ok(s) => KeptOpen::new(s),
                     Err(why) => return drop(said.send(Some(why))),
                 };
                 let _ = said.send(None);
                 // P311: the Android app away, the stream stands still (the music where it was) rather
                 // than playing on behind the home screen like a music player's.
-                #[cfg(target_os = "android")]
+                #[allow(unused_mut)]
                 let mut still = false;
                 while !quit.load(std::sync::atomic::Ordering::Relaxed) {
                     std::thread::park_timeout(std::time::Duration::from_millis(50));
                     #[cfg(target_os = "android")]
                     if openmx_android::away::paused() != still {
                         still = !still;
-                        _sound.stand_still(still);
+                        if let Some(s) = &kept.sound {
+                            s.stand_still(still);
+                        }
+                    }
+                    // B89: a stream that failed or stalled is opened again
+                    if kept.tend(still, || DeviceSound::start(RATE, fill())) && still {
+                        #[cfg(target_os = "android")]
+                        if let Some(s) = &kept.sound {
+                            s.stand_still(true);
+                        }
                     }
                 }
             });
@@ -4421,6 +4447,7 @@ impl Output {
         let quit = stop.clone();
         let mut pipe = child.stdin.take().ok_or("the player has no stdin")?;
         let thread = std::thread::spawn(move || {
+            let mut feed = feed(mixer);
             let t0 = std::time::Instant::now();
             let mut written: u64 = 0;
             let mut buf = vec![0i16; 1024 * 2];
@@ -4434,10 +4461,8 @@ impl Output {
                 while written < due {
                     let n = ((due - written) as usize).min(1024);
                     let out = &mut buf[..n * 2];
-                    match mixer.lock() {
-                        Ok(mut m) => m.render(out),
-                        Err(_) => return,
-                    }
+                    // B89: a poisoned mixer mixes on, as the device stream's does
+                    feed(out);
                     bytes.clear();
                     for s in out.iter() {
                         bytes.extend_from_slice(&s.to_le_bytes());
@@ -4462,7 +4487,146 @@ impl Output {
 /// the mix is rendered at `rate` stereo and resampled to it. A small fixed buffer keeps the
 /// effects' latency low; a device that won't take it gets its default.
 #[cfg(any(windows, target_os = "linux", target_os = "android", target_os = "macos"))]
-pub struct DeviceSound(#[cfg_attr(not(target_os = "android"), allow(dead_code))] cpal::Stream);
+pub struct DeviceSound(
+    #[cfg_attr(not(target_os = "android"), allow(dead_code))] cpal::Stream,
+    /// B89: the stream said it failed (a device gone, PipeWire restarted, a suspend), or stopped
+    /// pulling the mix: [`KeptOpen`] opens a new one.
+    Arc<StreamHealth>,
+);
+
+/// B89: what a device stream tells the thread keeping it of how it goes: an error it said, and the
+/// buffers it has pulled, which stop moving when the device stops pulling without a word.
+#[derive(Default)]
+pub struct StreamHealth {
+    failed: std::sync::atomic::AtomicBool,
+    pulled: std::sync::atomic::AtomicU64,
+}
+
+/// B89: a device's stream as [`KeptOpen`] keeps it.
+pub trait Opened {
+    /// The stream said it failed, or has stopped for good.
+    fn broken(&self) -> bool;
+    /// Buffers pulled so far: one that stops moving while the stream should play is a stall.
+    fn pulled(&self) -> u64;
+    /// Close it. A broken cpal ALSA stream can spin in its write loop and never let its drop
+    /// return, so the desktop's is closed on a thread of its own.
+    fn close(self)
+    where
+        Self: Sized,
+    {
+    }
+}
+
+/// How long a stream may pull nothing before it is taken for dead (B89), in the keeping thread's
+/// 50 ms wakes; and how long a failed open waits before the next.
+const STALL_WAKES: u32 = 40;
+const REOPEN_WAKES: u32 = 20;
+
+/// **The device stream, kept open** (B89): a stream that fails (it said so, or pulled nothing for
+/// two seconds) is closed and a new one opened, and an open that fails is tried again a second on,
+/// so the sound comes back after a device change, a PipeWire restart or a suspend rather than
+/// staying out till the shell restarts.
+pub struct KeptOpen<S: Opened> {
+    pub sound: Option<S>,
+    wait: u32,
+    last_pulled: u64,
+    /// What the stream had pulled when it opened.
+    opened_at: u64,
+    still_for: u32,
+    said: bool,
+}
+
+impl<S: Opened> KeptOpen<S> {
+    pub fn new(sound: S) -> KeptOpen<S> {
+        let at = sound.pulled();
+        KeptOpen { last_pulled: at, opened_at: at, sound: Some(sound), wait: 0, still_for: 0, said: false }
+    }
+
+    /// Each wake of the keeping thread: `standing_still` while the stream is paused on purpose (no
+    /// stall then). Whether a new stream was opened.
+    pub fn tend(&mut self, standing_still: bool, open: impl FnOnce() -> Result<S, String>) -> bool {
+        if let Some(s) = &self.sound {
+            let pulled = s.pulled();
+            self.still_for = if pulled != self.last_pulled || standing_still { 0 } else { self.still_for + 1 };
+            self.last_pulled = pulled;
+            // a stream that never pulled since it opened is a device not pulling yet (a paused
+            // sink), not a cut stream: it is left alone, not opened again every two seconds
+            let stalled = self.still_for >= STALL_WAKES && pulled != self.opened_at;
+            if !s.broken() && !stalled {
+                return false;
+            }
+            println!("sound: the device stream {}; opening it again", if stalled { "stopped pulling the mix" } else { "failed" });
+            if let Some(s) = self.sound.take() {
+                s.close();
+            }
+        }
+        self.wait = self.wait.saturating_sub(1);
+        if self.wait > 0 {
+            return false;
+        }
+        match open() {
+            Ok(s) => {
+                println!("sound: the device stream is open again");
+                self.last_pulled = s.pulled();
+                self.opened_at = self.last_pulled;
+                self.still_for = 0;
+                self.sound = Some(s);
+                self.said = false;
+                true
+            }
+            Err(e) => {
+                self.wait = REOPEN_WAKES;
+                if !std::mem::replace(&mut self.said, true) {
+                    println!("sound: opening the device again: {e}; trying every second");
+                }
+                false
+            }
+        }
+    }
+}
+
+impl<S: Opened> Drop for KeptOpen<S> {
+    fn drop(&mut self) {
+        if let Some(s) = self.sound.take() {
+            s.close();
+        }
+    }
+}
+
+/// **The mix as a device pulls it** (B89): the mixer rendered into each buffer asked for. A mixer
+/// poisoned by a panic elsewhere (a shell call holding it) is taken back and mixes on, and a mix
+/// that panics here gives one buffer of silence instead of killing the device's thread; a second
+/// panic in a row starts the mix over (the voices stopped, the next song), which is what was
+/// tripping it.
+pub fn feed(mixer: Arc<Mutex<Mixer>>) -> impl FnMut(&mut [i16]) + Send {
+    let mut panics = 0u32;
+    move |out: &mut [i16]| {
+        let mut m = lock_mixer(&mixer);
+        if panics >= 2 {
+            m.start_over();
+        }
+        match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| m.render(out))) {
+            Ok(()) => panics = 0,
+            Err(_) => {
+                out.fill(0);
+                panics = panics.saturating_add(1);
+                if panics.is_power_of_two() {
+                    println!("sound: the mix panicked ({panics} in a row); {}", if panics >= 2 { "starting it over" } else { "mixing on" });
+                }
+            }
+        }
+    }
+}
+
+/// The mixer, locked; one poisoned by a panic while another thread held it is taken back as it
+/// stands (B89), said once, rather than left silent for ever.
+pub fn lock_mixer(mixer: &Mutex<Mixer>) -> std::sync::MutexGuard<'_, Mixer> {
+    mixer.lock().unwrap_or_else(|p| {
+        println!("sound: a panic left the mixer poisoned; mixing on");
+        mixer.clear_poison();
+        p.into_inner()
+    })
+}
 
 #[cfg(any(windows, target_os = "linux", target_os = "android", target_os = "macos"))]
 impl DeviceSound {
@@ -4480,23 +4644,38 @@ impl DeviceSound {
         let mut config = config.config();
         let channels = config.channels as usize;
         let fill = Arc::new(Mutex::new(fill));
+        let health = Arc::new(StreamHealth::default());
         let build = |config: &cpal::StreamConfig| {
             let mut resample = Resample::new(rate, config.sample_rate.0);
             let fill = fill.clone();
+            let (pulls, fails) = (health.clone(), health.clone());
             device.build_output_stream(
                 config,
                 move |out: &mut [f32], _| {
-                    let mut fill = fill.lock().unwrap();
-                    for frame in out.chunks_mut(channels) {
-                        let [l, r] = resample.next(&mut *fill);
-                        frame[0] = l;
-                        if channels > 1 {
-                            frame[1] = r;
+                    pulls.pulled.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                    // B89: a panic in here would end cpal's thread and the sound with it
+                    let mut fill = fill.lock().unwrap_or_else(|p| p.into_inner());
+                    let ok = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                        for frame in out.chunks_mut(channels) {
+                            let [l, r] = resample.next(&mut *fill);
+                            frame[0] = l;
+                            if channels > 1 {
+                                frame[1] = r;
+                            }
+                            frame.iter_mut().skip(2).for_each(|s| *s = 0.0);
                         }
-                        frame.iter_mut().skip(2).for_each(|s| *s = 0.0);
+                    }));
+                    if ok.is_err() {
+                        out.fill(0.0);
                     }
                 },
-                |e| eprintln!("sound: {e}"),
+                // B89: said once (cpal's ALSA says a cut-off stream's error thousands of times a
+                // second), and the stream opened again by the thread keeping it
+                move |e| {
+                    if !fails.failed.swap(true, std::sync::atomic::Ordering::Relaxed) {
+                        eprintln!("sound: {e}");
+                    }
+                },
                 None,
             )
         };
@@ -4508,9 +4687,36 @@ impl DeviceSound {
             })
             .map_err(|e| e.to_string())?;
         stream.play().map_err(|e| e.to_string())?;
-        Ok(DeviceSound(stream))
+        Ok(DeviceSound(stream, health))
     }
 
+    /// Take the stream for failed, as an error from the device does (B89's tests).
+    #[allow(dead_code)]
+    pub fn fail(&self) {
+        self.1.failed.store(true, std::sync::atomic::Ordering::Relaxed);
+    }
+}
+
+#[cfg(any(windows, target_os = "linux", target_os = "android", target_os = "macos"))]
+impl Opened for DeviceSound {
+    fn broken(&self) -> bool {
+        self.1.failed.load(std::sync::atomic::Ordering::Relaxed)
+    }
+
+    fn pulled(&self) -> u64 {
+        self.1.pulled.load(std::sync::atomic::Ordering::Relaxed)
+    }
+
+    #[cfg(target_os = "linux")]
+    fn close(self) {
+        // cpal's ALSA stream joins its thread on drop, which a write loop spinning on an error
+        // need not let go of; this thread is left behind then, not the one keeping the sound
+        let _ = std::thread::Builder::new().name("sound-close".into()).spawn(move || drop(self));
+    }
+}
+
+#[cfg(any(windows, target_os = "linux", target_os = "android", target_os = "macos"))]
+impl DeviceSound {
     /// Stop pulling the mix (`still`), the device silent and the mix where it was, or start again
     /// (P311: the Android app away and back).
     #[cfg(target_os = "android")]
