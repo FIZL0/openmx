@@ -10,8 +10,14 @@
 //! Proved on the RAM of C34's driven buggy and S342's driven baja (`context/states/
 //! c34-buggy-switched.ee.bin`, `s342-baja-free07.ee.bin`; each skips where the slot lacks it): the
 //! request's words, and all 22 of the driver's bones where the port's unheld pose at the request's
-//! phase puts them about the seat. No image holds a driven monster truck, so its seat is the port's
-//! own (`game_render::car::truck_seat`), checked only to put the driver on the cab's floor.
+//! phase puts them about the seat.
+//!
+//! The monster truck's request (0x003e02a0) is another: its base is car `+0xfe0`, which the truck's
+//! measure (0x003e1710) sets to the body's centre of mass less its turned offset, the model's
+//! origin, and its offset is car `+0x1010`, the pelvis box. So its root is the pelvis box alone
+//! (`game_render::car::origin_seat`), as SLUS-21104's cars seat theirs (B71). No image holds a
+//! driven truck: the proof reads those words on recording2's parked truck, whose measure runs
+//! though nobody drives it; its driver's bones are not read.
 
 use game_render::car::{self, Car};
 use game_render::disc::{Disc, Res};
@@ -91,28 +97,34 @@ fn each_skins_seat_nodes_resolve_and_its_driver_sits_on_them() {
     let archives = [res(&mut disc, car::ARCHIVE)];
     let mut body = body(&mut disc);
     let mut assets = Assets::default();
-    let baja = game_sim::car::Car::read_bytes(&archives[0].read(Kind::Baja.phy()).expect("baja.phy"), Kind::Baja);
     for (name, kind) in SKINS {
         let drawn = Car::load(&mut assets, &archives, name).unwrap_or_else(|| panic!("{name} is not on the disc"));
         let model = &assets.models[&drawn.model].model;
         let nodes = car::SEAT.map(|n| car::node_at(model, n).unwrap_or_else(|| panic!("{name}: no {n}")));
         let phy = game_sim::car::Car::read_bytes(&archives[0].read(kind.phy()).expect("the car's .phy"), kind);
         let seat = match kind {
-            Kind::MonsterTruck => car::truck_seat(model).expect("the truck's foot nodes"),
+            Kind::MonsterTruck => car::origin_seat(&phy),
             _ => car::seat(&phy),
         };
-        if kind == Kind::Baja {
-            let feet = nodes[0].add(nodes[1]).scale(0.5);
-            assert!(apart(feet.add(car::SEAT_FROM_FEET), car::seat(&baja)) < 1e-3, "{name}: SEAT_FROM_FEET is not the baja's");
-        }
         let b = bones(&mut body, name, seat, 0.5);
+        println!("{name}: root {seat:?}, pelvis {:?}, head {:?}", b[PELVIS], b[HEAD]);
+        // The truck's driver plays the baja's clip, so it does not fit the truck's cab: its feet hang
+        // 0.8 ft under the foot nodes, its head 0.05 ft under the wheel node. Its seat is the
+        // original's all the same (the request's words, below); SLUS-21104's truck has the same
+        // pelvis box (0.25, 4.25, 0.5) on its model's origin, and its driver's bones are the baja's
+        // clip there (`mxvatv_car_driver_seat.rs`).
+        if kind == Kind::MonsterTruck {
+            for (bone, node) in FEET.into_iter().zip(&nodes[..2]) {
+                assert!(apart(b[bone], *node) < 0.9, "{name}: foot bone {bone} at {:?}, its node at {node:?}", b[bone]);
+            }
+            continue;
+        }
         for (bone, node) in FEET.into_iter().zip(&nodes[..2]) {
             assert!(apart(b[bone], *node) < 0.3, "{name}: foot bone {bone} at {:?}, its node at {node:?}", b[bone]);
         }
         let (floor, wheel) = (nodes[0].y, nodes[2].y);
         assert!(b[PELVIS].y > floor && b[PELVIS].y < wheel, "{name}: the pelvis {:?} is not between the floor {floor} and the wheel {wheel}", b[PELVIS]);
         assert!(b[HEAD].y > wheel && b[HEAD].y < wheel + 1.5, "{name}: the head {:?} is not just over the wheel {wheel}", b[HEAD]);
-        println!("{name}: root {seat:?}, pelvis {:?}, head {:?}", b[PELVIS], b[HEAD]);
     }
 }
 
@@ -184,4 +196,55 @@ fn the_original_seats_its_driver_there_and_plays_the_clip_unheld() {
     if read == 0 {
         skip("no driven car image in this slot");
     }
+}
+
+/// Rotate `v` by the quaternion `q` (x, y, z, w).
+fn turn(q: [f32; 4], v: V3) -> V3 {
+    let u = game_render::v3(q[0], q[1], q[2]);
+    let cross = |a: V3, b: V3| game_render::v3(a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x);
+    let t = cross(u, v).scale(2.0);
+    v.add(t.scale(q[3])).add(cross(u, t))
+}
+
+/// B71: the monster truck's driver request hands the body the model's origin and the pelvis box,
+/// read on recording2's parked truck (car 0x00e1e210; the image skips where the slot lacks it).
+#[test]
+fn the_original_seats_the_trucks_driver_at_the_pelvis_box_on_the_model_origin() {
+    let kit = match Kit::load() {
+        Ok(k) => k,
+        Err(why) => return skip(&why),
+    };
+    let mut disc = match Disc::open_configured() {
+        Ok(d) => d,
+        Err(why) => return skip(&why),
+    };
+    let file = format!("recording2.p2m2_SaveState.eeMemory{}", ".bin");
+    let Ok(ram) = std::fs::read(kit.ctx("states").join(&file)) else {
+        return skip(&format!("no {file} in this slot's context/states"));
+    };
+    let archives = [res(&mut disc, car::ARCHIVE)];
+    let phy = game_sim::car::Car::read_bytes(&archives[0].read(Kind::MonsterTruck.phy()).expect("the truck's .phy"), Kind::MonsterTruck);
+    const CAR: usize = 0x00e1_e210;
+    // The truck's words: its body, the request's base and its offset.
+    const BODY: usize = 0x160;
+    const BASE: usize = 0xfe0;
+    const PELVIS_BOX: usize = 0x1010;
+    let v3_at = |a: usize| game_render::v3(f32_at(&ram, a), f32_at(&ram, a + 4), f32_at(&ram, a + 8));
+
+    // The offset is the .phy's pelvis box, which origin_seat puts the root at.
+    let seat = car::origin_seat(&phy);
+    assert_eq!(v3_at(CAR + PELVIS_BOX), seat, "the truck's pelvis box");
+    assert_eq!(seat, game_render::v3(0.25, 4.25, 0.5));
+
+    // The base is the measure's: the centre of mass less the body's turned offset ...
+    let body = (u32_at(&ram, CAR + BODY) & 0x01ff_ffff) as usize;
+    let q: [f32; 4] = std::array::from_fn(|i| f32_at(&ram, body + 0x170 + 4 * i));
+    let measured = v3_at(body + 0x50).sub(turn(q, v3_at(body + 0x180)));
+    let base = v3_at(CAR + BASE);
+    assert!(apart(base, measured) < 0.01, "the base {base:?} is the measure's {measured:?}");
+    // ... which is the model's origin, its root node's world position.
+    let root = matrix(&ram, (u32_at(&ram, CAR + at::MODEL) & 0x01ff_ffff) as usize + at::NODE_WORLD);
+    let origin = game_render::v3(root[3][0], root[3][1], root[3][2]);
+    assert!(apart(base, origin) < 1e-3, "the base {base:?} is the model's origin {origin:?}");
+    println!("truck: base {base:?} at the model's origin, pelvis box {seat:?}");
 }
