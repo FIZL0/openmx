@@ -128,6 +128,10 @@ impl Ride {
                 break self.picture().1;
             }
             assert!(frames < 20_000, "still not all back after {frames} frames: {:?} of {held:?}", self.gpu.uploaded());
+            // T26: the levels asked of the thread come in when it has made them, not after so many
+            // frames; under a loaded gate 20 000 frames went by first. Wait for them, so the count
+            // is of frames, not of the thread's speed. The first frame back above did not wait.
+            self.gpu.wait_for_levels_made_off_the_frame();
             self.picture();
             frames += 1;
         };

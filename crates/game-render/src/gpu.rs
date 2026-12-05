@@ -4109,6 +4109,22 @@ impl Renderer {
         (self.models.len(), self.materials.len(), self.textures.len())
     }
 
+    /// Wait till the thread making slow textures' levels off the frame (B62) has made every one
+    /// asked of it so far, so the next frame finds them made. For tests (T26): a frame does not
+    /// wait for that thread, so counting frames till all is back races it.
+    pub fn wait_for_levels_made_off_the_frame(&mut self) {
+        let off = &mut self.mips_off;
+        let Some((_, made)) = &off.worker else { return };
+        while off.asked.iter().any(|k| !off.made.contains_key(k)) {
+            match made.recv() {
+                Ok((t, keep, mips)) => {
+                    off.made.insert((t, keep), mips);
+                }
+                Err(_) => break,
+            }
+        }
+    }
+
     /// Upload every model the assets hold now, rather than as the views first see them.
     pub fn upload_all(&mut self, assets: &Assets) {
         let mut names: Vec<&String> = assets.models.keys().collect();

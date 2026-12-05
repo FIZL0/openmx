@@ -28,7 +28,6 @@ Prefixes: `D` disc · `R` decompilation · `C` the frame and captures · `F` ari
 
 ### Critical: flaky tests and breakages, side by side with the work below
 
-- [ ] **T26** (follow-up, critical) make the test `a_texture_keeping_its_coverage_is_made_off_the_frame` robust: it failed under load in T22's merge gate and passed alone. Find what it races (wall-clock time, shared ports or files, other processes) and remove that, rather than widening a timeout (filed 2026-12-05) | test: a_texture_keeping_its_coverage_is_made_off_the_frame
 ### Next: the buggy and monster truck fixes, side by side
 
 - [ ] **P402** Touch d-pad (P398/F89) for session markers (user 2026-12-05, screenshot .runner/uploads/20261205-100204-IMG_2758.png): (1) in the buggy (and every car) the d-pad markers did not fully work: setting/picking/riding back to waypoints must go through the same new controls as on the bike; (2) move the d-pad to the top left, above the joystick (it now sits between the joystick and the face buttons, over the rider). Keep the HUD (score, clutch, map) clear of it, phone and browser touch pads both. Check: tests that each d-pad press in a car does what it does on the bike, and that the d-pad's rect is above the stick on the left and overlaps no other control; a touch HUD picture of the new layout in research. | files: crates/openmx/src/touch_pad.rs, crates/openmx/src/ride_hud.rs, crates/openmx/src/vehicle.rs, crates/openmx/src/main/ride.rs
