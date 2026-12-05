@@ -42,6 +42,18 @@ pub fn put(ee: &Ee, a: u32, doll: &mut Down) {
     }
 }
 
+/// The original's generator (`rand`'s two words at `0x423b30`), as `tests/replay.rs`'s R24 ride reads
+/// it (B76).
+pub fn rand_state(ee: &Ee) -> u64 {
+    u64::from(ee.u32_at(0x0042_3b30)) | u64::from(ee.u32_at(0x0042_3b34)) << 32
+}
+
+/// The throw's force the original's wreck entry drew for the body actor at `a` (`+0x6d0`, kept as
+/// drawn) (B76).
+pub fn drawn(ee: &Ee, a: u32) -> Vf {
+    Vf::from_bits([0, 4, 8, 12].map(|k| ee.u32_at(a + 0x6d0 + k)))
+}
+
 /// Each of the `n` parts' rest of the body actor at `a`, as the original's joint torques read it: the
 /// part's joint (part `+0x40`) in the actor's joint records (`+0x234`, `0x60` each, its turn at
 /// `+0x50`), made whole with `w` not below zero, as the shell's `Body::ragdoll_posed` does.

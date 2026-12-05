@@ -2441,7 +2441,7 @@ const R53_FROM: u32 = 348;
 /// The row the truck wakes on, in the original: the wreck body's collision object its one contact.
 const R53_WAKE: u32 = 358;
 /// The first row the Sim parts from the capture ([`r53_the_sim_parts_from_the_original_on_the_bounce`]).
-const R53_PARTS: u32 = 428;
+const R53_PARTS: u32 = 427;
 /// The plane (the list's first entry, flown by P1), the truck (car vtable 0x0045edac at +0x88), P1's
 /// rider and P2's (the list's type-4 entries) in R53's boot.
 const R53_PLANE: u32 = 0x0060_4740;
@@ -2450,12 +2450,17 @@ const R53_P1: u32 = 0x0147_70e0;
 const R53_P2: u32 = 0x0091_1c90;
 /// P2's rider body actor, its ragdoll's (the vehicle 0x01600c70 less 0x400, as S273's).
 const R53_P2_BODY: u32 = 0x0160_0870;
-/// The last tick [`r53_ride`] starts with P2's bones on the original's (its end is row 371). From
-/// there on the original's pose alone ([`r53_doll::rests`], input from the original as the hold is:
-/// the Sim's own pose is not checked here) keeps them on: they strike the truck late
-/// on row 385 as the original's (S510c). Held to 369 or less, the Sim's truck moves on 386 where the
-/// original's does not (B74).
-const R53_HELD: u32 = 370;
+/// The last tick [`r53_ride`] starts with P2's bones on the original's (its end is row 350): tick 348
+/// is the original's wreck entry, which poses the bones from its live skeleton, so 349 starts them
+/// on the entered pose. From there on the original's pose ([`r53_doll::rests`]) and throw
+/// ([`R53_DRAWS`]), input from the original as the hold is, keep them on the original's to an ulp
+/// (the stiffening tick, row 355, 0.0015 ft off): they strike the truck late on row 385 as the
+/// original's (S510c). Held to 348 only, the bones are 2.3 ft off the entered pose and the Sim's
+/// truck moves on 386 where the original's does not. B74 held to 370 with the Sim's own throw (B76).
+const R53_HELD: u32 = 349;
+/// The draws tick 348 makes from the image's generator before P2's wreck entry draws its throw
+/// (B76): the 4 that give the original's force, which [`r53_ride`] asserts.
+const R53_DRAWS: u32 = 4;
 
 fn r53_image() -> Option<Ee> {
     let path = ctx(&format!("states/r53/r53-{R53_FROM}.ram"))?;
@@ -2492,7 +2497,8 @@ struct R53Tick {
 /// **The Sim on R53's image**, ticks `R53_FROM..to` (each one's end is row `t + 1`'s state): P1 in
 /// the plane seeded off it ([`seeded_plane_at`]) on idle pads, P1's rider standing at its bike, P2
 /// down with reason 4 as the image has it ([`wrecked_p2`], its wreck clock the image's) with its
-/// ragdoll posed as the original's each tick and its bones put on the original's before each tick to
+/// ragdoll thrown as the original's ([`R53_DRAWS`]), posed as the original's each tick and its bones
+/// put on the original's before each tick to
 /// [`R53_HELD`] ([`r53_doll::put`]), free09's truck parked at its map spot and put as the image holds
 /// it ([`seat_truck`]), on the capture's frame times over the split free09.
 fn r53_ride(to: u32) -> Option<Vec<R53Tick>> {
@@ -2556,7 +2562,21 @@ fn r53_ride_held(to: u32, held: u32, look: &mut dyn FnMut(u32, &Ee, &game_sim::r
             let r = &mut sim.others[0].rider;
             let crash = r.crash.as_ref().unwrap();
             let (kit, wrecks) = (r.ragdoll_kit.clone().unwrap(), r.wreckage.as_ref().unwrap().wrecks.clone());
-            let doll = game_sim::ragdoll_ride::Down::enter(&kit, &r.ride.transform(), crash, crash.throw, 4, &wrecks, &mut game_sim::rng::Rng::default(), world);
+            // The throw drawn as the original's (B76): the image is before P2's body enters the wreck
+            // (tick 348 does), so the entry draws from the image's generator, past the draws the tick
+            // makes before it. With the Sim's own generator the throw's force time is a tick longer:
+            // the bones stiffen a tick late and the torques' fade lags the original's from then on.
+            let mut rng = game_sim::rng::Rng::from_state(r53_doll::rand_state(&ee));
+            for _ in 0..R53_DRAWS {
+                rng.rand();
+            }
+            let doll = game_sim::ragdoll_ride::Down::enter(&kit, &r.ride.transform(), crash, crash.throw, 4, &wrecks, &mut rng, world);
+            let force = {
+                let mut o = r53_image()?;
+                o.call(0x0026_f800, &[0x007a_7fd0], &[cap.f(R53_FROM + 1, "dt")], 2_000_000_000);
+                r53_doll::drawn(&o, R53_P2_BODY)
+            };
+            assert_eq!(three(doll.ragdoll.launch.force), three(force), "P2's throw drawn as the original's");
             r.ragdoll = Some(doll);
         }
         // The original beside the ride (its node update, as r53_the_originals_node_update_replays_the_bounce
@@ -2674,12 +2694,13 @@ fn r53_the_wreck_bike_wakes_the_truck_on_the_originals_row() {
 /// bones woke late in the tick and that did not move matches either word: the capture reads 1 on 399
 /// and 0 on 401, where the original's node update ends both awake after the bones' strike.
 ///
-/// Through row 427 the Sim holds the capture (bit for bit on 359..=373): the bounce off the truck on
+/// Through row 426 the Sim holds the capture (bit for bit on 359..=373): the bounce off the truck on
 /// 359 (-2.31 ft/s), the truck awake to 363 and asleep from 364, and its second wake on 374. P2's
-/// bones (held on the original's to row 371, [`R53_HELD`], then posed as the original's) strike the
-/// truck late on 385, so 386's controls step runs driven with the brakes off: the truck's `z` speed
-/// -0.179 as the original's. On 428 the Sim's truck moves where the original's sleeps: the bones
-/// strike it on 427 on both, the original's truck moving in that tick, the Sim's only in the next (B74).
+/// bones (held on the original's to row 350, [`R53_HELD`], then posed and thrown as the original's)
+/// strike the truck late on 385, so 386's controls step runs driven with the brakes off: the truck's
+/// `z` speed -0.179 as the original's. On 427 the original's truck moves and the Sim's sleeps on: the
+/// bones are the original's to an ulp after that tick (held to 426 too), but the Sim's truck is not
+/// moved by them (B76).
 #[test]
 fn r53_the_sim_parts_from_the_original_on_the_bounce() {
     let Some(cap) = r53_capture() else { return };
@@ -2841,6 +2862,21 @@ fn r53_bones_beside_the_original() {
         let st: Vec<u8> = r.collisions.iter().map(|c| c.touching as u8).collect();
         println!("   orig {} touch {touch:?}", flags([o[0], o[1], o[2], o[3], o[4], false], ee.f32_at(a + 0x490)));
         println!("   sim  {} touch {st:?} fade {:?}", flags([r.stiff, r.riding, r.off_bike, r.flung, r.settled, doll.touching], r.roll.0), doll.fade.left.0);
+        // The throw's clocks, the holds and the torques' fade on both (B76): actor +0x6bc/+0x6c0,
+        // +0x5d0.., +0x644/+0x648.
+        let holds = [0x5d0, 0x5d4, 0x5d8, 0x5dc].map(|k| ee.u32_at(ee.u32_at(a + k) + 4) != 0);
+        println!(
+            "   orig force_time {} hand_hold {} holds {holds:?} fade {}/{} | sim force_time {} hand_hold {} holds {:?} fade {}/{}",
+            ee.f32_at(a + 0x6bc),
+            ee.f32_at(a + 0x6c0),
+            ee.f32_at(a + 0x648),
+            ee.f32_at(a + 0x644),
+            r.launch.force_time.0,
+            r.launch.hand_hold.0,
+            r.holds,
+            doll.fade.left.0,
+            doll.fade.length.0
+        );
         if std::env::var("R53_BONES_FIELDS").is_ok() {
             for (i, bone) in r.bones.iter().enumerate() {
                 let b = ee.u32_at(parts + 0xb0 * i as u32 + 0xa4);
