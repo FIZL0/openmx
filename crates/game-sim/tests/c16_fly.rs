@@ -2778,7 +2778,7 @@ fn r53_the_originals_bones_drive_the_truck_late_on_385() {
 #[ignore]
 fn r53_rows_beside_the_sim() {
     let Some(cap) = r53_capture() else { return };
-    let Some(ticks) = r53_ride(R53_FROM + 40) else { return };
+    let Some(ticks) = r53_ride(R53_FROM + 70) else { return };
     for (k, t) in ticks.iter().enumerate() {
         let f = R53_FROM + 1 + k as u32;
         println!("after {f}: sim awake {} brakes {:?} wreck {:?} v {:?} truck v {:?}", t.awake as u8, t.brakes, t.wreck.0, t.wreck_vel.0, t.truck_vel.0);
