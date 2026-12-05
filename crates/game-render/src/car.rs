@@ -39,7 +39,8 @@
 //! (`crate::kiowa::PILOT_SEAT`), and the car's steer clip is played there unheld
 //! ([`driver_palette`] with no anchors): the clips are made in the car's own space, so the hands
 //! meet the wheel without a hold. Proved bone for bone on the driven buggy's and baja's images
-//! (`openmx/tests/car_driver_seat.rs`). The monster truck's is the port's own ([`truck_seat`]).
+//! (`openmx/tests/car_driver_seat.rs`). The monster truck's request hands the body the model's
+//! origin as its base instead (B71), so its root is the pelvis box alone ([`origin_seat`]).
 
 use crate::disc::Res;
 use crate::mat::{M4, V3, v3};
@@ -159,23 +160,13 @@ pub fn seat(phy: &game_sim::car::Car) -> V3 {
     v3(c.x() + p.x(), c.y() + p.y(), c.z() + p.z())
 }
 
-/// The baja's driver's root ([`seat`]) less the middle of the baja's two foot nodes, in its space.
-pub const SEAT_FROM_FEET: V3 = v3(1.8185, -3.888, -2.496);
-
-/// Where the monster truck's driver's root sits in its space (B52): the middle of its two foot nodes
-/// and [`SEAT_FROM_FEET`], so the baja's clip, which the truck's driver plays ([`BAJA_STEER`]), puts
-/// the feet on the truck's floor as it puts them on the baja's. The port's own: the truck's
-/// [`seat`] (7.75 ft up) sits the driver on the cab's roof, and no image of a driven truck shows the
-/// original's yet. `None` for a model without its foot nodes.
-pub fn truck_seat(model: &Model) -> Option<V3> {
-    let (l, r) = (node_at(model, SEAT[0])?, node_at(model, SEAT[1])?);
-    Some(l.add(r).scale(0.5).add(SEAT_FROM_FEET))
-}
-
 /// Where the driver's root sits in the car's space for a car whose driver request hands the body
 /// the model's origin as its base (B72): the `.phy`'s `[Animation]` `PelvisBoxPosition` alone, no
 /// `CofG`. SLUS-21104's car request (car +0x830 the box, +0x8d0 the phase, +0x8e0 the base, the root
-/// node's world position) does, and the steer clip is played there unheld.
+/// node's world position) does, and the steer clip is played there unheld. So does MX Unleashed's
+/// monster truck (B71): its request (0x003e02a0) takes the base from car +0xfe0, which the truck's
+/// measure (0x003e1710) sets to the body's centre of mass less its turned offset, the root node's
+/// world position, and the offset from car +0x1010, the pelvis box (0.25, 4.25, 0.5).
 pub fn origin_seat(phy: &game_sim::car::Car) -> V3 {
     let p = phy.animation.pelvis_box_position;
     v3(p.x(), p.y(), p.z())

@@ -106,9 +106,10 @@ fn each_car_parks_on_its_own_track_and_is_drawn_driven() {
     let archives = [disc.res(car::ARCHIVE).expect("the machines' archive")];
     let mut assets = Assets::default();
     for (track, machine, model) in CARS {
-        let drawn = Car::load(&mut assets, &archives, model).unwrap_or_else(|| panic!("{model} is not on the disc"));
+        Car::load(&mut assets, &archives, model).unwrap_or_else(|| panic!("{model} is not on the disc"));
         let seat = if model.starts_with("monstertruck") {
-            car::truck_seat(&assets.models[&drawn.model].model).expect("the truck's foot nodes")
+            let kind = game_sim::car::Kind::MonsterTruck;
+            car::origin_seat(&game_sim::car::Car::read_bytes(&archives[0].read(kind.phy()).expect("the truck's .phy"), kind))
         } else {
             let kind = if model.starts_with("baja") { game_sim::car::Kind::Baja } else { game_sim::car::Kind::Buggy };
             car::seat(&game_sim::car::Car::read_bytes(&archives[0].read(kind.phy()).expect("the car's .phy"), kind))
