@@ -1306,8 +1306,11 @@ impl Sim {
     ) -> Frame {
         let alone = bump.is_none() && rivals.is_empty() && shared.is_none();
         if alone || !self.others.is_empty() || self.plane.is_some() {
+            // Its own walk of several riders files the other seats' wreck bikes' strikes (S511).
             return self.step(dt, controls, world);
         }
+        // The other seats' wreck bikes' strikes (S511): spent this tick.
+        let wrecked = std::mem::take(&mut self.struck_wrecks);
         // The props' step waits for the bike's strike and push (S197a, [`crate::prop_contact`]).
         // Shared, the first seat stepped this tick runs their collide pass, in its traffic's place.
         let mut prop_movers = match shared.as_mut() {
@@ -1343,6 +1346,12 @@ impl Sim {
             };
             self.strike_into(b, strike, dt, world, movers);
             self.cars_probed(0, b);
+        }
+        // And the other seats' wreck bikes' mirrors, ahead of its own entries (S511), as a Sim's own
+        // riders' are filed (S502).
+        if let Some(b) = bump.as_deref_mut() {
+            let at = self.rider.ride.transform().0[3];
+            crate::ridden_wreck::file_struck(b, b.me, &wrecked, at, &*world);
         }
         // Shared, the seat's wreck bike was on the props' node with every seat's (S260): what their
         // rays struck on it goes to its frame; alone, it was on the node too (S243).
