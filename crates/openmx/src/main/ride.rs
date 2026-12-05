@@ -1951,6 +1951,8 @@ async fn ride(mut args: Args, shell: Option<&mut Shell>) -> Result<Leave, String
     let mut quad_clip_ticks: Vec<u64> = Vec::new();
     // And the MX vs. ATV car's chassis, drawn while it is out (MD157).
     let mxvatv_car_model = garage.mxvatv_car.as_ref().and_then(|car| mxvatv_car_look(&args, &mut assets, car));
+    // F102: and SLUS-21104's own steer clip its driver plays, off the same pack.
+    let mxvatv_car_steer = garage.mxvatv_car.as_ref().and_then(|car| mxvatv_car_steer(&args, car));
     // MD138a: and its clips ticked with its ride, off the look's stunt table (the other seats' quads
     // are this one's, copied, offline).
     let mut garage = garage;
@@ -6044,6 +6046,8 @@ async fn ride(mut args: Args, shell: Option<&mut Shell>) -> Result<Leave, String
                     Some(heli) => rig.pilot_lean.step_heli(dt, heli),
                     // A car's driver leans with its steer (S265).
                     None if seat.garage.car_up().is_some() => rig.pilot_lean.step_car(dt, seat.garage.car_up()),
+                    // An MX vs. ATV car's driver too (F101).
+                    None if seat.garage.mxvatv_car_up().is_some() => rig.pilot_lean.step_mxvatv_car(dt, seat.garage.mxvatv_car_up()),
                     None => rig.pilot_lean.step(dt, seat.garage.plane_flown(), seat.said.respawned),
                 }
             }
@@ -7360,7 +7364,7 @@ async fn ride(mut args: Args, shell: Option<&mut Shell>) -> Result<Leave, String
         // And each flying the helicopter's (P216b).
         let heli_pilots = heli_pilots(&world.seats, &mut rigs, &before_helis, &cut, &blend);
         let car_drivers = car_drivers(&world.seats, &mut rigs, &assets, &before_cars, &cut, &blend);
-        let mxvatv_car_drivers = mxvatv_car_drivers(&world.seats, &mut rigs, &assets, mxvatv_car_model.as_ref(), &before_mxvatv_cars, &cut, &blend);
+        let mxvatv_car_drivers = mxvatv_car_drivers(&world.seats, &mut rigs, &assets, mxvatv_car_model.as_ref(), mxvatv_car_steer.as_ref(), &before_mxvatv_cars, &cut, &blend);
         let quad_riders = quad_riders(&world.seats, &mut rigs, &assets, &quad_looks, &before_quads, &cut, &blend);
         // Each view's buttons and the join cue's, under Button Icons (P281).
         let hud_buttons: Vec<menu::pads::Buttons> = (0..world.seats.len()).map(|v| front.as_deref().map(|f| f.menu.seat_buttons(v)).unwrap_or_default()).collect();

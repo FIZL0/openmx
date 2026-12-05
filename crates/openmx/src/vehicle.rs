@@ -1427,6 +1427,19 @@ impl PilotLean {
         self.lean.ease(dt, phase, F::ZERO, m.latch);
     }
 
+    /// [`PilotLean::step_car`] for a seat driving an MX vs. ATV car (F101): SLUS-21104's car request
+    /// writes the phase target [`game_render::car::mxvatv_driver_phase`] of the steer after its rate
+    /// limit, and copies the car's latch (`+0x31c`) as the holding flag, as MX Unleashed's car does.
+    /// Off the car the lean is let go.
+    pub fn step_mxvatv_car(&mut self, dt: F, car: Option<&MxvatvCarRide>) {
+        let Some(r) = car.and_then(|c| c.ridden.as_ref()) else {
+            *self = PilotLean::default();
+            return;
+        };
+        let phase = game_render::car::mxvatv_driver_phase(r.state.steer_input);
+        self.lean.ease(dt, phase, F::ZERO, r.car.latch);
+    }
+
     /// The two weights the pilot's clips are drawn at, `(phase, mix)` ([`game_render::biplane::seat`]).
     pub fn weights(&self) -> (f32, f32) {
         let (phase, mix) = self.lean.weights();

@@ -173,10 +173,11 @@ pub fn origin_seat(phy: &game_sim::car::Car) -> V3 {
 }
 
 /// The steer clip an MX vs. ATV car's driver plays out of MX Unleashed's rider archive (B72), at
-/// [`origin_seat`]: [`BAJA_STEER`] for the monster truck and the baja (SLUS-21104's driver bones
-/// are the clip's to 0.05 ft), [`BUGGY_STEER`] for the buggy (SLUS-21104 plays its own
-/// `buggy_steer`, up to 0.5 ft from MX Unleashed's). `None` for the golf cart and the sandrail,
-/// whose clips (`Golf_steer`, `SandRail_steer`) MX Unleashed's archive lacks.
+/// [`origin_seat`], for a car pack without SLUS-21104's own ([`mxvatv_own_steer`], F102):
+/// [`BAJA_STEER`] for the monster truck and the baja (SLUS-21104's driver bones are the clip's to
+/// 0.05 ft), [`BUGGY_STEER`] for the buggy (SLUS-21104's own `buggy_steer` is up to 0.5 ft from MX
+/// Unleashed's). `None` for the golf cart and the sandrail, whose clips (`Golf_steer`,
+/// `SandRail_steer`) MX Unleashed's archive lacks.
 pub fn mxvatv_steer_clip(machine: game_sim::car::MxvatvMachine) -> Option<&'static str> {
     use game_sim::car::MxvatvMachine::*;
     match machine {
@@ -184,6 +185,54 @@ pub fn mxvatv_steer_clip(machine: game_sim::car::MxvatvMachine) -> Option<&'stat
         Buggy => Some(BUGGY_STEER),
         GolfCart | Sandrail => None,
     }
+}
+
+/// Whether an MX vs. ATV car's driver plays its steer clip unheld at [`origin_seat`] (F102): the
+/// buggy, the monster truck, the baja and the sandrail, whose drivers' bones in SLUS-21104's images
+/// are [`mxvatv_own_steer`] there to 0.005 ft. Not the golf cart: SLUS-21104 holds its driver's
+/// hands and feet to the cart's `Dummy_Hand_*` and `Dummy_Foot_*` nodes and sits its pelvis at the
+/// bottom of the pelvis box, a rule not traced yet, so it keeps the held path.
+pub fn mxvatv_steer_unheld(machine: game_sim::car::MxvatvMachine) -> bool {
+    machine != game_sim::car::MxvatvMachine::GolfCart
+}
+
+/// The phase an MX vs. ATV car's driver request asks for (F101): `0.5 * (1 + steer)`, the steer
+/// after its rate limit (car `+0x11d0`, `atv_car::State::steer_input`), written each tick to the
+/// request's phase (car `+0x8d0`) by every car's request (SLUS-21104 0x004c5370 for the buggy, the
+/// baja and the sandrail, 0x004d6d80 for the truck, 0x004cf7f0 for the golf cart), as MX
+/// Unleashed's car does. In the PS2's float (`ps2_float::F`), whose add rounds otherwise than the
+/// host's.
+pub fn mxvatv_driver_phase(steer: ps2_float::F) -> ps2_float::F {
+    ps2_float::F(0.5) * (ps2_float::F::ONE + steer)
+}
+
+/// SLUS-21104's own steer clip for an MX vs. ATV car's driver (F102), as its ELF names them:
+/// `buggy_steer` for the buggy, `baja_steer` for the monster truck and the baja, `Golf_steer` for
+/// the golf cart, `SandRail_steer` for the sandrail. Each is loose on the disc's PSR as
+/// `Rider\Anim\<clip>.mot` ([`mxvatv_steer_member`]), and import-atv's car pack carries the four.
+pub fn mxvatv_own_steer(machine: game_sim::car::MxvatvMachine) -> &'static str {
+    use game_sim::car::MxvatvMachine::*;
+    match machine {
+        Buggy => "buggy_steer",
+        MonsterTruck | Baja => "baja_steer",
+        GolfCart => "Golf_steer",
+        Sandrail => "SandRail_steer",
+    }
+}
+
+/// The car pack's member holding [`mxvatv_own_steer`]: `Rider\Anim\<clip>.mot`, the path it has on
+/// SLUS-21104's PSR.
+pub fn mxvatv_steer_member(machine: game_sim::car::MxvatvMachine) -> String {
+    format!("Rider\\Anim\\{}.mot", mxvatv_own_steer(machine))
+}
+
+/// Bind SLUS-21104's steer clip for `machine` (`clip`, read off the car pack) into the rider's own
+/// set, and the name to play it by ([`driver_palette`]): `mxvatv:<clip>`, so MX Unleashed's own
+/// `buggy_steer` and `baja_steer`, which differ from SLUS-21104's, are not taken for it.
+pub fn bind_mxvatv_steer(body: &mut crate::rider::Body, machine: game_sim::car::MxvatvMachine, clip: &crate::skin::Clip) -> String {
+    let name = format!("mxvatv:{}", mxvatv_own_steer(machine));
+    crate::quad::bind(&mut body.rig.set, &name, clip);
+    name
 }
 
 /// The buggy's driver's clip (S265): the rider build hands a kind 3 machine's record `buggy_steer`
