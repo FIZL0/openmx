@@ -13,7 +13,7 @@ B61's fix holds on the iPhone 15 Pro.
 
 - Main at 974a01bff. B61's commit e2fc2965e is in it.
 - Built on omarchy-corsairai with `PATH=$HOME/.cargo/bin:$PATH tools/ios-ipa.sh`. Took 2m33s.
-- Copied the .ipa over. Installed it with iFizBox `tools/ui-15.sh P400 install`. Lock P400 taken and released.
+- Copied the .ipa to omarchy-desktop, which has the phone on its USB. Installed it with iFizBox `tools/ui-15.sh P400 install`. Lock P400 taken and released.
 - Log first line: "openmx 0.23.0 (974a01bff build 6170, native sim) on iOS".
 - Menu shows v0.23.0 · 974a01bff.
 
@@ -28,6 +28,7 @@ B61's fix holds on the iPhone 15 Pro.
 - Tracks tab: waited 15 s. All 8 visible cards had pictures (`store-tracks.jpg`).
 - 8 downs scrolled to the Gaithersville…Hudson rows. Their pictures all came.
 - MODIFIER (R1) to Trick Packs: the 2 cards (MX vs. ATV Unleashed and Untamed trick packs) show dark, empty preview boxes.
+  - That is expected: the store has no picture for them. Their `preview.webp` at the listing's rev (refs/pr/1, from the phone's `mods-store.json`) answers 404 for `mxvatv_tricks` and `untamed_tricks`; `world_ultra`'s answers 200.
 - About 30 track cards were scrolled, not the whole list.
 
 ## Log
@@ -44,10 +45,9 @@ B61's fix holds on the iPhone 15 Pro.
 
 ## Not verified
 
-- Whether the two Trick Packs cards should have pictures. The empty boxes may be packs with no preview, or a failed preview. With B61, a failed preview comes back empty without logging. Not looked into.
+- The log check alone is a weak proof: since B61, the only store line is "no runtime for a job" (the shared runtime failing to build). A preview whose fetch fails (a socket out of files, say) comes back empty without a line. So the cards themselves were looked at too: every track card scrolled past had its picture.
 - Upload side and installs. Not tried. Not asked, and installs would change the phone's mods.
 
 ## Next
 
-- None needed for B61.
-- If the Trick Packs boxes should have pictures, check the store listing's preview for those two packs.
+- Next: none needed for B61.
