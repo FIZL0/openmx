@@ -185,6 +185,9 @@ pub struct InWorld {
     /// Its frame ran in the plane's world. A plane whose frame never ran leaves it to
     /// [`step_downed_by`], which steps it after as before F32 ([`WreckBike::step_flown`]).
     pub stepped: bool,
+    /// The mirrors of its strikes on each parked car's hull (S510), by the car's place: filed on the
+    /// car's list after the car's own entries, the car searching before it (R53's oracle).
+    pub on_cars: Vec<Vec<Contact>>,
 }
 
 impl InWorld {
@@ -379,11 +382,13 @@ fn search_downed_in(
         let (ground, props, trees) = world.wooded_near(from);
         let (movers, mut mirrors) = c.bike.search_flown(dt, ground.as_deref(), props, trees, &them, capacity);
         drop(ground);
-        // Its strikes on the cars wake them (S486a); its entries on them stay for its resolve.
+        // Its strikes on the cars wake them (S486a); its entries on them stay for its resolve, and
+        // their mirrors go on the cars' lists (S510).
         let on_cars = mirrors.split_off(hulls.len().min(mirrors.len()));
         for (s, m) in struck.iter_mut().zip(&on_cars) {
             *s |= !m.is_empty();
         }
+        let on_cars: Vec<Vec<Contact>> = on_cars.into_iter().map(|m| m.into_iter().map(|e| Contact { point: crate::nearest_copy(&*world, from, e.point), ..e }).collect()).collect();
         let w = out.searched.len();
         let b = &c.bike;
         let mut placed = Vec::with_capacity(hulls.len());
@@ -417,7 +422,8 @@ fn search_downed_in(
             }
             bike.struck.struck = struck.struck;
             let cars = if k == 0 { (0..cars.len()).collect() } else { Vec::new() };
-            met.downed.push(InWorld { bike, movers: movers.clone(), place: j, planes: out.planes.clone(), cars, stepped: false });
+            let on_cars = if k == 0 { on_cars.clone() } else { Vec::new() };
+            met.downed.push(InWorld { bike, movers: movers.clone(), place: j, planes: out.planes.clone(), cars, stepped: false, on_cars });
             Some((k, met.downed.len() - 1))
         });
         out.searched.push((i, movers, placed, held));
