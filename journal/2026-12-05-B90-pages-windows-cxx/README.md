@@ -24,13 +24,13 @@ The windows job in `pages.yml` failed on main after B85. The fix is to install t
 - `tools/build.sh windows` on Arch built and linked `dist/windows/openmx.exe` (50 MB), exit 0.
   - First try stopped with "windows build needs (once) ...". The system rustc came first on PATH.
   - Fixed by putting `~/.cargo/bin` first on PATH.
+- `build-ubuntu.sh` runs the whole pages.yml windows job in a `ubuntu:24.04` container on a copy of the repo.
+  - Installs rustup stable and `x86_64-pc-windows-gnu`, then the job's three apt packages (gcc, g++, binutils for mingw-w64-x86-64), with Ubuntu's default win32 thread model.
+  - Runs `tools/build.sh windows`.
+  - Result: Finished release, `dist/windows/openmx.exe` 49.9 MB, exit 0.
 
 ## Not verified
 
-- The full cargo build of `openmx.exe` on the GitHub ubuntu runner. Only SDL's configure and build ran in the container.
-- The whole-crate link was checked on Arch, not Ubuntu. Arch's g++ uses the posix thread model. Ubuntu's default is win32.
-- The next `pages.yml` run on main will show it.
+- The run on GitHub's own ubuntu-latest runner itself. There is no way to trigger it from a branch here. The next pages.yml run on main shows it.
 
-## If it fails next
-
-- If the final link fails on C++ runtime symbols, switch the windows job to the `-posix` alternatives with `update-alternatives`.
+Next: none.
