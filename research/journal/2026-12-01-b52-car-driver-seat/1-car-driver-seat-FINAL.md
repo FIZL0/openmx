@@ -31,18 +31,18 @@ Task B52. 2026-12-01.
 - The shell's `car_drivers` uses it for the buggy and baja.
 - The monster truck keeps the port-only `truck_seat`: feet middle plus SEAT_FROM_FEET (1.8185, -3.888, -2.496).
   - The rule would put the truck's driver on its roof, so the truck is not moved to `seat`.
-  - Follow-up B55 proves the truck from a driven state.
+  - Follow-up B71 proves the truck from a driven state.
 
 ## Not done here
 
 - The MX vs. ATV pack cars keep the old path (plane clips held to the limb nodes, SEAT_FROM_LIMBS).
-  - Follow-up B56 proves them against SLUS-21104.
+  - Follow-up B72 proves them against SLUS-21104.
 - The pack fliers (biplane and Kiowa skins) were already proved by P316 (`mxvatv_pilot_seat.rs`).
   Their pilot is not held to the seat nodes, so the kiowa3/4 "...01" node names do not move him.
   The disc's own biplane and helicopter are proved by `kiowa_pilot_seat.rs` and the biplane seat
   tests. B52's shots of all of them show nothing wrong.
 - The truck's foot check passes by construction (its seat is built from its foot nodes). Only its
-  pelvis and head checks test it, until B55.
+  pelvis and head checks test it, until B71.
   Their shots show nothing wrong. No follow-up for them.
 
 ## The test
@@ -73,3 +73,9 @@ Task B52. 2026-12-01.
 
 - The monster truck's seat is a guess. Nothing in the original was read for it.
 - The pack cars (MX vs. ATV) were not checked against the original yet.
+
+## Merge retry (12-05)
+
+- Both earlier merges failed on a merge checkout with no kit.toml, not on this work.
+- Cherry-picked the two B52 commits onto main (after C48's main.rs split). Only RELEASE_NOTES.md conflicted.
+- The plan lines for B55/B56 were hand edits; dropped them and filed the same follow-ups with `plan add` as B71 and B72.
