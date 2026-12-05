@@ -193,6 +193,27 @@ fn a_big_plain_texture_is_made_off_the_frame() {
     big_textures_are_made_off_the_frame(Surface::default());
 }
 
+/// B78: a big texture whose levels the thread made ends up on the GPU at its own size with every
+/// level, not a low one alone, once the budgeted frames have brought it back.
+#[test]
+fn a_big_texture_made_off_the_frame_arrives_with_all_its_levels() {
+    let Some(gpu) = gpu() else { return };
+    const TILES: usize = 3;
+    let mut assets = Assets::default();
+    assets.textures.extend((0..TILES).map(|i| texture(i, 1024)));
+    assets.models.insert("billboard".into(), tiled_wall(TILES, 0, Surface::default()));
+    let mut ride = Ride::new(gpu, assets, &[Placement { model: "billboard".into(), ..at(0.0, 0.0, 30.0) }], vec![]);
+    ride.picture();
+    let before = ride.gpu.texture_levels();
+    assert_eq!(before.len(), TILES, "{before:?}");
+    ride.back();
+    let after = ride.gpu.texture_levels();
+    assert_eq!(after, before, "the textures came back other than they were");
+    for (t, size, levels) in after {
+        assert_eq!((size, levels), ((1024, 1024), 11), "texture {t} came back at {size:?} with {levels} levels");
+    }
+}
+
 fn big_textures_are_made_off_the_frame(leaves: Surface) {
     let Some(gpu) = gpu() else { return };
     const TILES: usize = 6;

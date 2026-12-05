@@ -4109,6 +4109,21 @@ impl Renderer {
         (self.models.len(), self.materials.len(), self.textures.len())
     }
 
+    /// Each model texture on the GPU, by its index in the assets: its top level's size and how many
+    /// levels it has (B78: a texture whose levels were made off the frame arrives with them all).
+    pub fn texture_levels(&self) -> Vec<(usize, (u32, u32), u32)> {
+        let mut all: Vec<_> = self
+            .textures
+            .iter()
+            .map(|(&(t, _), v)| {
+                let tex = v.texture();
+                (t, (tex.width(), tex.height()), tex.mip_level_count())
+            })
+            .collect();
+        all.sort_unstable();
+        all
+    }
+
     /// Upload every model the assets hold now, rather than as the views first see them.
     pub fn upload_all(&mut self, assets: &Assets) {
         let mut names: Vec<&String> = assets.models.keys().collect();
