@@ -2441,7 +2441,7 @@ const R53_FROM: u32 = 348;
 /// The row the truck wakes on, in the original: the wreck body's collision object its one contact.
 const R53_WAKE: u32 = 358;
 /// The first row the Sim parts from the capture ([`r53_the_sim_parts_from_the_original_on_the_bounce`]).
-const R53_PARTS: u32 = 413;
+const R53_PARTS: u32 = 428;
 /// The plane (the list's first entry, flown by P1), the truck (car vtable 0x0045edac at +0x88), P1's
 /// rider and P2's (the list's type-4 entries) in R53's boot.
 const R53_PLANE: u32 = 0x0060_4740;
@@ -2450,9 +2450,11 @@ const R53_P1: u32 = 0x0147_70e0;
 const R53_P2: u32 = 0x0091_1c90;
 /// P2's rider body actor, its ragdoll's (the vehicle 0x01600c70 less 0x400, as S273's).
 const R53_P2_BODY: u32 = 0x0160_0870;
-/// The last tick [`r53_ride`] starts with P2's bones on the original's: its end is row 385, where
-/// they strike the truck late in the tick (S510c).
-const R53_HELD: u32 = 384;
+/// The last tick [`r53_ride`] starts with P2's bones on the original's (its end is row 371). From
+/// there on the original's pose alone ([`r53_doll::rests`]) keeps them on: they strike the truck late
+/// on row 385 as the original's (S510c). Held to 369 or less, the Sim's truck moves on 386 where the
+/// original's does not (B74).
+const R53_HELD: u32 = 370;
 
 fn r53_image() -> Option<Ee> {
     let path = ctx(&format!("states/r53/r53-{R53_FROM}.ram"))?;
@@ -2489,10 +2491,17 @@ struct R53Tick {
 /// **The Sim on R53's image**, ticks `R53_FROM..to` (each one's end is row `t + 1`'s state): P1 in
 /// the plane seeded off it ([`seeded_plane_at`]) on idle pads, P1's rider standing at its bike, P2
 /// down with reason 4 as the image has it ([`wrecked_p2`], its wreck clock the image's) with its
-/// ragdoll, the bones put on the original's before each tick to [`R53_HELD`] ([`r53_doll::put`]),
-/// free09's truck parked at its map spot and put as the image holds it ([`seat_truck`]), on the
-/// capture's frame times over the split free09.
+/// ragdoll posed as the original's each tick and its bones put on the original's before each tick to
+/// [`R53_HELD`] ([`r53_doll::put`]), free09's truck parked at its map spot and put as the image holds
+/// it ([`seat_truck`]), on the capture's frame times over the split free09.
 fn r53_ride(to: u32) -> Option<Vec<R53Tick>> {
+    r53_ride_held(to, R53_HELD, &mut |_, _, _| ())
+}
+
+/// [`r53_ride`] with P2's bones held on the original's through tick `held` (none when below
+/// `R53_FROM`), and `look` handed each row `f` from `R53_FROM + 1`: the original's node update
+/// replayed to row `f` and the Sim's bones after tick `f - 1`.
+fn r53_ride_held(to: u32, held: u32, look: &mut dyn FnMut(u32, &Ee, &game_sim::ragdoll_ride::Down)) -> Option<Vec<R53Tick>> {
     use game_sim::car::{Car, CarModel, Kind, Parked};
     let ee = r53_image()?;
     let cap = r53_capture()?;
@@ -2559,14 +2568,21 @@ fn r53_ride(to: u32) -> Option<Vec<R53Tick>> {
         sim.poll(dt(R53_FROM), &[Report::idle(), Report::missing()]);
         let mut out = Vec::new();
         for t in R53_FROM..to {
-            if t <= R53_HELD {
-                if t > R53_FROM {
-                    orig.call(NODE_UPDATE, &[u64::from(R53_NODE)], &[cap.f(t, "dt")], 2_000_000_000);
-                }
+            if t <= held {
                 r53_doll::put(&orig, R53_P2_BODY, sim.others[0].rider.ragdoll.as_mut().expect("P2's bones"));
             }
+            orig.call(NODE_UPDATE, &[u64::from(R53_NODE)], &[cap.f(t + 1, "dt")], 2_000_000_000);
+            // The pose the bones' joints pull to (B74): the shell poses it each tick from the rider's
+            // wreck animation (`Body::ragdoll_posed`); here it is the original's own for the tick, its
+            // joint records' rests. Without it the joints pull to the rig's riding pose and the bones
+            // part from the original's on row 401, as the doll settles and stiffens.
+            let rests = r53_doll::rests(&orig, R53_P2_BODY, 18);
+            sim.others[0].rider.skeleton = Some(Arc::new(game_sim::ragdoll_ride::Posed { bones: vec![], rests }));
             let controls = sim.poll(dt(t), &[Report::idle(), Report::missing()]);
             sim.step(dt(t), &controls, world);
+            if let Some(doll) = sim.others[0].rider.ragdoll.as_ref() {
+                look(t + 1, &orig, doll);
+            }
             let c = &sim.parked_cars[0];
             let w = &sim.others[0].rider.crash.as_ref().expect("P2 still down").bike.body;
             out.push(R53Tick {
@@ -2657,19 +2673,19 @@ fn r53_the_wreck_bike_wakes_the_truck_on_the_originals_row() {
 /// bones woke late in the tick and that did not move matches either word: the capture reads 1 on 399
 /// and 0 on 401, where the original's node update ends both awake after the bones' strike.
 ///
-/// Through row 412 the Sim holds the capture within 1e-4 ft/s (bit for bit on 359..=373): the bounce
-/// off the truck on 359 (-2.31 ft/s), the truck awake to 363 and asleep from 364, and its second wake
-/// on 374. P2's bones (held on the original's to row 385, [`R53_HELD`]) strike the truck late on 385,
-/// so 386's controls step runs driven with the brakes off: the truck's `z` speed -0.179 as the
-/// original's. On 413 the Sim's truck moves where the original's sleeps: the Sim's bones still struck
-/// it on 412, the original's last on 410.
+/// Through row 427 the Sim holds the capture (bit for bit on 359..=373): the bounce off the truck on
+/// 359 (-2.31 ft/s), the truck awake to 363 and asleep from 364, and its second wake on 374. P2's
+/// bones (held on the original's to row 371, [`R53_HELD`], then posed as the original's) strike the
+/// truck late on 385, so 386's controls step runs driven with the brakes off: the truck's `z` speed
+/// -0.179 as the original's. On 428 the Sim's truck moves where the original's sleeps: the bones
+/// strike it on 427 on both, the original's truck moving in that tick, the Sim's only in the next (B74).
 #[test]
 fn r53_the_sim_parts_from_the_original_on_the_bounce() {
     let Some(cap) = r53_capture() else { return };
-    let Some(ticks) = r53_ride(R53_FROM + 70) else { return };
+    let Some(ticks) = r53_ride(R53_FROM + 85) else { return };
     let at = |f: u32| &ticks[(f - R53_FROM - 1) as usize];
     let off = |a: Vf, b: Vf| (0..3).any(|i| (a.0[i] - b.0[i]).abs() > 0.01);
-    let parts = (R53_FROM + 2..R53_FROM + 71).filter(|&f| f != R53_WAKE).find(|&f| {
+    let parts = (R53_FROM + 2..R53_FROM + 86).filter(|&f| f != R53_WAKE).find(|&f| {
         let (t, was) = (at(f), at(f - 1));
         let moved = was.awake || t.truck_vel != was.truck_vel;
         // Woken late in the tick and unmoved: the capture's word may be read on either side.
@@ -2778,10 +2794,81 @@ fn r53_the_originals_bones_drive_the_truck_late_on_385() {
 #[ignore]
 fn r53_rows_beside_the_sim() {
     let Some(cap) = r53_capture() else { return };
-    let Some(ticks) = r53_ride(R53_FROM + 70) else { return };
+    let Some(ticks) = r53_ride(R53_FROM + 85) else { return };
     for (k, t) in ticks.iter().enumerate() {
         let f = R53_FROM + 1 + k as u32;
         println!("after {f}: sim awake {} brakes {:?} wreck {:?} v {:?} truck v {:?}", t.awake as u8, t.brakes, t.wreck.0, t.wreck_vel.0, t.truck_vel.0);
         println!("   row {f}: cap awake {} wreck {:?} v {:?} truck v {:?}", cap.u(f, "truck_awake"), r53_row(&cap, f, "wreck_pos").0, r53_row(&cap, f, "wreck_vel").0, r53_row(&cap, f, "truck_vel").0);
     }
+}
+
+/// Prints P2's bones beside the original's node update replay, row by row, held to `R53_BONES_HELD`
+/// (default [`R53_HELD`]) (`--ignored --nocapture`, B74).
+#[test]
+#[ignore]
+fn r53_bones_beside_the_original() {
+    let held = std::env::var("R53_BONES_HELD").ok().and_then(|s| s.parse().ok()).unwrap_or(R53_HELD);
+    let to = std::env::var("R53_BONES_TO").ok().and_then(|s| s.parse().ok()).unwrap_or(R53_FROM + 70);
+    let rig_rests: Vec<Vf> = {
+        let Ok(mut disc) = Disc::open_configured() else { return };
+        r53_doll::kit(&mut disc).expect("the kit").rig.parts.iter().map(|p| p.rest).collect()
+    };
+    let mut look = |f: u32, ee: &Ee, doll: &game_sim::ragdoll_ride::Down| {
+        let parts = ee.u32_at(R53_P2_BODY + 0x2f4);
+        if std::env::var("R53_BONES_RESTS").is_ok() {
+            let rests = r53_doll::rests(ee, R53_P2_BODY, rig_rests.len());
+            for (i, (o, s)) in rests.iter().zip(&rig_rests).enumerate() {
+                println!("     part {i} rest: orig {:?} rig {:?}", o.0, s.0);
+            }
+        }
+        let mut worst = (0.0f32, 0usize, 0.0f32);
+        let mut line = String::new();
+        for (i, bone) in doll.ragdoll.bones.iter().enumerate() {
+            let b = ee.u32_at(parts + 0xb0 * i as u32 + 0xa4);
+            let (p, v) = (quad(ee, b + 0x60), quad(ee, b + 0x70));
+            let (dp, dv) = (apart(p, bone.body.position), apart(v, bone.body.velocity));
+            if dp > worst.0 {
+                worst = (dp, i, dv);
+            }
+            line.push_str(&format!(" {i}:{dp:.4}/{dv:.3}"));
+        }
+        println!("row {f}: worst bone {} {:.5} ft (v {:.4}) |{line}", worst.1, worst.0, worst.2);
+        let (a, r) = (R53_P2_BODY, &doll.ragdoll);
+        let flags = |w: [bool; 6], roll: f32| format!("stiff {} riding {} off {} flung {} settled {} touching {} roll {roll}", w.map(u8::from)[0], w[1] as u8, w[2] as u8, w[3] as u8, w[4] as u8, w[5] as u8);
+        let o = [0x2b4, 0x2a4, 0x6b0, 0x6b8, 0x6b4].map(|k| ee.u32_at(a + k) != 0);
+        let touch: Vec<u8> = (0..r.collisions.len()).map(|i| (ee.u32_at(ee.u32_at(ee.u32_at(a + 0x624) + 4 * i as u32) + 0x14) != 0) as u8).collect();
+        let st: Vec<u8> = r.collisions.iter().map(|c| c.touching as u8).collect();
+        println!("   orig {} touch {touch:?}", flags([o[0], o[1], o[2], o[3], o[4], false], ee.f32_at(a + 0x490)));
+        println!("   sim  {} touch {st:?} fade {:?}", flags([r.stiff, r.riding, r.off_bike, r.flung, r.settled, doll.touching], r.roll.0), doll.fade.left.0);
+        if std::env::var("R53_BONES_FIELDS").is_ok() {
+            for (i, bone) in r.bones.iter().enumerate() {
+                let b = ee.u32_at(parts + 0xb0 * i as u32 + 0xa4);
+                let mut o = bone.body;
+                read_body(ee, b, &mut o);
+                let s = &bone.body;
+                for (w, x, y) in [
+                    ("ang_damping", o.ang_damping, s.ang_damping),
+                    ("damping", o.damping, s.damping),
+                    ("rates", o.rates, s.rates),
+                    ("quat", o.quat, s.quat),
+                    ("moment", o.moment, s.moment),
+                    ("force", o.force, s.force),
+                    ("inv_inertia", o.inv_inertia, s.inv_inertia),
+                ] {
+                    if three(x) != three(y) {
+                        println!("     bone {i} {w}: orig {:?} sim {:?}", x.0, y.0);
+                    }
+                }
+            }
+            let joint_pin = |i: usize| ee.u32_at(ee.u32_at(a + 0x4c0) + 0x50 * i as u32 + 8);
+            for (i, j) in r.joints.iter().enumerate() {
+                let pin = joint_pin(i);
+                let (sp, da, cr, ma) = (quad(ee, pin + 0xd0), quad(ee, pin + 0xe0), quad(ee, pin + 0xf0), ee.f32_at(pin + 0xc4));
+                if three(sp) != three(j.spring) || three(da) != three(j.damping) || three(cr) != three(j.critical) || ma != j.max_angle.0 || (ee.u32_at(pin + 0x70) != 0) != j.wrecked {
+                    println!("     joint {i}: orig {:?} {:?} {:?} {ma} sim {:?} {:?} {:?} {}", sp.0, da.0, cr.0, j.spring.0, j.damping.0, j.critical.0, j.max_angle.0);
+                }
+            }
+        }
+    };
+    r53_ride_held(to, held, &mut look);
 }

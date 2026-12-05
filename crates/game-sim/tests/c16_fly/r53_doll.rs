@@ -41,3 +41,20 @@ pub fn put(ee: &Ee, a: u32, doll: &mut Down) {
         bone.reference = quad(b + 0x160);
     }
 }
+
+/// Each of the `n` parts' rest of the body actor at `a`, as the original's joint torques read it: the
+/// part's joint (part `+0x40`) in the actor's joint records (`+0x234`, `0x60` each, its turn at
+/// `+0x50`), made whole with `w` not below zero, as the shell's `Body::ragdoll_posed` does.
+pub fn rests(ee: &Ee, a: u32, n: usize) -> Vec<Vf> {
+    let quad = |at: u32| Vf::from_bits([0, 4, 8, 12].map(|k| ee.u32_at(at + k)));
+    let parts = ee.u32_at(a + 0x2f4);
+    (0..n as u32)
+        .map(|i| {
+            let q = quad(ee.u32_at(a + 0x234) + 0x60 * ee.u32_at(parts + 0xb0 * i + 0x40) + 0x50);
+            let (x, y, z, w) = (q.x(), q.y(), q.z(), q.w());
+            let len = (x * x + y * y + z * z + w * w).sqrt();
+            let k = if w < 0.0 { -1.0 / len } else { 1.0 / len };
+            Vf::new(x * k, y * k, z * k, w * k)
+        })
+        .collect()
+}
