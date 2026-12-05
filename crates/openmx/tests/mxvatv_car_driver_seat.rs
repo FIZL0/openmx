@@ -11,11 +11,15 @@
 //!
 //! So the body's root goes at the model's origin plus the pelvis box, no centre of mass in it
 //! (`game_render::car::origin_seat`), unlike MX Unleashed's car (base = the centre of mass, B52's
-//! `car_driver_seat.rs`). The driver's 22 bones in the truck's and the baja's images are MX
-//! Unleashed's `baja_steer` played there unheld at the phase, to 0.06 ft
-//! (`game_render::car::mxvatv_steer_clip`). The buggy's driver plays SLUS-21104's own
-//! `buggy_steer`, which differs from MX Unleashed's by up to half a foot, and the golf cart's and the
-//! sandrail's clips are not in MX Unleashed's archive; their bones are not held to the port here.
+//! `car_driver_seat.rs`).
+//!
+//! F102: the driver's 22 bones in the buggy's, the baja's, the truck's and the sandrail's images are
+//! SLUS-21104's own steer clip (`game_render::car::mxvatv_own_steer`, `Rider\Anim\<clip>.mot`, which
+//! the car pack carries; here off `md39a/rider/`) played there unheld at the phase, to 0.005 ft.
+//! The golf cart's are not: its driver's hands and feet sit on the cart's `Dummy_Hand_*` and
+//! `Dummy_Foot_*` nodes (no `_pos`, which only the golf cart has) and its pelvis 3.85 ft up, the
+//! bottom of its pelvis box, not at the box (4.15 ft up), so `Golf_steer` unheld at the box is
+//! 3.65 ft off. Its bones are not proved here until that rule is traced.
 
 use game_render::car;
 use game_render::disc::{Disc, Res};
@@ -73,17 +77,43 @@ struct Case {
     phy: &'static str,
     machine: MxvatvMachine,
     car: usize,
-    /// The driver's first bone (its pelvis) in the image, for the cars whose clip the port has.
+    /// The driver's first bone (its pelvis) in the image, for the cars whose driver plays its clip
+    /// unheld at the box. The golf cart's driver is at 0x76be40 (and again at 0x779460), held.
     bones: Option<usize>,
 }
 
 const CASES: [Case; 5] = [
-    Case { image: "buggy", phy: "buggy", machine: MxvatvMachine::Buggy, car: 0x0159_8e10, bones: None },
+    Case { image: "buggy", phy: "buggy", machine: MxvatvMachine::Buggy, car: 0x0159_8e10, bones: Some(0x0077_83c0) },
     Case { image: "baja", phy: "baja", machine: MxvatvMachine::Baja, car: 0x0159_8e10, bones: Some(0x0077_adc0) },
     Case { image: "truck", phy: "monstertruck", machine: MxvatvMachine::MonsterTruck, car: 0x0159_8e10, bones: Some(0x0077_83c0) },
     Case { image: "golf", phy: "golfcart", machine: MxvatvMachine::GolfCart, car: 0x01b0_dac0, bones: None },
-    Case { image: "sandrail", phy: "sandrail", machine: MxvatvMachine::Sandrail, car: 0x01b1_58a0, bones: None },
+    Case { image: "sandrail", phy: "sandrail", machine: MxvatvMachine::Sandrail, car: 0x01b1_58a0, bones: Some(0x0076_be40) },
 ];
+
+/// The worst of the driver's 22 bones in the image (`bones`) against `palette` at `seat`, in the
+/// car's model space through the request's own base and turn, ft.
+fn worst(ram: &[u8], c: usize, bones: usize, seat: V3, palette: &[game_render::mat::M4]) -> f32 {
+    let base = v3_at(ram, c + at::BASE);
+    let q: [f32; 4] = std::array::from_fn(|i| f32_at(ram, c + at::TURN + 4 * i));
+    let (x, y, z, w) = (q[0], q[1], q[2], q[3]);
+    let rows = [
+        [1.0 - 2.0 * (y * y + z * z), 2.0 * (x * y + w * z), 2.0 * (x * z - w * y)],
+        [2.0 * (x * y - w * z), 1.0 - 2.0 * (x * x + z * z), 2.0 * (y * z + w * x)],
+        [2.0 * (x * z + w * y), 2.0 * (y * z - w * x), 1.0 - 2.0 * (x * x + y * y)],
+    ];
+    let local = |p: V3| {
+        let d = p.sub(base);
+        let r = |i: usize| d.x * rows[i][0] + d.y * rows[i][1] + d.z * rows[i][2];
+        game_render::v3(r(0), r(1), r(2))
+    };
+    (0..22)
+        .map(|k| {
+            let ram_bone = local(v3_at(ram, bones + 0x40 * k + 0x30));
+            let m = palette[k].0[3];
+            ram_bone.sub(seat.add(game_render::v3(m[0], m[1], m[2]))).len()
+        })
+        .fold(0.0f32, |m, v| if v.is_nan() { f32::MAX } else { m.max(v) })
+}
 
 #[test]
 fn mxvatv_cars_seat_the_driver_at_the_pelvis_box_on_the_model_origin_as_slus_21104_does() {
@@ -95,6 +125,11 @@ fn mxvatv_cars_seat_the_driver_at_the_pelvis_box_on_the_model_origin_as_slus_211
     let phys = kit.ctx("mxvatv-ps2/md39/phy");
     if !images.join(format!("truck.ee{}", ".bin")).exists() || !phys.join("monstertruck.phy").exists() {
         return skip(&format!("no MD39a images in {} (or no .phy in {})", images.display(), phys.display()));
+    }
+    // SLUS-21104's four steer clips, off its PSR (`discx x mxvatv 'Rider\Anim\*_steer.mot'`).
+    let rider = images.join("rider");
+    if !rider.join("Golf_steer.mot").exists() {
+        return skip(&format!("no SLUS-21104 steer clips in {}", rider.display()));
     }
     let mut disc = match Disc::open_configured() {
         Ok(d) => d,
@@ -117,31 +152,17 @@ fn mxvatv_cars_seat_the_driver_at_the_pelvis_box_on_the_model_origin_as_slus_211
         let base = v3_at(&ram, c + at::BASE);
         assert_eq!(base, v3_at(&ram, c + at::POSITION), "{name}: the base is the car's origin");
 
+        // F102: the driver's 22 bones are SLUS-21104's own steer clip, bound out of the car pack
+        // (`Rider\Anim\<clip>.mot`, here off `md39a/rider/`), played unheld at the pelvis box.
+        assert_eq!(car::mxvatv_steer_unheld(case.machine), case.bones.is_some(), "{name}: whether the port plays the clip unheld at the box");
         let Some(bones) = case.bones else { continue };
-        let clip = car::mxvatv_steer_clip(case.machine).expect("the port has the clip");
-        assert_eq!(clip, car::BAJA_STEER);
-        // The bones in the car's model space, through the request's own turn.
-        let q: [f32; 4] = std::array::from_fn(|i| f32_at(&ram, c + at::TURN + 4 * i));
-        let (x, y, z, w) = (q[0], q[1], q[2], q[3]);
-        let rows = [
-            [1.0 - 2.0 * (y * y + z * z), 2.0 * (x * y + w * z), 2.0 * (x * z - w * y)],
-            [2.0 * (x * y - w * z), 1.0 - 2.0 * (x * x + z * z), 2.0 * (y * z + w * x)],
-            [2.0 * (x * z + w * y), 2.0 * (y * z - w * x), 1.0 - 2.0 * (x * x + y * y)],
-        ];
-        let local = |p: V3| {
-            let d = p.sub(base);
-            let r = |i: usize| d.x * rows[i][0] + d.y * rows[i][1] + d.z * rows[i][2];
-            game_render::v3(r(0), r(1), r(2))
-        };
-        let palette = car::driver_palette(&mut body, &[None; 4], clip, phase).expect("the rider has the clip");
-        let worst = (0..22)
-            .map(|k| {
-                let ram_bone = local(v3_at(&ram, bones + 0x40 * k + 0x30));
-                let m = palette[k].0[3];
-                ram_bone.sub(seat.add(game_render::v3(m[0], m[1], m[2]))).len()
-            })
-            .fold(0.0f32, |m, v| if v.is_nan() { f32::MAX } else { m.max(v) });
-        println!("{name}: the 22 bones at {bones:#x}, seat {seat:?}, worst {worst:.4} ft");
-        assert!(worst < 0.06, "{name}: the driver's bones are {clip} at the pelvis box (worst {worst} ft)");
+        let own = car::mxvatv_own_steer(case.machine);
+        let bytes = std::fs::read(rider.join(format!("{own}.mot"))).unwrap_or_else(|why| panic!("{own}.mot: {why}"));
+        let clip = game_render::skin::Clip::parse(&bytes).unwrap_or_else(|why| panic!("{own}.mot: {why}"));
+        let bound = car::bind_mxvatv_steer(&mut body, case.machine, &clip);
+        let palette = car::driver_palette(&mut body, &[None; 4], &bound, phase).expect("the clip is bound");
+        let worst = worst(&ram, c, bones, seat, &palette);
+        println!("{name}: the 22 bones at {bones:#x}, {own} at {seat:?}, worst {worst:.4} ft");
+        assert!(worst < 0.01, "{name}: the driver's bones are SLUS-21104's {own} at the pelvis box (worst {worst} ft)");
     }
 }

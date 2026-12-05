@@ -1,0 +1,45 @@
+        {
+            let psg = std::fs::read(phys.parent().unwrap().join("model").join(format!("{}.psg", case.phy))).unwrap();
+            let model = game_render::psg::Model::parse(&psg).unwrap();
+            for names in [["Dummy_Foot_L", "Dummy_Foot_R", "Dummy_Hand_L", "Dummy_Hand_R"], car::SEAT] {
+                let anchors = names.map(|n| car::node_at(&model, n).map(|v| v.sub(seat)));
+                eprintln!("NODES {name} {anchors:?}");
+                let b = std::fs::read(images.join("rider").join(format!("{own}.mot"))).unwrap();
+                let clip = game_render::skin::Clip::parse(&b).unwrap();
+                let bound = car::bind_mxvatv_steer(&mut body, case.machine, &clip);
+                for hold in [[true, true, false, false], [true, true, true, true], [false, false, true, true]] {
+                    let a: [Option<V3>; 4] = std::array::from_fn(|i| anchors[i].filter(|_| hold[i]));
+                    let palette = car::driver_palette(&mut body, &a, &bound, phase).unwrap();
+                    eprintln!("HELD {name} {} {hold:?}: {:.4}", names[0], worst(&ram, c, case.bones, seat, &palette));
+                }
+            }
+        }
+        {
+            let psg = std::fs::read(phys.parent().unwrap().join("model").join(format!("{}.psg", case.phy))).unwrap();
+            let model = game_render::psg::Model::parse(&psg).unwrap();
+            let b = std::fs::read(images.join("rider").join(format!("{own}.mot"))).unwrap();
+            let clip = game_render::skin::Clip::parse(&b).unwrap();
+            let bound = car::bind_mxvatv_steer(&mut body, case.machine, &clip);
+            let free = car::driver_palette(&mut body, &[None; 4], &bound, phase).unwrap();
+            let p = game_render::v3(free[0].0[3][0], free[0].0[3][1], free[0].0[3][2]);
+            let size = phy.animation.pelvis_box_size;
+            let (lo, hi) = (seat.sub(game_render::v3(size.x(), size.y(), size.z())), seat.add(game_render::v3(size.x(), size.y(), size.z())));
+            let cl = game_render::v3(p.x.clamp(lo.x, hi.x), p.y.clamp(lo.y, hi.y), p.z.clamp(lo.z, hi.z));
+            let root = cl.sub(p);
+            for names in [["Dummy_Foot_L", "Dummy_Foot_R", "Dummy_Hand_L", "Dummy_Hand_R"], car::SEAT] {
+                let anchors = names.map(|n| car::node_at(&model, n).map(|v| v.sub(root)));
+                let palette = car::driver_palette(&mut body, &anchors, &bound, phase).unwrap();
+                eprintln!("CLAMP {name} {} root {root:?}: {:.4}", names[0], worst(&ram, c, case.bones, root, &palette));
+            }
+        }
+        for (m, other) in [(MxvatvMachine::Buggy, "buggy_steer"), (MxvatvMachine::Baja, "baja_steer"), (MxvatvMachine::GolfCart, "Golf_steer"), (MxvatvMachine::Sandrail, "SandRail_steer")] {
+            let b = std::fs::read(images.join("rider").join(format!("{other}.mot"))).unwrap();
+            let clip = game_render::skin::Clip::parse(&b).unwrap();
+            let bound = car::bind_mxvatv_steer(&mut body, m, &clip);
+            for ph in [0.0f32, 0.25, 0.5, 0.75, 1.0] {
+                let palette = car::driver_palette(&mut body, &[None; 4], &bound, ph).unwrap();
+                for s in [seat, V3::default()] {
+                    eprintln!("TRY {name} {other} phase {ph} seat {s:?}: {:.4}", worst(&ram, c, case.bones, s, &palette));
+                }
+            }
+        }

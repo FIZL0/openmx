@@ -5,10 +5,11 @@
 //! truck, the buggy's arms for the buggy, the baja and the sandrail, the golf cart's own hubs on
 //! top). The cars rode undrawn from MD39c to here. Offline only, as the cars are.
 //!
-//! **The driver** of the monster truck, the baja and the buggy sits as SLUS-21104 sits it (B72):
-//! the steer clip played unheld at the `.phy`'s pelvis box, in the model's space
-//! (`game_render::car::origin_seat`). The golf cart's and the sandrail's (MD175), whose own clips
-//! MX Unleashed's rider lacks, sit as MX Unleashed's car driver did before B52 (S245): the rider's body
+//! **The driver** of the monster truck, the baja, the buggy and the sandrail sits as SLUS-21104 sits
+//! it (B72, F102): SLUS-21104's own steer clip off the car pack ([`steer`]) played unheld at the
+//! `.phy`'s pelvis box, in the model's space (`game_render::car::origin_seat`); an older pack
+//! without the clip falls back to MX Unleashed's (truck, baja, buggy). The golf cart's (MD175), whose
+//! rule is not traced, and a sandrail without its clip, sit as MX Unleashed's car driver did before B52 (S245): the rider's body
 //! posed by the plane pilot's clips, its root at the middle of the model's four seat nodes and
 //! [`game_render::car::SEAT_FROM_LIMBS`], its feet and hands held to those nodes. Four cars spell
 //! them `Dummy_Foot_L_pos` as MXU's cars do; the golf cart drops the `_pos` (`Dummy_Foot_L`), and
@@ -45,6 +46,17 @@ pub fn load(assets: &mut Assets, packs: &[Pack], car: &MxvatvCarRide) -> Result<
         return Err(format!("{}: {} did not load", pack.id, row.psg));
     }
     Ok((Car { model: key }, row.psg.clone()))
+}
+
+/// SLUS-21104's own steer clip for the driver of `car` (F102), off its pack:
+/// `Rider\Anim\<clip>.mot` ([`game_render::car::mxvatv_steer_member`]), which import-atv's car pack
+/// carries since F102. `Err` for an older pack without it, whose driver plays MX Unleashed's clip
+/// ([`game_render::car::mxvatv_steer_clip`]) or the held path.
+pub fn steer(packs: &[Pack], car: &MxvatvCarRide) -> Result<game_render::skin::Clip, String> {
+    let pack = packs.iter().find(|p| p.id == car.pack).ok_or_else(|| format!("no pack {}", car.pack))?;
+    let member = game_render::car::mxvatv_steer_member(car.machine);
+    let bytes = pack.files.read_suffix(&member).map_err(|e| format!("{}: {e}", pack.id))?;
+    game_render::skin::Clip::parse(&bytes).map_err(|e| format!("{}: {member}: {e}", pack.id))
 }
 
 /// The four tires as the pose reads them off the car out: each tire's roll angle, its steer and its

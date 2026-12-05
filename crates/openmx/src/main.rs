@@ -2448,13 +2448,31 @@ fn mxvatv_car_drawn(car: &vehicle::MxvatvCarRide, before: Option<M4>, blend: &pa
     Some(before.map_or(now, |b| blend.slide(b, now)))
 }
 
+/// SLUS-21104's own steer clip for the picked MX vs. ATV car's driver, off its pack (F102,
+/// [`mxvatv_car_draw::steer`]), and a line saying which. `None` for an older pack without it.
+fn mxvatv_car_steer(args: &Args, car: &vehicle::MxvatvCarRide) -> Option<game_render::skin::Clip> {
+    let packs = machine_packs::find(&mods_dir(args)?).0;
+    match mxvatv_car_draw::steer(&packs, car) {
+        Ok(clip) => {
+            println!("mxvatv car: the driver plays {} off {}", game_render::car::mxvatv_own_steer(car.machine), car.pack);
+            Some(clip)
+        }
+        Err(e) => {
+            println!("mxvatv car: no steer clip of its own ({e}); the driver plays MX Unleashed's or the held pose");
+            None
+        }
+    }
+}
+
 /// Every seat's MX vs. ATV car driver (MD175), as [`car_drivers`] MX Unleashed's car's: the rider's
-/// own body posed by the car's steer clip ([`game_render::car::mxvatv_steer_clip`]) played unheld
-/// with its root at the pack `.phy`'s pelvis box ([`game_render::car::origin_seat`]), as
-/// SLUS-21104 plays it (B72); the golf cart and the sandrail, whose clips the rider lacks, by the
-/// plane's clips, the root in the seat ([`mxvatv_car_draw::seat`]) and the limbs held to the model's
-/// seat nodes. `None` for a seat without the car out.
-fn mxvatv_car_drivers(seats: &[Seat], rigs: &mut [Rig], assets: &Assets, drawn: Option<&game_render::car::Car>, before: &[Option<M4>], cut: &[bool], blend: &pace::Blend) -> Vec<Option<Pilot>> {
+/// own body posed by SLUS-21104's own steer clip off the car pack (`steer`, F102; else MX
+/// Unleashed's, [`game_render::car::mxvatv_steer_clip`]) played unheld with its root at the pack
+/// `.phy`'s pelvis box ([`game_render::car::origin_seat`]), as SLUS-21104 plays it (B72); the golf
+/// cart ([`game_render::car::mxvatv_steer_unheld`]) and a car without a clip by the plane's clips,
+/// the root in the seat ([`mxvatv_car_draw::seat`]) and the limbs held to the model's seat nodes.
+/// `None` for a seat without the car out.
+#[allow(clippy::too_many_arguments)]
+fn mxvatv_car_drivers(seats: &[Seat], rigs: &mut [Rig], assets: &Assets, drawn: Option<&game_render::car::Car>, steer: Option<&game_render::skin::Clip>, before: &[Option<M4>], cut: &[bool], blend: &pace::Blend) -> Vec<Option<Pilot>> {
     seats
         .iter()
         .zip(rigs.iter_mut())
@@ -2465,10 +2483,14 @@ fn mxvatv_car_drivers(seats: &[Seat], rigs: &mut [Rig], assets: &Assets, drawn: 
             let at = mxvatv_car_drawn(car, was, blend)?;
             let loaded = &assets.models.get(&drawn?.model)?.model;
             let body = rig.body.as_mut()?;
-            // B72: the truck, the baja and the buggy at their pelvis box, the steer clip unheld.
-            let clip = game_render::car::mxvatv_steer_clip(car.machine);
+            // B72, F102: all but the golf cart at their pelvis box, the steer clip unheld.
+            let clip = match steer {
+                _ if !game_render::car::mxvatv_steer_unheld(car.machine) => None,
+                Some(own) => Some(game_render::car::bind_mxvatv_steer(body, car.machine, own)),
+                None => game_render::car::mxvatv_steer_clip(car.machine).map(str::to_owned),
+            };
             let (phase, _) = rig.pilot_lean.weights();
-            let (pelvis, palette) = match clip.and_then(|clip| game_render::car::driver_palette(body, &[None; 4], clip, phase)) {
+            let (pelvis, palette) = match clip.and_then(|clip| game_render::car::driver_palette(body, &[None; 4], &clip, phase)) {
                 Some(p) => (game_render::car::origin_seat(&car.load.file.car), p),
                 None => {
                     let pelvis = mxvatv_car_draw::seat(loaded)?;
