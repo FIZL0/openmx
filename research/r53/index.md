@@ -108,3 +108,61 @@ truck), aim.py (put the plane), log.py (live per-frame log), peek.py, players.py
 Second attempt: wreck_p2.py (the forced wreck), r53-wreck-truck.toml (the capture spec), show.py
 (print it), extract.py (a slot to context/states/r53), ram_peek.py (P2 and the truck in an image).
 The states that matter are in context/states/r53; the copies' slots are scratch.
+
+## S510: the bounce, replayed and fixed
+
+The original's bounce is now replayed and the Sim matches it. S506 had pinned the first difference
+at row 359 (`R53_PARTS` 359). S510 moved it to 386.
+
+Oracle: the original's node update (0x26f800) on node 0x7a7fd0 replays the capture. The node has
+four collision objects (the plane's, the truck's and the wreck bike's among them, in that order).
+Run on `context/states/r53/r53-348.ram` with each row's dt, it gives the wreck body and truck
+velocities within 1e-3 ft/s on rows 350..388 (row 358 is torn). Test: c16_fly
+`r53_the_originals_node_update_replays_the_bounce`.
+
+What the original does that the Sim did not:
+
+- It searches every object each tick, the sleeping truck too.
+- On row 358 the truck's rays strike the wreck bike's hull. The truck's hit listener (enable
+  0x398c50, called from 0x15ad28) wakes it before anything is resolved.
+- The wreck bike's rays strike the truck too (enable from 0x15ad6c).
+
+What the Sim missed:
+
+- It searched only awake cars.
+- A car's search knew only the plane's hull.
+- So the truck's own entry on the wreck bike, its mirror on the wreck bike's list, and the wreck
+  bike's mirrors on the truck's list were all missing.
+
+The fix:
+
+- Plane lane: each parked car now searches every tick, asleep too, against the plane's hull and each
+  downed wreck bike's hull (`InPlane::search_with_wrecks` in car.rs; `frame_met` in flight.rs). Its strikes
+  wake it.
+- Its mirrors go on the wreck bike's list after the plane's.
+- The wreck bike's mirrors on the car (`InWorld::on_cars` in wreck_plane.rs) go on the car's list
+  after its own entries, and wake it.
+- The car's resolve has the wreck bikes' bodies after the plane's (`InPlane::wrecks`, lent in
+  `Listeners::car_listens`).
+- A sleeping car that nothing struck is left as it was.
+
+Sleep:
+
+- Each wake sets the truck controller's woken word (car +0x50, +0x1b0). It holds off the rest test
+  (0x15b400, controller vtable 0x45edac +0x118).
+- Each substep clears it (pc 0x15af5c).
+- The rest test after the step then sleeps the truck (0x15b8c0, vtable +0x128).
+- So a car woken by the frame's searches can sleep the same tick. The original does this on row 361.
+- The Sim's plane lane held such a car awake a tick (S487's rule). `lib.rs` now drops that rule for
+  the plane lane. The driven-car lane (`cars_from_car`) keeps S487's rule; not checked.
+- The capture's `truck_awake` is read before the sleep test. On rows 360, 361 and 363 the replay ends
+  with the word at 0 while the capture reads 1. So a row's word means "awake at some time in the
+  tick". The parting test reads it that way.
+
+Result:
+
+- The Sim matches the capture bit for bit on rows 359..373, and within 1e-4 ft/s through 385.
+- The bounce is at -2.31 ft/s. The truck is awake to 363, asleep 364..373, and wakes again on 374.
+- It parts on row 386. The truck's z speed is -0.125 ft/s in the Sim and -0.179 in the original (0.05
+  ft/s apart). The wreck body stays within 2e-4 to 388.
+- Cause of the 0.05 ft/s truck z: not looked at.

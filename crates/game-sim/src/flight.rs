@@ -1140,31 +1140,62 @@ impl Flight {
         // after it, from where the last post left them all: its mirrors at the head of the car's list,
         // the car's own entries on its hull after them, and their mirrors on its list.
         let mut cars = met.as_deref_mut().map(|m| std::mem::take(&mut m.cars)).unwrap_or_default();
+        // The mirrors of each car's strikes on each wreck bike's hull (S510), by the wreck bike.
+        let mut car_hits: Vec<Vec<contact::Contact>> = vec![Vec::new(); downed.len()];
         if !cars.is_empty() {
             let first = met.as_deref().map_or(0, |m| m.vehicles.len()) + at;
             let hit = met.as_deref().map(|m| m.hit.clone()).unwrap_or_default();
+            // The downed wreck bikes' hulls, in the cars' worlds too (S510).
+            let wreck_hulls: Vec<Option<crate::wreck_plane::Hull>> =
+                downed.iter().map(|d| met.as_deref().and_then(|m| m.hulls.get(d.place).cloned().flatten())).collect();
             for c in &mut cars {
                 c.stepped = false;
                 let mirrors = hit.get(c.place).map_or(&[][..], Vec::as_slice);
                 if !mirrors.is_empty() {
                     c.struck();
                 }
-                if !c.parked.awake() {
+                let from = c.parked.machine.body.position;
+                // Each wreck bike's hull where it is nearest the car, and the wreck bikes' strikes on
+                // its hull (their searches filed them after its own), naming wreck bike `w` as `1 + w`.
+                let placed: Vec<(usize, crate::wreck_plane::Hull)> = wreck_hulls
+                    .iter()
+                    .enumerate()
+                    .filter_map(|(w, h)| {
+                        let mut h = h.clone()?;
+                        h.at.0[3] = crate::nearest_copy(&*ground, from, h.at.0[3]);
+                        Some((w, h))
+                    })
+                    .collect();
+                let wrecks: Vec<(usize, flight_search::Knock<'_>)> = placed.iter().map(|(w, h)| (*w, h.knock())).collect();
+                let wrecked: Vec<contact::Contact> = downed
+                    .iter()
+                    .enumerate()
+                    .flat_map(|(w, d)| d.on_cars.get(c.place).into_iter().flatten().map(move |e| (w, *e)))
+                    .map(|(w, e)| contact::Contact { other: Some(1 + w), point: crate::nearest_copy(&*ground, from, e.point), ..e })
+                    .collect();
+                if !c.parked.awake() && wrecks.is_empty() && wrecked.is_empty() {
                     continue;
                 }
-                let from = c.parked.machine.body.position;
                 let f = self.flown(0, from, &*ground);
-                let hull = self.hull(0).map(|h| {
-                    let mut at = h.at;
-                    at.0[3] = crate::nearest_copy(&*ground, from, at.0[3]);
-                    let (to_world, centre, radius) = world::Prop::posed(h.mesh, &at);
-                    flight_search::Knock { mesh: h.mesh, to_world, centre, radius, velocity: f.body.velocity, capacity: h.capacity }
-                });
-                let theirs = c.search(&mut *ground, dt, mirrors, hull);
-                // Its own rays on the plane's hull reach its hit listener, which calls the same
-                // enable (S489, R48's oracle from row 1580): the driven word set, its brakes off.
-                if !theirs.is_empty() {
-                    c.struck();
+                let hulls: Vec<(usize, flight_search::Knock<'_>)> = self
+                    .hull(0)
+                    .map(|h| {
+                        let mut at = h.at;
+                        at.0[3] = crate::nearest_copy(&*ground, from, at.0[3]);
+                        let (to_world, centre, radius) = world::Prop::posed(h.mesh, &at);
+                        (0, flight_search::Knock { mesh: h.mesh, to_world, centre, radius, velocity: f.body.velocity, capacity: h.capacity })
+                    })
+                    .into_iter()
+                    .collect();
+                let mirrors: Vec<contact::Contact> = mirrors.iter().map(|e| contact::Contact { other: Some(0), ..*e }).collect();
+                // Its search: its own strikes on a hull wake it (S489's hit listener; S510 asleep too).
+                let (theirs, on_wrecks) = c.search_with_wrecks(&mut *ground, dt, &mirrors, 1, &hulls, &wrecks, &wrecked);
+                if !c.stepped {
+                    continue;
+                }
+                let theirs: Vec<contact::Contact> = theirs.into_iter().flat_map(|(_, m)| m).collect();
+                for (w, mirrors) in on_wrecks {
+                    car_hits[w].extend(mirrors.into_iter().map(|e| contact::Contact { other: Some(c.place), ..e }));
                 }
                 let near = self.body.position;
                 let r = &mut self.record;
@@ -1185,15 +1216,26 @@ impl Flight {
             }
         }
         // The mirrors of its strikes on their hulls at the head of their lists (F35): the plane searched
-        // first, before the wreck bike filed its own.
+        // first, before the wreck bike filed its own; then the cars' (S510), which search after it.
+        let mut heads: Vec<Vec<contact::Contact>> = vec![Vec::new(); downed.len()];
         for (&j, mirrors) in wrecked.iter().zip(hit).filter(|(_, m)| !m.is_empty()) {
-            let Some(d) = downed.iter_mut().find(|d| d.place == j) else { continue };
+            let Some(w) = downed.iter().position(|d| d.place == j) else { continue };
+            let plane = downed[w].bike.struck.struck.len();
+            heads[w].extend(mirrors.into_iter().map(|e| contact::Contact { other: Some(plane), ..e }));
+        }
+        for (w, hits) in car_hits.into_iter().enumerate() {
+            let d = &downed[w];
             let plane = d.bike.struck.struck.len();
+            heads[w].extend(hits.into_iter().filter_map(|e| {
+                let k = d.cars.iter().position(|&p| Some(p) == e.other)?;
+                Some(contact::Contact { other: Some(plane + d.planes.len() + k), ..e })
+            }));
+        }
+        for (d, head) in downed.iter_mut().zip(heads).filter(|(_, h)| !h.is_empty()) {
             let near = d.bike.origin();
             let r = &mut d.bike.record;
             (r.touching, r.on_object, r.touching_other) = (true, true, true);
-            let mut list: Vec<contact::Contact> =
-                mirrors.into_iter().map(|e| contact::Contact { other: Some(plane), point: crate::nearest_copy(&*ground, near, e.point), ..e }).collect();
+            let mut list: Vec<contact::Contact> = head.into_iter().map(|e| contact::Contact { point: crate::nearest_copy(&*ground, near, e.point), ..e }).collect();
             list.append(&mut r.contacts);
             list.truncate(r.capacity);
             r.contacts = list;
@@ -2067,7 +2109,23 @@ impl Listeners<'_> {
         let from = c.parked.machine.body.position;
         let f = self.plane.flown(0, from, &*self.ground.0);
         let mut by = crate::prop_contact::Pushed { collection: 0, object: 0, collider: f.collider, body: f.body, mass: f.mass };
+        // The downed wreck bikes' bodies after the plane's (S510), each the copy nearest the car.
+        let shifts: Vec<Vf> = self.downed.iter().map(|d| crate::nearest_copy(&*self.ground.0, from, self.props[d.place].body.position).sub(self.props[d.place].body.position)).collect();
+        c.wrecks = self
+            .downed
+            .iter()
+            .zip(&shifts)
+            .map(|(d, &s)| {
+                let mut p = self.props[d.place].clone();
+                (p.body.position, p.body.last_position) = (p.body.position.add(s), p.body.last_position.add(s));
+                p
+            })
+            .collect();
         call(c, &mut self.props[c.place], &mut by, &mut *self.ground.0, self.tables);
+        for ((d, s), mut p) in self.downed.iter().zip(shifts).zip(std::mem::take(&mut c.wrecks)) {
+            (p.body.position, p.body.last_position) = (p.body.position.sub(s), p.body.last_position.sub(s));
+            (self.props[d.place].collider, self.props[d.place].body) = (p.collider, p.body);
+        }
         self.plane.pushed(&crate::rider_contact::Flown { collider: by.collider, body: by.body, mass: by.mass, ..f });
     }
 }
@@ -2731,7 +2789,12 @@ pub fn frames_together_props_in(
     let mut cars = carrier.and_then(|i| fleet[i].met.as_deref_mut()).map(|m| std::mem::take(&mut m.cars)).unwrap_or_default();
     let car_places: Vec<usize> = cars.iter().map(|c| c.place).collect();
     let carried = carrier.and_then(|c| wrecked.iter().find(|(i, _)| *i == c)).map(|(_, p)| p.clone()).unwrap_or_default();
-    for c in &mut cars {
+    // The downed wreck bikes' hulls, in the cars' world too (S510, as a lone plane's), and the
+    // mirrors of each car's strikes on each wreck bike's hull, by the wreck bike.
+    let wreck_hulls: Vec<Option<crate::wreck_plane::Hull>> =
+        kept.iter().map(|k| fleet[k.0].met.as_deref().and_then(|m| m.hulls.get(k.1).cloned().flatten())).collect();
+    let mut car_hits: Vec<Vec<contact::Contact>> = vec![Vec::new(); downed.len()];
+    for (c, &own) in cars.iter_mut().zip(&car_places) {
         c.stepped = false;
         let Some(&body) = carried.get(c.place) else { continue };
         c.place = body;
@@ -2746,10 +2809,28 @@ pub fn frames_together_props_in(
         if !mirrors.is_empty() {
             c.struck();
         }
-        if !c.parked.awake() {
+        // Each wreck bike's hull where it is nearest the car, and the wreck bikes' strikes on its
+        // hull, naming wreck bike `w` after the planes (S510).
+        let placed: Vec<(usize, crate::wreck_plane::Hull)> = wreck_hulls
+            .iter()
+            .enumerate()
+            .filter_map(|(w, h)| {
+                let mut h = h.clone()?;
+                h.at.0[3] = crate::nearest_copy(&*ground, from, h.at.0[3]);
+                Some((w, h))
+            })
+            .collect();
+        let wrecks: Vec<(usize, flight_search::Knock<'_>)> = placed.iter().map(|(w, h)| (*w, h.knock())).collect();
+        let on_me: Vec<contact::Contact> = downed
+            .iter()
+            .enumerate()
+            .flat_map(|(w, d)| d.on_cars.get(own).into_iter().flatten().map(move |e| (w, *e)))
+            .map(|(w, e)| contact::Contact { other: Some(n + w), point: crate::nearest_copy(&*ground, from, e.point), ..e })
+            .collect();
+        if !c.parked.awake() && wrecks.is_empty() && on_me.is_empty() {
             continue;
         }
-        let theirs = {
+        let (theirs, on_wrecks) = {
             let hulls: Vec<(usize, flight_search::Knock<'_>)> = fleet
                 .iter()
                 .enumerate()
@@ -2761,11 +2842,14 @@ pub fn frames_together_props_in(
                     Some((k, flight_search::Knock { mesh: h.mesh, to_world, centre, radius, velocity: f.flight.body.velocity, capacity: h.capacity }))
                 })
                 .collect();
-            c.search_among(&mut *ground, dt, &mirrors, &hulls)
+            // Its own rays on a hull reach its hit listener, which wakes it (S489; S510 asleep too).
+            c.search_with_wrecks(&mut *ground, dt, &mirrors, n, &hulls, &wrecks, &on_me)
         };
-        // Its own rays on a plane's hull reach its hit listener, which wakes it (S489).
-        if !theirs.is_empty() {
-            c.struck();
+        if !c.stepped {
+            continue;
+        }
+        for (w, ms) in on_wrecks {
+            car_hits[w].extend(ms.into_iter().map(|e| contact::Contact { other: Some(body), ..e }));
         }
         for (k, ms) in theirs {
             let first = fleet[k].met.as_deref().map_or(0, |m| m.vehicles.len()) + n - 1;
@@ -2799,6 +2883,17 @@ pub fn frames_together_props_in(
             let near = d.bike.origin();
             heads[w].extend(mirrors.into_iter().map(|e| contact::Contact { other: Some(plane), point: crate::nearest_copy(&*ground, near, e.point), ..e }));
         }
+    }
+    // Then the cars' (S510), which search after the planes: each names the car by its place among
+    // the wreck bike's cars, after its planes.
+    for (w, hits) in car_hits.into_iter().enumerate() {
+        let d = &downed[w];
+        let plane = d.bike.struck.struck.len() + d.planes.len();
+        let near = d.bike.origin();
+        heads[w].extend(hits.into_iter().filter_map(|e| {
+            let k = d.cars.iter().position(|&p| Some(p) == e.other)?;
+            Some(contact::Contact { other: Some(plane + k), point: crate::nearest_copy(&*ground, near, e.point), ..e })
+        }));
     }
     for (d, mut list) in downed.iter_mut().zip(heads).filter(|(_, h)| !h.is_empty()) {
         let r = &mut d.bike.record;
@@ -3069,7 +3164,23 @@ impl Together<'_, '_> {
         let flown: Vec<crate::rider_contact::Flown> = self.fleet.iter().enumerate().map(|(j, f)| f.flight.flown(j, from, &*self.ground.0)).collect();
         let mut planes: Vec<crate::prop_contact::Pushed> =
             flown.iter().map(|f| crate::prop_contact::Pushed { collection: 0, object: 0, collider: f.collider, body: f.body, mass: f.mass }).collect();
+        // The downed wreck bikes' bodies after the planes' (S510), each the copy nearest the car.
+        let shifts: Vec<Vf> = self.downed.iter().map(|d| crate::nearest_copy(&*self.ground.0, from, self.props[d.place].body.position).sub(self.props[d.place].body.position)).collect();
+        c.wrecks = self
+            .downed
+            .iter()
+            .zip(&shifts)
+            .map(|(d, &s)| {
+                let mut p = self.props[d.place].clone();
+                (p.body.position, p.body.last_position) = (p.body.position.add(s), p.body.last_position.add(s));
+                p
+            })
+            .collect();
         call(c, &mut self.props[c.place], &mut planes, &mut *self.ground.0, self.tables);
+        for ((d, s), mut p) in self.downed.iter().zip(shifts).zip(std::mem::take(&mut c.wrecks)) {
+            (p.body.position, p.body.last_position) = (p.body.position.sub(s), p.body.last_position.sub(s));
+            (self.props[d.place].collider, self.props[d.place].body) = (p.collider, p.body);
+        }
         for ((f, by), fly) in flown.into_iter().zip(&planes).zip(self.fleet.iter_mut()) {
             fly.flight.pushed(&crate::rider_contact::Flown { collider: by.collider, body: by.body, mass: by.mass, ..f });
         }
