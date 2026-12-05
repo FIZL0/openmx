@@ -572,7 +572,7 @@ impl Sim {
             // The parked cars step in the plane's world (S489). A car woken by this frame's searches
             // steps in it and may sleep after it (S510): R53's oracle sets the controller's woken word
             // (car +0x50 +0x1b0, which holds off the rest test 0x15b400) in the enable, but each
-            // substep clears it (0x15af5c), so the truck woken on row 361 by its own rays sleeps on it.
+            // substep clears it (0x15af5c), so a truck woken in a frame sleeps on it (R53's row 361).
             for (p, _) in self.parked_cars.iter_mut().zip(&wrecked_cars).filter(|(_, s)| **s) {
                 p.struck();
             }

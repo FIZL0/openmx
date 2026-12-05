@@ -3578,7 +3578,9 @@ impl InPlane {
         curve: &CurveTable,
         call: impl FnOnce(&mut dyn crate::biplane::Dynamics),
     ) {
-        // The planes' bodies, then the wreck bikes' (S510), its resolve's other sides.
+        // The planes' bodies, then the wreck bikes' (S510), its resolve's other sides. The wreck
+        // bikes' entries name `1 + w` (InPlane::search_with_wrecks), so they come with one plane.
+        debug_assert!(self.wrecks.is_empty() || planes.len() == 1, "wreck bikes on a car's resolve with {} planes", planes.len());
         let mut others = Vec::with_capacity(planes.len() + self.wrecks.len());
         others.extend(planes.iter().cloned());
         others.append(&mut self.wrecks);

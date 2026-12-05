@@ -137,7 +137,7 @@ What the Sim missed:
 The fix:
 
 - Plane lane: each parked car now searches every tick, asleep too, against the plane's hull and each
-  downed wreck bike's hull (`InPlane::search_among` in car.rs; `frame_met` in flight.rs). Its strikes
+  downed wreck bike's hull (`InPlane::search_with_wrecks` in car.rs; `frame_met` in flight.rs). Its strikes
   wake it.
 - Its mirrors go on the wreck bike's list after the plane's.
 - The wreck bike's mirrors on the car (`InWorld::on_cars` in wreck_plane.rs) go on the car's list
