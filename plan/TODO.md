@@ -28,7 +28,6 @@ Prefixes: `D` disc · `R` decompilation · `C` the frame and captures · `F` ari
 
 ### Critical: flaky tests and breakages, side by side with the work below
 
-- [ ] **T23** (follow-up, critical) make the test `a_texture_keeping_its_coverage_is_made_off_the_frame` robust: it failed under load in S511's merge gate and passed alone. Find what it races (wall-clock time, shared ports or files, other processes) and remove that, rather than widening a timeout (filed 2026-12-05) | test: a_texture_keeping_its_coverage_is_made_off_the_frame
 ### Next: the buggy and monster truck fixes, side by side
 
 - [~] **P400** B61 phone check (skipped then): on the iPhone 15 Pro, now on omarchy-desktop's USB, install main's build, open the mod store and read the app log: no 'mod store: no runtime for a job' line means B61's fix holds BLOCKED: DECIDE: P400 landed only part of its work "B61 phone check (skipped then): on the iPhone 15 Pro, now on…" (what landed: journal: B61's iPhone check of the mod store; journal: trick packs have no store picture; name the phone's; B61's iPhone check: main's build (974a01bff, 6170) o), and nothing is filed for what it left undone. What now? [File the rest as a task (recommended) / Start it again / Tick it done] (asked 2026-12-05 05:09)
