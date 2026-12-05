@@ -139,6 +139,22 @@ impl crate::Sim {
         let r = if i == 0 { rider } else { &mut others[i - 1].rider };
         cars_back(r, parked_cars);
     }
+
+    /// [`Sim::parked_back`] for the riders a flown plane's lane steps (S510c): each car a bone struck
+    /// woken by its struck listener's enable in the plane's world ([`crate::car::Parked::struck_in_plane`]),
+    /// its driven word set for its next controls step.
+    pub(crate) fn parked_back_in_plane(&mut self, i: usize) {
+        if self.parked_cars.is_empty() {
+            return;
+        }
+        let crate::Sim { rider, others, parked_cars, .. } = self;
+        let r = if i == 0 { rider } else { &mut others[i - 1].rider };
+        for c in std::mem::take(&mut r.ride.parked) {
+            if let (true, Some(p)) = (c.struck, parked_cars.get_mut(c.car)) {
+                p.struck_in_plane();
+            }
+        }
+    }
 }
 
 /// **`parked_cars` lent to `r`'s downed bones for the frame** ([`crate::Sim::lend_parked`]), car

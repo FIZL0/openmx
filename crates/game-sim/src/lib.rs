@@ -1170,7 +1170,8 @@ impl Sim {
             self.rng_back(i, kept);
             self.props_put_back_on(i, frame.respawned);
             self.props_back(i);
-            self.parked_back(i);
+            // Its bones' strikes come after the parked cars' controls steps (S510c).
+            self.parked_back_in_plane(i);
             self.think(i, dt, world);
             self.dust_frame(i, dt);
             self.race_bike(i, c.clutch);

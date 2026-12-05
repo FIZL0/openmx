@@ -3404,6 +3404,17 @@ impl Parked {
         self.machine.body.enabled = true;
     }
 
+    /// **The struck listener in a flown plane's world** (S489a, S510c): the enable wakes its body and
+    /// sets its driven word, which its next controls step reads before the plane lane's preforce
+    /// clears it ([`InPlane::preforce_among`]). So a strike after its controls step (R53's row 385:
+    /// P2's thrown rider's bones, from the rider's physics update `0x30f6e0` after the node's step,
+    /// through the listener `0x15ad40`) drives its next tick's controls with nobody's pedals, the
+    /// brakes off, as the plane's strike before them drives its own tick's.
+    pub fn struck_in_plane(&mut self) {
+        self.struck();
+        self.machine.controls.driven = true;
+    }
+
     /// Its body as a bike's resolve pushes it ([`Machine::flown`]).
     pub fn flown(&self, seat: usize, from: Vf, world: &dyn crate::world::World) -> crate::rider_contact::Flown {
         self.machine.flown(seat, &self.collision, from, world)
@@ -3616,8 +3627,7 @@ impl InPlane {
     /// frame it is struck its controls drive with nobody's pedals: the brakes off, the engine's
     /// torque reaching the rear tires. On a frame it is not struck they brake again.
     pub fn struck(&mut self) {
-        self.parked.struck();
-        self.parked.machine.controls.driven = true;
+        self.parked.struck_in_plane();
     }
 
     /// Its preforce listener, with the frame's `dt`: the controls step, then the driven word a strike
