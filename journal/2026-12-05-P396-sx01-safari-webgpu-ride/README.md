@@ -8,7 +8,7 @@ The ride ran on openmx.dev (v0.23.0, 3cc23c3), which has the fix. beta.openmx.de
 
 - Checked the two sites.
   - beta.openmx.dev: 998d107, no fix.
-  - openmx.dev: v0.23.0 3cc23c3, has the fix. Rode on https://openmx.dev/?fps.
+  - openmx.dev: v0.23.0 3cc23c3, has the fix (`git merge-base --is-ancestor c2e81f096 3cc23c3` is true). Rode on https://openmx.dev/?fps.
 - Phone was on omarchy-desktop over USB (05ac:12a8, usbmuxd active).
 - Locked the phone with iFizBox `tools/ui-15.sh lock P396`, then opened the URL with `ui-15.sh P396 open`.
 - "Play in your browser" opened the file picker at On My iPhone > openMX. mxu.iso was already there from 11-21, so nothing was pushed. Picked it.
@@ -18,7 +18,7 @@ The ride ran on openmx.dev (v0.23.0, 3cc23c3), which has the fix. beta.openmx.de
   - Down (1570,785), then Cross for Race.
   - Cross on Los Angeles (sx01, 1 of 24).
   - Cross on Start Race (3 laps, 4 riders).
-- The race loaded in under 30 s.
+- The race was on screen at the next screenshot, 30 s after Start Race.
 - Rode two 40 s gas holds (GAS at 2187,880), with a wreck. The picture kept drawing.
 - Read the page log with `ios webinspector eval --timeout=30 1 "openmxLog.lines.join(String.fromCharCode(10))"`.
   - Without `--timeout=30` it failed with "timed out waiting for Web Inspector pages".
@@ -28,8 +28,8 @@ The ride ran on openmx.dev (v0.23.0, 3cc23c3), which has the fix. beta.openmx.de
 
 - "renderer: gpu, webgpu".
 - "gpu: apple (BrowserWebGpu) into a Bgra8Unorm canvas (webgpu)".
-- Race start: "pads: 1P: Touch controls" at 171585 ms, music at 171624 ms.
-- Nothing after that over about 80 s of riding.
+- The last lines, "pads: 1P: Touch controls" at 171585 ms and music at 171624 ms, line up with pressing Start Race (page start 10:34:03Z + 171.6 s ≈ 10:36:55Z). No log line marks the race itself; the screenshots do (race on screen about 30 s after Start Race).
+- The log was read twice: after the first 40 s gas hold (~10:37:40Z) and after the second (~10:38:30Z, page time ~265 s). Both reads end at 171624 ms, so about 90 s of riding added no line. The log stays quiet in a good ride, so the screenshot taken just before the second read (mid-wreck, LAP 1/3) is what shows the worker was still drawing.
   - No "gpu: validation error".
   - No "webgpu failed in a ride".
   - No "page loaded again".
