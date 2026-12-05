@@ -56,6 +56,8 @@ last=$(git describe --tags --abbrev=0 --match 'v[0-9]*' 2>/dev/null || true)
 [ -z "$notes" ] || [ -f "$notes" ] || { echo "no such notes file: $notes" >&2; exit 1; }
 command -v zip >/dev/null || { echo "zip missing: sudo pacman -S zip" >&2; exit 1; }
 command -v jq >/dev/null || { echo "jq missing: sudo pacman -S jq" >&2; exit 1; }
+# B75: without gh the "already released?" check passes silently and the upload fails only after every build
+[ -n "$dry" ] || command -v gh >/dev/null || { echo "gh missing from PATH (mise's shims?): the release lists and uploads with it" >&2; exit 1; }
 sdk=${OPENMX_IOS_SDK:-$HOME/.local/share/hst-ios/iPhoneOS.sdk}
 [ -d "$sdk" ] || { echo "no iOS SDK at $sdk (the release carries openmx-ios.ipa): run tools/ios-sdk.py Xcode.xip" >&2; exit 1; }
 macsdk=${OPENMX_MACOS_SDK:-$HOME/.local/share/hst-ios/MacOSX.sdk}
