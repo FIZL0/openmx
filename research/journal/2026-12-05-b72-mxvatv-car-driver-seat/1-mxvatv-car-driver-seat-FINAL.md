@@ -88,4 +88,6 @@ Task B72. 2026-12-05.
 
 - F101: the driver leans with the steer (SLUS-21104's phase rule).
 
+- F102: the buggy, golf cart and sandrail play SLUS-21104's own steer clips.
+
 Next: golf cart and sandrail need their own steer clips (`Golf_steer`, `SandRail_steer`) off the MX vs. ATV disc before they can sit this way.
