@@ -202,10 +202,14 @@ fn big_textures_are_made_off_the_frame(leaves: Surface) {
     let mut ride = Ride::new(gpu, assets, &[Placement { model: "billboard".into(), ..at(0.0, 0.0, 30.0) }], vec![]);
     let (first, (_, _, textures), frames) = ride.back();
     println!("first frame back: {textures} of {TILES} textures in {:?}; all back in {frames} frames", first.upload_time);
-    assert!(textures < TILES, "the first frame back made all {TILES} textures' kept levels in the frame, {:?}", first.upload_time);
-    assert!(
-        first.upload_time < LAZY_UPLOADS_A_FRAME * 10,
-        "the first frame back spent {:?} uploading, the budget {LAZY_UPLOADS_A_FRAME:?}",
+    // T23: what is counted, not the clock. The first upload of a frame always goes, so a frame that
+    // made a texture's levels itself uploaded at least one; with every one asked of the thread, the
+    // first frame back uploads none (they come in later frames). Its upload time is wall-clock and
+    // went to 51 ms under a loaded gate (copying the textures for the thread, preempted), so it is
+    // only printed.
+    assert_eq!(
+        textures, 0,
+        "the first frame back made {textures} of {TILES} textures' levels in the frame, {:?} (budget {LAZY_UPLOADS_A_FRAME:?})",
         first.upload_time
     );
 }
