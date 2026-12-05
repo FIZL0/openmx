@@ -1403,4 +1403,136 @@ mod split_contact {
         assert!(!inside, "seat 0's quad drove into seat 1's");
         assert!(pushed > still + 5.0, "seat 1's quad moved {pushed} ft along seat 0's way (with no hulls {still})");
     }
+
+    /// S515: split screen's plane lanes sleep a parked car woken in a frame on that frame, as a lone
+    /// Sim's plane lane does since S510 (R53's oracle: the original's sleep test reads only the
+    /// car's step, not whether it was awake before). R53's shape on the flat: a lone Sim's player 1
+    /// flies the disc's biplane 100 ft off while player 2's rider wrecks on the way to the disc's
+    /// truck (tick 4) and the wreck bike tumbles into its tail, as R53's lone-Sim ride
+    /// (c16_fly.rs's `r53_ride`) has it. The same ride in split screen, with a lone plane (seat 0
+    /// flies, seat 1 wrecks) and with two flown together (seats 0 and 1 fly, seat 2 wrecks), has the
+    /// truck awake on the same ticks as the lone Sim's, and asleep on the rest.
+    #[test]
+    fn split_screens_plane_lanes_sleep_the_truck_on_a_lone_sims_ticks() {
+        use game_render::disc::Disc;
+        use game_sim::bike_col::{self, BikeCol};
+        use game_sim::flight_search::{self, Rays};
+        let Ok(mut disc) = Disc::open_configured() else {
+            eprintln!("skipped: no disc configured");
+            return;
+        };
+        let res = disc.res("Tracks\\free09_ss_2.res").expect("the split track's archive");
+        let read = |name: String| res.read_suffix(&name).unwrap_or_else(|e| panic!("{e}"));
+        let col = std::sync::Arc::new(
+            BikeCol::load(&read(bike_col::rays_file(bike_col::MODEL)), &read(bike_col::shape_file(bike_col::MODEL)))
+                .expect("the bike's collision files"),
+        );
+        let archives: Vec<String> = disc.entries().iter().map(|e| e.name.clone()).filter(|n| n.to_ascii_lowercase().ends_with(".res")).collect();
+        let phy = archives.iter().filter(|n| n.to_ascii_lowercase().starts_with("bike\\")).find_map(|b| disc.res(b).ok()?.read_suffix("race125p.phy").ok()).expect("race125p.phy");
+        let tables = game_sim::ride::Tables::build();
+        let phy = game_sim::phy::Phy::read_bytes(&phy, &tables.curve);
+        let name = disc.entries().iter().find(|e| e.name.eq_ignore_ascii_case("machine.res")).expect("machine.res").name.clone();
+        let machines = disc.res(&name).expect("machine.res");
+        let plane = game_sim::phy::Plane::read_bytes(&machines.read_suffix(game_sim::phy::BIPLANE_PHY).expect("biplane.phy"));
+        let rays = game_sim::track::Rays::parse(&machines.read_suffix(flight_search::BIPLANE_RAYS).expect("biplanem.col")).expect("its rays");
+        let hull = game_sim::track::Mesh::parse(&machines.read_suffix(game_sim::flight::HULL).expect("biplanef.col")).expect("its hull");
+        let flight = |x: f32| {
+            let mut f = game_sim::flight::Flight::new(&plane).with_rays(Rays::of(&rays)).with_hull(hull.clone());
+            f.place(Vf::new(x, 4.0, -10.0, 1.0), Vf::new(0.0, 0.0, 1.0, 0.0), &tables.acos);
+            f.body.velocity = Vf::new(0.0, 0.0, 40.0, 1.0);
+            f
+        };
+        let spots = crate::vehicle::in_play(b"[Machines]\nNumberOfMachines = 1\n[Machine1]\nType = Monster\nPosition = 0, 5, 25\nDirection = 0, 0, 1\n");
+        let mut suffixed = |s: &str| archives.iter().find_map(|n| disc.res(n).ok()?.read_suffix(s).ok()).unwrap_or_else(|| panic!("no {s}"));
+        let (wreck_bike, thrown) = (suffixed("wreckbike.phy"), suffixed("mrider.phy"));
+        let rider = |x: f32| {
+            let mut sim = Sim::new(0x515);
+            std::sync::Arc::make_mut(&mut sim.phy).collisions = phy.collisions;
+            let mounts = game_sim::stock::mounts(&sim.phy);
+            sim.rider = Rider::new(&sim.phy, mounts, Vf::new(x, 1.0, 0.0, 1.0), game_sim::stock::FACING, Default::default());
+            sim.rider.carries_bike_col(std::sync::Arc::clone(&col));
+            let (part, wrecks) = (game_sim::phy::Part::read_bytes(&wreck_bike, "PhysicsPart1"), game_sim::phy::Wrecks::read_bytes(&thrown));
+            sim.rider.carries_wreck(part, wrecks, game_sim::ride::WRECK_INERTIA);
+            // Off while the bike settles and sets off; on for the strike (the wrecking rider's only).
+            sim.rider.sense.wrecks_enabled = false;
+            sim
+        };
+        const TICKS: usize = 90;
+        // Per tick: whether the wrecking rider is down, the truck's z and whether it is awake.
+        type Track = Vec<(bool, f32, bool)>;
+        // The lone Sim: player 1 flies (its bike stands 100 ft off), player 2 wrecks.
+        let lone_sim = |speed: f32| -> Track {
+            let mut world = Flat::default();
+            let mut sim = rider(100.0);
+            let other = rider(0.0).rider;
+            sim.add_player((*sim.phy).clone(), other);
+            let in_play = crate::vehicle::InPlay::settled(&spots, &[false], &mut |n| machines.read_suffix(n).ok(), &mut world, &tables);
+            assert_eq!(in_play.len(), 1, "the truck is parked");
+            in_play.fresh().hand_to(&mut sim, &[Kind::Bike, Kind::Bike]);
+            assert_eq!(sim.parked_cars.len(), 1, "the lone Sim holds the truck");
+            let pads = [Report::idle(); PADS];
+            let controls = sim.poll(DT, &pads);
+            sim.step(DT, &controls, &mut world);
+            sim.plane = Some(flight(100.0));
+            sim.others[0].rider.ride.chassis.vel = Vf::new(0.0, 0.0, speed, 0.0);
+            let mut track = Vec::new();
+            for t in 0..TICKS {
+                sim.others[0].rider.sense.wrecks_enabled = t >= 4;
+                let controls = sim.poll(DT, &pads);
+                sim.step(DT, &controls, &mut world);
+                assert!(sim.plane.is_some(), "tick {t}: player 1 flies on");
+                let p = &sim.parked_cars[0];
+                track.push((sim.others[0].rider.crash.is_some(), p.machine.body.position.z(), p.awake()));
+            }
+            track
+        };
+        // Split screen: `fliers` seats fly 100 ft off to either side, the last seat wrecks.
+        let split_ride = |fliers: usize, speed: f32| -> Track {
+            let xs = [100.0, -100.0];
+            let mut sims: Vec<Sim> = xs[..fliers].iter().map(|&x| rider(x)).collect();
+            sims.push(rider(0.0));
+            let me = fliers;
+            let mut world = split(sims);
+            let in_play = crate::vehicle::InPlay::settled(&spots, &vec![false; me + 1], &mut |n| machines.read_suffix(n).ok(), &mut world.place, &tables);
+            for s in &mut world.seats {
+                s.garage.in_play = in_play.fresh();
+            }
+            world.simulate(DT, Input::default(), &mut Default::default());
+            // The garage takes the flight as online's follows a seat's (N17).
+            for (s, &x) in world.seats.iter_mut().zip(&xs[..fliers]) {
+                s.sim.plane = Some(flight(x));
+                s.garage.follow(&s.sim);
+                s.sim.plane = None;
+            }
+            world.seats[me].sim.rider.ride.chassis.vel = Vf::new(0.0, 0.0, speed, 0.0);
+            let mut track = Vec::new();
+            for t in 0..TICKS {
+                world.seats[me].sim.rider.sense.wrecks_enabled = t >= 4;
+                world.simulate(DT, Input::default(), &mut Default::default());
+                for i in 0..fliers {
+                    assert!(world.seats[i].garage.flight_flown().is_some(), "tick {t}: seat {i} flies on");
+                }
+                let s = &world.seats[me].sim;
+                let p = &s.parked_cars[0];
+                track.push((s.rider.crash.is_some(), p.machine.body.position.z(), p.awake()));
+            }
+            track
+        };
+        let woken = |track: &Track| track.iter().enumerate().filter(|(_, t)| t.2).map(|(k, _)| k).collect::<Vec<_>>();
+        // At 25 and 35 ft/s the wreck bike's later taps wake the truck and it steps to rest in the
+        // same frame: with S487's rule a lone plane's truck was awake on ticks [25, 26, 27, 29, 31]
+        // and [15, 17, 19], a lone Sim's on [25, 26, 27] and [15]. At 60 ft/s it is shoved and
+        // sleeps some ticks later (the same with or without the rule).
+        for speed in [25.0, 35.0, 60.0] {
+            let (sim, lone, together) = (lone_sim(speed), split_ride(1, speed), split_ride(2, speed));
+            println!("{speed} ft/s: truck awake on ticks {:?} in a lone Sim, {:?} beside a lone plane, {:?} beside two", woken(&sim), woken(&lone), woken(&together));
+            let from = sim.iter().position(|t| t.0).expect("the lone Sim's player 2 wrecks");
+            assert_eq!(lone.iter().position(|t| t.0), Some(from), "{speed} ft/s: beside a lone plane the rider wrecks on the lone Sim's tick");
+            assert_eq!(together.iter().position(|t| t.0), Some(from), "{speed} ft/s: beside two planes the rider wrecks on the lone Sim's tick");
+            assert!(!woken(&sim).is_empty(), "{speed} ft/s: the wreck bike never woke the lone Sim's truck");
+            assert!(woken(&sim).last() < Some(&(TICKS - 1)), "{speed} ft/s: the lone Sim's truck never went back to sleep");
+            assert_eq!(woken(&lone), woken(&sim), "{speed} ft/s: beside a lone plane the truck is awake on other ticks than in a lone Sim");
+            assert_eq!(woken(&together), woken(&sim), "{speed} ft/s: beside two planes the truck is awake on other ticks than in a lone Sim");
+        }
+    }
 }
