@@ -1,0 +1,58 @@
+openmx 0.23.0 (974a01bff build 6170, native sim) on iOS, memory 3 MB, 6652 MB left before iOS closes the app
+ios: the screen up to 120 fps, low power mode off, thermal state nominal
+audio: read hint false, other audio playing false
+ios: audio session AVAudioSessionCategoryPlayback with options 0x1, active, other audio false
+iOS UIApplicationWillEnterForegroundNotification, memory 8 MB, 6647 MB left before iOS closes the app
+iOS UIApplicationDidBecomeActiveNotification (0 controllers)
+audio: read hint false, other audio playing false
+audio: UIApplicationDidBecomeActiveNotification (Active): other audio false, restart 0
+ios: system gestures deferred on bottom, top, left, right, home indicator shown
+ios: holding Landscape
+textures: 512 px at most (a phone's)
+front end: settings in /private/var/mobile/Containers/Data/Application/A6FB6EC1-DC4A-4354-895C-91DE864E4486/Documents
+music: 13 songs from disc and folder and mod; your own .wav files go in /private/var/mobile/Containers/Data/Application/A6FB6EC1-DC4A-4354-895C-91DE864E4486/Documents/music
+sound: through an AudioQueue
+music: songs from MX Unleashed (13)
+camera: the Camera page lists ["Race Cam 1", "Race Cam 2", "Freestyle Cam", "Slot Cam"] and ["Flight Cam 1", "Flight Cam 2", "Slot Cam"]
+camera: the Camera page lists the helicopter's ["Aero Cam 1", "Aero Cam 2", "Slot Cam"]
+camera: the Camera page lists the cars' [(Buggy, ["Race Cam 1", "Race Cam 2", "Freestyle Cam", "Slot Cam"]), (Monster, ["Race Cam 1", "Race Cam 2", "Freestyle Cam", "Slot Cam"]), (Baja, ["Race Cam 1", "Race Cam 2", "Freestyle", "Slot Cam"])]
+garage: 54 bikes, 80 riders; seat 1 rides 125sx on race125p as thq1
+mods: 0 tracks, 2 worlds
+mods: 2 tracks with no picture of their own, and this build takes no stills: world_mxvatv, world_ultra
+music: playing disc:newroot
+gpu: Apple A17 Pro GPU (Metal) into a Bgra8Unorm surface, Fifo
+pad: none found — the menus are on the keyboard (arrows, Space, Return, Escape)
+ios: the screen at 60 fps
+menu rate: at rest, 30 fps
+ios: the screen at 30 fps
+1P: Touch pad (gamepad/16) — the menus and the first seat are its
+menu rate: up to the asked rate (60)
+ios: the screen at 60 fps
+menu rate: at rest, 30 fps
+ios: the screen at 30 fps
+menu rate: up to the asked rate (60)
+ios: the screen at 60 fps
+menu rate: at rest, 30 fps
+menu rate: up to the asked rate (60)
+menu rate: at rest, 30 fps
+ios: the screen at 30 fps
+menu rate: up to the asked rate (60)
+ios: the screen at 60 fps
+menu rate: at rest, 30 fps
+ios: the screen at 30 fps
+menu rate: up to the asked rate (60)
+ios: the screen at 60 fps
+menu rate: at rest, 30 fps
+ios: the screen at 30 fps
+menu rate: up to the asked rate (60)
+ios: the screen at 60 fps
+menu rate: at rest, 30 fps
+ios: the screen at 30 fps
+menu rate: up to the asked rate (60)
+ios: the screen at 60 fps
+menu rate: at rest, 30 fps
+ios: the screen at 30 fps
+menu rate: up to the asked rate (60)
+ios: the screen at 60 fps
+menu rate: at rest, 30 fps
+ios: the screen at 30 fps
