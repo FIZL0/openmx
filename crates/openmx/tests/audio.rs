@@ -3146,7 +3146,8 @@ fn b89_a_failed_or_stalled_stream_is_opened_again() {
     }
     assert_eq!(wakes, [0, 20, 40], "opened at once, then a second apart");
     assert!(kept.sound.as_ref().is_some_and(|s| !s.failed));
-    // stalled: pulling nothing for two seconds
+    // stalled: it pulled, then nothing for two seconds
+    pull();
     let mut stalled_at = None;
     for wake in 0..60 {
         if kept.tend(false, || Ok(fake(false))) {
@@ -3154,7 +3155,27 @@ fn b89_a_failed_or_stalled_stream_is_opened_again() {
             break;
         }
     }
-    assert_eq!(stalled_at, Some(39), "taken for dead after 40 still wakes");
+    assert_eq!(stalled_at, Some(40), "taken for dead after 40 still wakes");
+    // the new one never pulls (a paused sink): left alone, not opened every two seconds
+    for _ in 0..200 {
+        assert!(!kept.tend(false, || unreachable!("a stream that never pulled is not a stall")));
+    }
+}
+
+/// B89: the menu's loop put in shorter than the place the last one had reached plays from its
+/// start rather than reading past its end.
+#[test]
+fn b89_a_shorter_menu_loop_plays_from_its_start() {
+    let mut mixer = Mixer::new(Music::new(Vec::new(), 1));
+    mixer.menu_music = Some(tone(9000.0, 1.0));
+    mixer.front_end = true;
+    let mut out = vec![0i16; 2048];
+    for _ in 0..30 {
+        mixer.render(&mut out);
+    }
+    mixer.menu_music = Some(tone(9000.0, 0.01));
+    mixer.render(&mut out);
+    assert!(b89_peak(&out) > 1000, "the short loop sounds: peak {}", b89_peak(&out));
 }
 
 /// B89: the device's own stream, taken for failed, is closed and a new one pulls the mix.

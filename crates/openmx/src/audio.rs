@@ -4530,13 +4530,16 @@ pub struct KeptOpen<S: Opened> {
     pub sound: Option<S>,
     wait: u32,
     last_pulled: u64,
+    /// What the stream had pulled when it opened.
+    opened_at: u64,
     still_for: u32,
     said: bool,
 }
 
 impl<S: Opened> KeptOpen<S> {
     pub fn new(sound: S) -> KeptOpen<S> {
-        KeptOpen { last_pulled: sound.pulled(), sound: Some(sound), wait: 0, still_for: 0, said: false }
+        let at = sound.pulled();
+        KeptOpen { last_pulled: at, opened_at: at, sound: Some(sound), wait: 0, still_for: 0, said: false }
     }
 
     /// Each wake of the keeping thread: `standing_still` while the stream is paused on purpose (no
@@ -4546,7 +4549,9 @@ impl<S: Opened> KeptOpen<S> {
             let pulled = s.pulled();
             self.still_for = if pulled != self.last_pulled || standing_still { 0 } else { self.still_for + 1 };
             self.last_pulled = pulled;
-            let stalled = self.still_for >= STALL_WAKES;
+            // a stream that never pulled since it opened is a device not pulling yet (a paused
+            // sink), not a cut stream: it is left alone, not opened again every two seconds
+            let stalled = self.still_for >= STALL_WAKES && pulled != self.opened_at;
             if !s.broken() && !stalled {
                 return false;
             }
@@ -4563,6 +4568,7 @@ impl<S: Opened> KeptOpen<S> {
             Ok(s) => {
                 println!("sound: the device stream is open again");
                 self.last_pulled = s.pulled();
+                self.opened_at = self.last_pulled;
                 self.still_for = 0;
                 self.sound = Some(s);
                 self.said = false;
@@ -4667,7 +4673,7 @@ impl DeviceSound {
                 // second), and the stream opened again by the thread keeping it
                 move |e| {
                     if !fails.failed.swap(true, std::sync::atomic::Ordering::Relaxed) {
-                        println!("sound: {e}");
+                        eprintln!("sound: {e}");
                     }
                 },
                 None,
