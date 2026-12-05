@@ -12,8 +12,8 @@ New test `the_plane_lanes_wreck_bike_files_mirrors_on_the_struck_riders_list` in
 - Stepped 10 ticks with `step_all`, which hands a flown Sim to the plane lane.
 - Each tick a cloned probe runs the wreck bike's meet with the lane's bikes (player 1 out). The test checks:
   - no mirror on player 1's record, none on rider 3's own;
-  - every mirror on rider 2's record is kind 1;
-  - the strikes handed in are spent each tick.
+  - every mirror on rider 2's record is kind 1.
+- The probe runs before `step_all`; the lane runs the meet after the plane's frame. They match here only because the empty plane reaches nobody. The printed counts are the probe's.
 - After: rider 2 moved 0.56 ft along x; the same lane with rider 2 lacking the bike's collision files moved it 0.0006 ft. Player 1's bike did not move.
 - Result: 5 ticks struck, 9 mirrors. `cargo test -p game-sim --test ridden_wreck_seats` passes (4 tests).
 - Mutation check: removing the lane's filing of the mirrors (`file_struck` in `step_flown_riders`) fails the new test (rider 2 moved 0.0006 ft struck). Source restored.

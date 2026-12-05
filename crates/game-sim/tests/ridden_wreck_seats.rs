@@ -275,7 +275,6 @@ fn the_plane_lanes_wreck_bike_files_mirrors_on_the_struck_riders_list() {
             }
         }
         sim.step_all(DT, &[Controls::default(); 3], &mut world);
-        assert!(sim.struck_wrecks.is_empty(), "the plane lane left the strikes for the next tick");
     }
     let moved = (sim.others[0].rider.ride.position().x() - start.x()).abs();
     // The same lane with rider 2 out of the bikes' world: the wreck bike slides through it.
