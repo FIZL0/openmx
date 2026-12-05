@@ -2741,6 +2741,8 @@ async fn ride(mut args: Args, shell: Option<&mut Shell>) -> Result<Leave, String
     let mut dressed: Vec<world_dress::Dressed> = Vec::new();
     // Pictures drawn, which staggers the far cars' poses (MD28).
     let mut car_pictures = 0u64;
+    // The farthest a world's drawn path car stood from its collision on any picture (B79), in feet.
+    let mut path_car_off = 0.0f32;
     // Tiles dressed mid-ride whose models are still going up, a few a frame, and not drawn till
     // they all are: by dressing index, the models left, and their slow textures' levels being made
     // on a thread of their own (MD28: a tile's at once was a 57 ms frame).
@@ -7038,8 +7040,10 @@ async fn ride(mut args: Args, shell: Option<&mut Shell>) -> Result<Leave, String
             let driven = &world.seats[0].sim.traffic;
             for d in dressed.iter_mut().filter(|d| !d.traffic.cars.is_empty() && !unshown.iter().any(|u| u.0 == d.index)) {
                 let (index, count) = (d.index, d.traffic.cars.len());
-                let woken = |k: usize| world_dress::woken_pose(driven, &cars_before, &car_firsts, index, count, k, blend.0);
-                traffic_at.extend(d.cars_near(shown, &eyes, car_pictures, &mut |p, by| car_ground(place, p, by), &woken));
+                // Every car where the simulation stood its collision (B79), woken or on its path.
+                let posed = |k: usize| world_dress::sim_pose(driven, &cars_before, &car_firsts, index, count, k, blend.0);
+                traffic_at.extend(d.cars_near(shown, &eyes, car_pictures, &mut |p, by| car_ground(place, p, by), &posed));
+                path_car_off = path_car_off.max(world_dress::drawn_off(d, driven, &cars_before, &car_firsts, blend.0));
                 traffic_pose.extend(d.wheel_poses(shown, &eyes, &assets));
             }
         }
@@ -8659,6 +8663,8 @@ async fn ride(mut args: Args, shell: Option<&mut Shell>) -> Result<Leave, String
                 .map(|(g, (_, c))| format!("{g} at {:.0},{:.0}", c.pose.0[3].x(), c.pose.0[3].z()))
                 .collect();
             println!("physics cars: {}", at.join("; "));
+            // And the farthest a drawn path car stood from its collision on any picture (B79).
+            println!("path cars drawn off their collision: {path_car_off:.3} ft");
         }
         for d in &dressed {
             let Some(&Some((first, count))) = car_firsts.get(d.index) else { continue };

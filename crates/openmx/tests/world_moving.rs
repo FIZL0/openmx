@@ -156,3 +156,17 @@ fn a_woken_truck_is_drawn_where_its_body_is() {
     }
 }
 
+/// B79: on a world, free09's flatbed trucks were drawn on the picture's own clock and ground, up to
+/// 2 ft from where the simulation stood their collision, so the user met trailers on the road where
+/// none was drawn. The bike stands by free09's road while the trucks drive past it: every picture's
+/// cab and trailer stand within 0.1 ft of their collision, at the corners of a box round each car's
+/// whole length (the shell's `path cars drawn off their collision` line).
+#[test]
+fn free09s_trucks_are_drawn_on_their_collision() {
+    let Some((said, _)) = ride_tape("mxu_free09", [3048.0, 2319.0, 0.0], 600, tape(600, 0)) else { return };
+    assert!(said.contains("free09: 6 cars"), "free09's six path cars are not in the world:\n{said}");
+    let l = said.lines().find_map(|l| l.strip_prefix("path cars drawn off their collision: ")).unwrap_or_else(|| panic!("no drawn-off line:\n{said}"));
+    let off: f32 = l.trim_end_matches(" ft").parse().expect("a number of feet");
+    assert!(off < 0.1, "a path car was drawn {off:.2} ft from its collision:\n{said}");
+}
+
