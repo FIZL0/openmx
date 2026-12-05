@@ -80,8 +80,10 @@ impl Dressed {
     /// pose but on every [`CARS_FAR_EVERY`]th `picture`. A pose is a function of the clock alone,
     /// so a car posed late is where it would have been: nothing here is the simulation's.
     ///
-    /// A car `woken` answers for (MD153a, [`woken_pose`]) is drawn where it says instead: a
-    /// `HasPhysics` car something struck, where the simulation's body has it.
+    /// A car `woken` answers for is drawn where it says instead, every picture: the shell answers
+    /// for every car with the simulation's pose ([`sim_pose`], B79: its collision's, a woken
+    /// `HasPhysics` car's body's too, MD153a), so the clip's own pose is left for a tile whose cars
+    /// the simulation does not hold, and the first picture before a tick.
     pub fn cars_near(
         &mut self,
         elapsed: f64,
@@ -500,13 +502,35 @@ pub fn moving(w: &WorldMod, edge: game_sim::prop_world::Edge, bike_frame: Option
     out
 }
 
-/// **Where a world's woken car is drawn** (MD153a): car `k` of tile `index`'s [`Dressed::cars_near`],
-/// when it is a `HasPhysics` car whose body is awake in the simulation's `traffic`, at the pose the
-/// simulation gave it, slid `by` of the way from its pose on the tick before (`before`, by car) as a
-/// track's cars are (S81). `None` for every other car — on its path, it is drawn on its clip (MD15) —
-/// and when the tile's count of cars is not the simulation's (`firsts`, [`Moving::car_firsts`]), so a
-/// car is never drawn at another's body. The simulation's cars drive in world feet already.
-pub fn woken_pose(
+/// **How far tile `d`'s drawn path cars stand from their collision** (B79), in feet: the most any
+/// corner of a box 12 ft wide and 90 ft long round each car's origin (free09's trailers' collision
+/// reaches 44 ft back) lies from where the simulation's `traffic` stood the car's mesh, slid `by` of
+/// the way from its pose on the tick before (`before`) as the picture is. 0 when every car is drawn
+/// from the simulation ([`sim_pose`]); cars it cannot answer for are left out.
+pub fn drawn_off(d: &Dressed, traffic: &game_sim::traffic::Traffic, before: &[game_sim::math::Mat4], firsts: &[Option<(usize, usize)>], by: f32) -> f32 {
+    let count = d.traffic.cars.len();
+    let corner = |m: &game_render::mat::M4, x: f32, z: f32| std::array::from_fn::<f32, 3, _>(|c| x * m.0[0][c] + z * m.0[2][c] + m.0[3][c]);
+    let mut off = 0.0f32;
+    for (k, posed) in d.posed.iter().enumerate().take(count) {
+        let (Some(drawn), Some(solid)) = (posed, sim_pose(traffic, before, firsts, d.index, count, k, by)) else { continue };
+        for (x, z) in [(-6.0, -45.0), (6.0, -45.0), (-6.0, 45.0), (6.0, 45.0)] {
+            let (a, b) = (corner(drawn, x, z), corner(&solid, x, z));
+            off = off.max(((a[0] - b[0]).powi(2) + (a[1] - b[1]).powi(2) + (a[2] - b[2]).powi(2)).sqrt());
+        }
+    }
+    off
+}
+
+/// **Where a world's path car is drawn** (B79): car `k` of tile `index`'s [`Dressed::cars_near`] at
+/// the pose the simulation gave it, its collision's, slid `by` of the way from its pose on the tick
+/// before (`before`, by car) as a track's cars are (S81) — a `HasPhysics` car woken (MD153a, where
+/// its body is) or one on its path alike. The picture's
+/// own pose of a car on its clip ([`toy::Path::pose_kept`] on the scene's `f64` clock) drifted from
+/// the simulation's (its `f32` clock, its own ground) by up to 2 ft on free09's trucks, so the rider
+/// met a trailer's collision where none was drawn. `None` when the tile's count of cars is not the
+/// simulation's (`firsts`, [`Moving::car_firsts`]), so a car is never drawn at another's body; the
+/// picture then poses it itself. The simulation's cars drive in world feet already.
+pub fn sim_pose(
     traffic: &game_sim::traffic::Traffic,
     before: &[game_sim::math::Mat4],
     firsts: &[Option<(usize, usize)>],
@@ -520,9 +544,11 @@ pub fn woken_pose(
         return None;
     }
     let g = first + k;
-    traffic.physics.get(g)?.as_ref().filter(|p| p.physical)?;
-    let now = &traffic.cars.get(g)?.pose;
-    let was = before.get(g).unwrap_or(now);
+    // A car not stepped yet stands at the origin as the scene's load left it ([`game_sim::traffic::Car::new`]): the
+    // picture poses it itself until the first tick, and slides from nowhere after it.
+    let unstepped = |m: &game_sim::math::Mat4| *m == game_sim::math::Mat4::IDENTITY;
+    let now = Some(&traffic.cars.get(g)?.pose).filter(|m| !unstepped(m))?;
+    let was = before.get(g).filter(|m| !unstepped(m)).unwrap_or(now);
     let by = by.clamp(0.0, 1.0);
     Some(game_render::mat::M4(std::array::from_fn(|r| {
         std::array::from_fn(|c| {

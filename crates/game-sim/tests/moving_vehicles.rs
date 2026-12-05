@@ -232,3 +232,21 @@ fn a_bike_rolling_into_a_moving_trailers_side_is_pushed() {
     assert!(met.struck > 0, "the bike never met the trailer: {met:?}");
     assert_eq!(met.wreck, None, "a bike rolling into the trailer's side came off");
 }
+
+/// B79: a bike following free09's trailer down the road, its 20 ft/s and starting at 23, 4 ft
+/// behind the back of its collision (the lead-on lip 7 ft past the drawn deck's end, the original's
+/// own mesh), meets nothing for three seconds: the trailer's collision rides with it and leaves
+/// nothing on the road. Started 8 ft inside the lip instead, it strikes the trailer.
+#[test]
+fn a_bike_following_a_moving_trailer_meets_nothing() {
+    let tables = Arc::new(Tables::build());
+    let Some(mut p) = parts(&tables) else { return };
+    let mesh = p.mesh("Tracks\\free09.res", "free_trailera.col");
+    let (c, h) = root(&mesh);
+    println!("free_trailera root centre {c:?} half {h:?}");
+    // Facing +z ahead of the bike, its collision's back (`c - h` in z) 4 ft past the bike's origin.
+    let met = ride(&tables, &p, mesh, (-c[0], 4.0 - (c[2] - h[2])), (0.0, 1.0), 20.0, 23.0);
+    println!("behind the trailer: {met:?}");
+    assert_eq!(met.struck, 0, "the bike met the trailer it followed: {met:?}");
+    assert_eq!(met.wreck, None, "a bike following the trailer came off");
+}
