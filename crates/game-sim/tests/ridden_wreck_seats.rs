@@ -7,10 +7,15 @@
 //!   head of its list, naming the wreck bike's body among the other sides.
 //! - `seat_2s_wreck_bike_pushes_seat_1`: ten ticks of the seats' walk with the strike ride seat 1 off
 //!   where it stood, where the same walk with seat 1 out of the bikes' world leaves it.
+//! - `the_plane_lanes_wreck_bike_files_mirrors_on_the_struck_riders_list` (T22): one Sim with
+//!   player 1 flying and two riders of its own; the downed one's wreck bike strikes the other's bike
+//!   in the plane lane's walk, never player 1's, and the mirrors filed on the struck rider's list
+//!   push it off where it stood.
 
 use game_render::disc::Disc;
 use game_sim::bike_col::{self, BikeCol};
-use game_sim::phy::{Part, Phy, Wrecks};
+use game_sim::flight::Flight;
+use game_sim::phy::{Part, Phy, Plane, Wrecks};
 use game_sim::ride::{Controls, Crash, Tables, WRECK_INERTIA};
 use game_sim::rider::Rider;
 use game_sim::rider_contact::{self, Bump};
@@ -220,4 +225,68 @@ fn seat_2s_wreck_bike_pushes_seat_1() {
     eprintln!("seat 1 moved {a} ft along x struck, {b} ft out of the bikes' world");
     assert!(b < 0.01, "out of the bikes' world it moved {b} ft");
     assert!(a > b + 0.01, "seat 2's wreck bike did not push seat 1: {a} ft");
+}
+
+/// T22 — the plane lane: one Sim with player 1 flying (far above, out of everyone's reach) and two
+/// other riders of its own (the AI riders' places), rider 2 riding at the spawn and rider 3 down 1.5 ft
+/// along x, its wreck bike sliding at rider 2's bike as in [`seats`]. Player 1's bike stands at the
+/// spawn too, out of the bikes' world while it flies. Rider 2 carries the bike's collision files when
+/// `struck_col`. Stepped through [`Sim::step_all`], which hands a flown Sim to its plane lane's walk.
+fn flown_lane(phy: &Phy, col: &Arc<BikeCol>, part: &Part, struck_col: bool) -> Sim {
+    let [mut sim, downed] = <[Sim; 2]>::try_from(seats(phy, col, part, true)).ok().unwrap();
+    let mounts = game_sim::stock::mounts(&sim.phy);
+    let mut riding = Rider::new(&sim.phy, mounts, game_sim::stock::SPAWN, game_sim::stock::FACING, Set::default());
+    riding.sense.wrecks_enabled = false;
+    if struck_col {
+        riding.carries_bike_col(Arc::clone(col));
+    }
+    let p = (*sim.phy).clone();
+    sim.add_player(p, riding);
+    let p = (*sim.phy).clone();
+    sim.add_player(p, downed.rider);
+    let mut plane = Flight::new(&Plane::read_bytes(b""));
+    plane.attitude.flown = true;
+    let s = game_sim::stock::SPAWN;
+    plane.place(Vf::new(s.x(), s.y() + 500.0, s.z(), 1.0), game_sim::stock::FACING, &sim.tables.ride.acos);
+    sim.plane = Some(plane);
+    sim
+}
+
+#[test]
+fn the_plane_lanes_wreck_bike_files_mirrors_on_the_struck_riders_list() {
+    let tables = Tables::build();
+    let Some((phy, col, part)) = disc(&tables) else { return };
+    let mut world = Flat::default();
+    let mut sim = flown_lane(&phy, &col, &part, true);
+    let on = [false, true, true];
+    let (start, first) = (sim.others[0].rider.ride.position(), sim.rider.ride.position());
+    let (mut ticks, mut filed) = (0, 0);
+    for _ in 0..10 {
+        // What the lane's tick of rider 3's wreck bike puts on the records, ahead of the walk.
+        let mut probe = sim.clone();
+        let struck = probe.wreck_meets_riders_on(2, &on, DT, &mut world);
+        if let Some(s) = &struck {
+            assert!(s.mirrors[0].is_empty(), "rider 3's wreck bike struck player 1's bike, out of the world while it flies");
+            assert!(s.mirrors[2].is_empty(), "rider 3's wreck bike struck its own bike");
+            assert!(s.mirrors[1].iter().all(|c| c.kind == 1), "a mirror on rider 2's record is not of kind 1");
+            if !s.mirrors[1].is_empty() {
+                ticks += 1;
+                filed += s.mirrors[1].len();
+            }
+        }
+        sim.step_all(DT, &[Controls::default(); 3], &mut world);
+    }
+    let moved = (sim.others[0].rider.ride.position().x() - start.x()).abs();
+    // The same lane with rider 2 out of the bikes' world: the wreck bike slides through it.
+    let mut out = flown_lane(&phy, &col, &part, false);
+    for _ in 0..10 {
+        assert!(out.clone().wreck_meets_riders_on(2, &on, DT, &mut world).is_none(), "a wreck bike met a bike out of the world");
+        out.step_all(DT, &[Controls::default(); 3], &mut world);
+    }
+    let still = (out.others[0].rider.ride.position().x() - start.x()).abs();
+    eprintln!("ticks rider 3's wreck bike struck rider 2's bike: {ticks}, mirrors: {filed}; rider 2 moved {moved} ft along x struck, {still} ft out");
+    assert!(ticks > 0, "rider 3's wreck bike never struck rider 2's bike in the plane lane");
+    assert!(still < 0.01, "out of the bikes' world rider 2 moved {still} ft");
+    assert!(moved > still + 0.01, "the mirrors filed on rider 2's list did not push it: {moved} ft");
+    assert_eq!(sim.rider.ride.position().to_bits(), first.to_bits(), "player 1's bike moved while it flew");
 }
