@@ -6110,18 +6110,23 @@ fn md262_one_short_of_either_wrecks() {
     let tables = rider::Tables::build();
     let Some((p, wheels)) = the_disc_125(&tables) else { return };
     let (q, set) = md16_pack(&p, true);
-    for (case, back, right, x_at, y_at) in MD262_ENDS.into_iter().filter(|e| e.1) {
-        let name = format!("{} {}", MD262_CASES[case], if right { "right" } else { "left" });
-        // The flip stopped part way over.
-        let (ride, _) = ride_md16(&q, wheels, &tables, set.clone(), &md262_hands(case, back, right, x_at, 230), 400);
+    use game_sim::{air, trick};
+    for (case, back, right, x_at, y_at) in MD262_ENDS {
+        let name = format!("{} {} {}", MD262_CASES[case], if back { "backflip" } else { "front flip" }, if right { "right" } else { "left" });
+        // The flip stopped part way over, well before its clean end.
+        let (ride, _) = ride_md16(&q, wheels, &tables, set.clone(), &md262_hands(case, back, right, x_at, 230.min(y_at - 40)), 400);
         let w = ride.iter().position(|t| t.frame.wreck.is_some()).unwrap_or_else(|| panic!("{name}: a flip stopped short wrecks"));
         let (off, _) = md262_flight(&ride);
         let (pitch, _) = md20_turned(&ride[off - 1..=w]);
-        assert!(-pitch < 5.0, "{name}: short of over: {}°", pitch.to_degrees());
+        let over = if back { -pitch } else { pitch };
+        // Short of a whole turn: the flip's torque still carries it on a way after the stop, and the
+        // bike comes down before it is over.
+        assert!(over < 5.6, "{name}: short of over: {}°", pitch.to_degrees());
         // The 360 ended early.
         let (ride, _) = ride_md16(&q, wheels, &tables, set.clone(), &md262_hands(case, back, right, 240, y_at), 400);
         let w = ride.iter().position(|t| t.frame.wreck.is_some()).unwrap_or_else(|| panic!("{name}: a 360 ended short wrecks"));
         assert!(ride[w - 1].spin.clip != 0, "{name}: the clip part way round as the 360 ends");
+        assert_eq!(ride[w].frame.wreck, Some(trick::Wreck::from(air::Wreck::Tail)), "{name}: the 360's own wreck");
     }
 }
 
