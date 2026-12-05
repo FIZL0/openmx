@@ -6046,6 +6046,8 @@ async fn ride(mut args: Args, shell: Option<&mut Shell>) -> Result<Leave, String
                     Some(heli) => rig.pilot_lean.step_heli(dt, heli),
                     // A car's driver leans with its steer (S265).
                     None if seat.garage.car_up().is_some() => rig.pilot_lean.step_car(dt, seat.garage.car_up()),
+                    // An MX vs. ATV car's driver too (F101).
+                    None if seat.garage.mxvatv_car_up().is_some() => rig.pilot_lean.step_mxvatv_car(dt, seat.garage.mxvatv_car_up()),
                     None => rig.pilot_lean.step(dt, seat.garage.plane_flown(), seat.said.respawned),
                 }
             }

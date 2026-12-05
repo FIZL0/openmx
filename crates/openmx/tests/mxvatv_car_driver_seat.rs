@@ -5,7 +5,9 @@
 //!
 //! - **+0x830** points at the pelvis box, which holds the car `.phy`'s `[Animation]`
 //!   `PelvisBoxPosition` (in the truck at +0x14c0, in the buggy and the baja at +0x1400);
-//! - **+0x8d0** is the phase, 0.5 with the wheel centred;
+//! - **+0x8d0** is the phase, 0.5 with the wheel centred: `0.5 * (1 + steer)` of the steer after its
+//!   rate limit (+0x11d0), proved bit for bit by running each car's request with the wheel turned
+//!   (F101, `game_render::car::mxvatv_driver_phase`);
 //! - **+0x8e0** is the base, the car's model origin (the root node's world position, which the car
 //!   keeps at +0x7c0 too), and **+0x8f0** the car's turn as a quaternion `(x, y, z, w)`.
 //!
@@ -164,5 +166,50 @@ fn mxvatv_cars_seat_the_driver_at_the_pelvis_box_on_the_model_origin_as_slus_211
         let worst = worst(&ram, c, bones, seat, &palette);
         println!("{name}: the 22 bones at {bones:#x}, {own} at {seat:?}, worst {worst:.4} ft");
         assert!(worst < 0.01, "{name}: the driver's bones are SLUS-21104's {own} at the pelvis box (worst {worst} ft)");
+    }
+}
+
+/// SLUS-21104's driver request for each car (its class's), which writes the phase.
+fn request(machine: MxvatvMachine) -> u32 {
+    match machine {
+        MxvatvMachine::MonsterTruck => 0x004d_6d80,
+        MxvatvMachine::GolfCart => 0x004c_f7f0,
+        _ => 0x004c_5370,
+    }
+}
+
+/// The steer after its rate limit, which the request reads (`atv_car::State::steer_input`).
+const STEER_INPUT: u32 = 0x11d0;
+
+#[test]
+fn mxvatv_cars_driver_leans_with_the_steer_as_slus_21104_does() {
+    // F101: each car's own request run in the interpreter on its MD39a image with the wheel turned
+    // (the steer poked), and the phase it writes (+0x8d0) is the port's target, bit for bit; held
+    // (the car's latch up), the port's lean is that phase at once.
+    let kit = match Kit::load() {
+        Ok(k) => k,
+        Err(why) => return skip(&why),
+    };
+    let images = kit.ctx("mxvatv-ps2/md39a");
+    for case in &CASES {
+        let path = images.join(format!("{}.ee{}", case.image, ".bin"));
+        if !path.exists() {
+            skip(&format!("{} is not there (MD39a)", path.display()));
+            continue;
+        }
+        for steer in [-1.0f32, -0.62, -0.1, 0.0, 0.37, 0.8, 1.0] {
+            let mut ee = ps2_oracle::Ee::from_ram(&path).unwrap_or_else(|e| panic!("{e}"));
+            let c = case.car as u32;
+            ee.set_f32(c + STEER_INPUT, steer);
+            ee.set_f32(c + at::PHASE as u32, f32::NAN);
+            ee.call(request(case.machine), &[u64::from(c)], &[], 2_000_000);
+            let slus = ee.f32_at(c + at::PHASE as u32);
+            let port = car::mxvatv_driver_phase(ps2_float::F(steer)).0;
+            assert_eq!(slus.to_bits(), port.to_bits(), "{}: steer {steer}: SLUS-21104's phase {slus}, the port's {port}", case.image);
+            let mut lean = game_sim::biplane_anim::Lean::default();
+            lean.ease(ps2_float::F(1.0 / 30.0), ps2_float::F(port), ps2_float::F(0.0), true);
+            assert_eq!(lean.weights().0.0, port.clamp(0.0, 1.0), "{}: steer {steer}: the held lean", case.image);
+        }
+        println!("{}: the request's phase is 0.5 * (1 + steer) at seven steers", case.image);
     }
 }

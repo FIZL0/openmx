@@ -196,6 +196,16 @@ pub fn mxvatv_steer_unheld(machine: game_sim::car::MxvatvMachine) -> bool {
     machine != game_sim::car::MxvatvMachine::GolfCart
 }
 
+/// The phase an MX vs. ATV car's driver request asks for (F101): `0.5 * (1 + steer)`, the steer
+/// after its rate limit (car `+0x11d0`, `atv_car::State::steer_input`), written each tick to the
+/// request's phase (car `+0x8d0`) by every car's request (SLUS-21104 0x004c5370 for the buggy, the
+/// baja and the sandrail, 0x004d6d80 for the truck, 0x004cf7f0 for the golf cart), as MX
+/// Unleashed's car does. In the PS2's float (`ps2_float::F`), whose add rounds otherwise than the
+/// host's.
+pub fn mxvatv_driver_phase(steer: ps2_float::F) -> ps2_float::F {
+    ps2_float::F(0.5) * (ps2_float::F::ONE + steer)
+}
+
 /// SLUS-21104's own steer clip for an MX vs. ATV car's driver (F102), as its ELF names them:
 /// `buggy_steer` for the buggy, `baja_steer` for the monster truck and the baja, `Golf_steer` for
 /// the golf cart, `SandRail_steer` for the sandrail. Each is loose on the disc's PSR as
