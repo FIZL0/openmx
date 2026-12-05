@@ -262,6 +262,9 @@ mod away;
 mod update;
 // F83: the phone's auto-lock off while anything downloads.
 mod keep_awake;
+// B84: started by Steam on Wayland, the window opens on XWayland so Steam applies its controller layout.
+#[cfg(target_os = "linux")]
+mod steam_window;
 // F84: a phone's menus at a low frame rate while nothing moves.
 mod menu_rate;
 mod saved_markers;
@@ -436,6 +439,9 @@ const STUNT_TABLE: &str = "stunts.ini";
 // On Android the shell is a library the activity loads, and `android_main` its entry.
 #[cfg_attr(target_os = "android", allow(dead_code))]
 fn main() {
+    // B84: before dev_env, which drops a player's build's OPENMX_ variables (OPENMX_WAYLAND among them)
+    #[cfg(target_os = "linux")]
+    steam_window::x11_for_steam_input();
     dev_env();
     launched();
     // P351: openmx-log.txt beside settings.txt when nobody reads the output, as on the phones (`mac_log.rs`)
