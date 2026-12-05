@@ -224,6 +224,12 @@ fn a_driven_trucks_driver_bones_sit_at_the_pelvis_box_on_the_model_origin() {
     let seat = car::origin_seat(&phy);
     let root = matrix(&ram, (u32_at(&ram, CAR + at::MODEL) & 0x01ff_ffff) as usize + at::NODE_WORLD);
 
+    // The truck is driven: a player (index 0) sits at its +0x20 (the image was saved coasting
+    // after the truck had driven about 195 ft).
+    let driver = (u32_at(&ram, CAR + 0x20) & 0x01ff_ffff) as usize;
+    assert!(driver != 0, "nobody drives the truck");
+    assert_eq!(u32_at(&ram, driver + 0x30), 0, "the driver is player 0");
+
     // The request: its offset is the pelvis box, its base the model's origin.
     assert_eq!(u32_at(&ram, CAR + at::OFFSET) as usize, CAR + 0x1010, "the offset pointer");
     let box_read: [f32; 3] = std::array::from_fn(|i| f32_at(&ram, CAR + 0x1010 + 4 * i));
@@ -238,6 +244,7 @@ fn a_driven_trucks_driver_bones_sit_at_the_pelvis_box_on_the_model_origin() {
         let m = matrix(&ram, a);
         m[3][3] == 1.0 && apart(local(&root, [m[3][0], m[3][1], m[3][2]]), w) < 0.01
     };
+    assert_eq!(want.len(), 22, "the driver's bone count");
     let found = (0..ram.len() - 0x40 * want.len()).step_by(16).find(|&a| want.iter().enumerate().all(|(k, w)| near(a + 0x40 * k, *w)));
     assert!(found.is_some(), "no run of {} bones where the unheld pose at phase {phase} puts them about {seat:?}", want.len());
     println!("truck: the {} bones at {:#x}, phase {phase}, root {seat:?}", want.len(), found.unwrap());
