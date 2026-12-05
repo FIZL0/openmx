@@ -52,14 +52,15 @@ impl Detail {
         }
     }
 
-    /// The renderer's `sharp_reach` in feet, `None` for everywhere (F97): Reduced draws a world's
-    /// disc maps' ground from their baked pages alone, without the splat per pixel. On the iPhone
-    /// 15 Pro at mxu_free07, Phone's GPU frame went from 9.5 to 6.1 ms with it (research/f97); the
-    /// splat kept within 60 feet saved only 0.5 ms, since most of the ground's pixels are that near.
+    /// The renderer's `sharp_reach` in feet, `None` for everywhere (F97). Every detail keeps the
+    /// splat per pixel everywhere (B78): F97 had Reduced draw a world's disc maps' ground from their
+    /// baked pages alone (iPhone 15 Pro at mxu_free07: GPU frame 9.5 -> 6.1 ms, research/f97), but
+    /// on the phone the ground and roads went blurry, as before MD35, and the user called it a
+    /// regression. 9.5 ms is still inside a 60 fps frame, and P399's scale ladder steps down when
+    /// it is not. The renderer's switch stays for views-off.txt's "splat" step.
     pub fn sharp_reach(self) -> Option<f32> {
         match self {
-            Detail::Full => None,
-            Detail::Reduced => Some(0.0),
+            Detail::Full | Detail::Reduced => None,
         }
     }
 }
@@ -820,12 +821,12 @@ mod tests {
         assert!(t.bottom);
     }
 
-    /// F97: the Phone preset (and Low, sharing its Reduced detail) paints the disc maps' ground
-    /// from their baked pages alone; High keeps the splat everywhere.
+    /// B78: the Phone preset (and Low, sharing its Reduced detail) keeps the disc maps' splat per
+    /// pixel everywhere, as High does: F97's pages alone left the phone's ground blurry.
     #[test]
-    fn the_phone_preset_paints_the_maps_ground_from_its_pages() {
-        assert_eq!(Preset::Phone.look().detail.sharp_reach(), Some(0.0));
-        assert_eq!(Preset::Low.look().detail.sharp_reach(), Some(0.0));
+    fn the_phone_preset_keeps_the_maps_ground_sharp() {
+        assert_eq!(Preset::Phone.look().detail.sharp_reach(), None);
+        assert_eq!(Preset::Low.look().detail.sharp_reach(), None);
         assert_eq!(Preset::High.look().detail.sharp_reach(), None);
         assert_eq!(Preset::Deck.look().detail.sharp_reach(), None);
     }
