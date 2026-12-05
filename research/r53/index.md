@@ -165,4 +165,49 @@ Result:
 - The bounce is at -2.31 ft/s. The truck is awake to 363, asleep 364..373, and wakes again on 374.
 - It parts on row 386. The truck's z speed is -0.125 ft/s in the Sim and -0.179 in the original (0.05
   ft/s apart). The wreck body stays within 2e-4 to 388.
-- Cause of the 0.05 ft/s truck z: not looked at.
+- Cause of the 0.05 ft/s truck z: found and fixed in S510c. See "S510c: the bones drive the truck" below.
+
+## S510c: the bones drive the truck
+
+The 0.05 ft/s truck z on row 386 came from P2's bones striking the truck late in row 385. R53 now parts on 413.
+
+Original:
+
+- Row 385's controls step runs undriven: both brakes at 1. Its preforce clears the driven word (car
+  +0x4ac, store at pc 0x3e1934).
+- Later in that tick, P2's rider update steps the thrown rider's bones (node update 0x26f800 ->
+  child walk 0x133500 -> 0x3191b4 -> rider body 0x24e640 -> rider physics 0x30f6e0 -> world step
+  0x1f29a0 -> bone solve 0x1f7550 -> pair search, which calls the listeners from 0x11accc).
+- A bone strikes the truck. Its struck listener 0x15ad40 calls the enable 0x398c50 (from ra 0x15ad6c)
+  because controller +0x58 (car +0xa8) is 1. The enable sets driven to 1 and wakes the body.
+- So row 386's controls step runs driven, brakes 0. That is the missing -0.053 ft/s.
+- Rows 386..410 have bone strikes most ticks (3 to 8 enables a tick). None after 410. The truck sleeps
+  from 411.
+- The capture's awake read is mid-tick. On odd rows 399..405 the original ends the tick awake (woken
+  late, unmoved), yet the capture reads 1 on 399 and 0 on 401, 403, 405. The read can land either side
+  of the late wake.
+
+Sim fix:
+
+- In the plane lane, a car a bone struck was only woken (`Parked::struck` via `cars_back`). Now
+  `Parked::struck_in_plane` (car.rs) also sets driven. `Sim::parked_back_in_plane` (parked_wreck.rs)
+  does this for each car a bone struck. `step_flown_riders` (lib.rs) calls it. The riders' lane (no
+  plane) is unchanged (S491).
+- The parting rule lets a truck woken late in a tick and unmoved match either awake word.
+
+Test hold:
+
+- R53's ride (`r53_ride`) now carries P2's ragdoll (`tests/c16_fly/r53_doll.rs`).
+- The original's node update runs beside the ride. Its bones are put on the ride's before each tick up
+  to `R53_HELD` (384, whose end is row 385). This holds the strike, not the tumble (S273's rule).
+- Without the hold, the Sim's bones from the 348 image are 3 ft short of the original's by 385 and
+  never touch the truck. The image still has the riding ragdoll on (`riding` is true). That is B74.
+
+Result:
+
+- The Sim matches the capture within 1e-4 ft/s through row 412. `R53_PARTS` 386 -> 413.
+- On 413 the Sim's truck moves where the original's sleeps. The Sim's free bones (after 384) still
+  strike the truck on 412. The original's last strike is on 410.
+- New test `r53_the_originals_bones_drive_the_truck_late_on_385` proves the order: undriven controls,
+  driven cleared, the listener's enable, then row 386's brakes 0.
+- Follow-up: B74.
