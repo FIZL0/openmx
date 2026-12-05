@@ -59,7 +59,8 @@ also misses 427, so there is nothing to match. The 355 offset is fixed. The 373 
 
 ## Not verified
 
-- Which code in the frame wakes the truck on 427 is unknown. It is not the node update.
+- What wakes the truck on 427 is unknown. Either other code in the frame, or the replay's P2 bones
+  are no longer the capture's there: the capture has no bone columns, so they were never checked.
 - That the 410 enable comes from P2's bones was not checked. Only that it is the last enable.
 - Why bones 6 and 7 are off on row 359 (B81). Their limit marks match there.
 

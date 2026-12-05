@@ -2709,7 +2709,7 @@ fn r53_the_wreck_bike_wakes_the_truck_on_the_originals_row() {
 /// 359, wake nothing there (B80). Held to 426
 /// (`r53_bones_beside_the_original`, `R53_BONES_HELD=426`) the bones end each tick on the
 /// original's to an ulp, and the Sim's truck sleeps through 427 as the original's own node update
-/// does: what moves the original's truck there is outside it (B76, B80).
+/// replayed alone does (B76, B80, R76).
 #[test]
 fn r53_the_sim_parts_from_the_original_on_the_bounce() {
     let Some(cap) = r53_capture() else { return };
@@ -2927,9 +2927,10 @@ fn r53_bones_beside_the_original() {
 /// `states/r53/r53-348.ram` as [`r53_the_originals_node_update_replays_the_bounce`] does, the
 /// wreck body's velocity stays on the capture's within 1e-3 ft/s on every row 389..=433, and the
 /// truck's through 426, yet nothing wakes the truck after row 410 (no enable `0x398c50`) and its
-/// velocity holds still 427..=433, where the capture's changes on 427, 429, 431 and 433. So what
-/// moves the original's truck on 427 is outside the node update, and the Sim's truck sleeping
-/// there ([`R53_PARTS`]) is the original's code.
+/// velocity holds still 427..=433, where the capture's changes on 427, 429, 431 and 433. So the
+/// node update replayed alone does not move the truck there: either other code in the frame does,
+/// or the replay's P2 bones (the capture has no bone columns to check them by) are not the
+/// capture's by then (R76). The Sim sleeping there ([`R53_PARTS`]) follows this replay.
 #[test]
 fn r53_the_originals_node_update_leaves_the_truck_asleep_on_427() {
     const NODE_UPDATE: u32 = 0x0026_f800;
