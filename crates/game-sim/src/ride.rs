@@ -2481,6 +2481,12 @@ impl Ride {
         // lever alone pushes the bike back at any speed (S493).
         let tail = if c.squared { *c } else { c.pad_read_tail(ride.stoppie, p.pitch.stoppie_brake, F(air.contact_vel.z()), air.airborne) };
         let c = &tail.gate_cut();
+        // MD262: under R1 alone on MX vs. ATV's tricks a diagonal is the corner, so a round-gated
+        // pad's diagonal asks for the flip and the 360 together, flick speeds and all. Untamed's 360
+        // (MD93b) reads its own buttons and is left as it was.
+        let r1_alone = tricks.is_some() && c.trick == [false, false, true] && p.handling != crate::handling::Handling::Untamed;
+        let cornered = Controls { stick: air::diagonal_corner(c.stick, r1_alone), ..*c };
+        let c = &cornered;
         held.reverse = c.reverse;
 
         // 1 — the input layer's rate limit. MX vs. ATV's (MD63a) leaves the stick unsquared, cuts
