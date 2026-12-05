@@ -596,10 +596,13 @@ impl Rider {
     /// loses it ([`Score::wrecked`]): nothing banked, the one-wheel clocks and the backflip watch back
     /// to nothing. **The port's own**: what the original's swap does to a trick in progress was not
     /// identified.
+    ///
+    /// S517: with the crash lockout up (P243) a landing's bank still waiting is lost as well, as a
+    /// crash loses it ([`Score::crashed`]): a switch is a poof, and a poof bails the tricks.
     pub fn trick_lost(&mut self) {
         self.tricks.reset();
         self.flight = Trick::NONE;
-        self.score.wrecked();
+        self.score.crashed();
         if let Some(t) = self.ride.tricks.as_deref_mut() {
             t.spin = air::Spin::default();
             t.front_watch = 0;
@@ -622,14 +625,18 @@ impl Rider {
 
     /// What both teleports leave the rider as, which is what the put-backs in [`Rider::frame_among`]
     /// leave: the machine out of a wreck, no wreck body, no trick, a fresh drawn history, the ghost on.
+    ///
+    /// **The points bail** (S517, the user's ask): the combo in progress and a landing's bank still
+    /// waiting out the lockout are lost as a crash loses them ([`Rider::trick_lost`]), so nothing is
+    /// banked and the HUD plays the pop-up out as a bail's. The original has no teleport; this is
+    /// the put-back's rule, whose reset request ends the jump as a wreck does (S79).
     fn teleported(&mut self) {
         if self.state.wreck.is_some() {
             self.state.respawn();
         }
         self.crash = None;
         self.ragdoll = None;
-        self.tricks.reset();
-        self.flight = Trick::NONE;
+        self.trick_lost();
         self.airborne = self.ride.air.airborne;
         self.drawn.clear();
         // A wreck page fading when the teleport came is dropped: there is no wreck left to put back.
@@ -809,8 +816,15 @@ impl Rider {
                 out.respawned = true;
                 ghost.start();
                 put_back.place();
-                // The put-back's unwreck cuts a trick short, which after the request finds nothing.
-                score.aborted();
+                // The put-back's unwreck cuts a trick short, which after the request finds nothing;
+                // and a poof bails the tricks (S517): with the lockout up, a landing's bank still
+                // waiting goes as a crash takes it — and MX vs. ATV's 360 or front flip part way
+                // round with it, so it cannot come round and score after the poof.
+                score.crashed();
+                if let Some(t) = ride.tricks.as_deref_mut() {
+                    t.spin = air::Spin::default();
+                    t.front_watch = 0;
+                }
             }
         }
 
@@ -1355,7 +1369,8 @@ impl Rider {
             out.respawned = true;
             ghost.start();
             put_back.place();
-            score.aborted();
+            // A poof bails the tricks (S517), a landing's bank still waiting too.
+            score.crashed();
         }
         // 7 — the wreck page's fader, which updates after the bike: a request raises it and its
         // first update is this tick's, and the draw after its third puts the bike back
@@ -1380,6 +1395,8 @@ impl Rider {
             out.respawned = true;
             ghost.start();
             put_back.place();
+            // A poof bails the tricks (S517), as the machine's own put-back above.
+            score.crashed();
         }
         // The cannonball's record update (S77), which the race manager runs after the bike's whole
         // update: kept while the wreck bike touches, so the put-back lands where it came down. A
