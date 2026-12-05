@@ -1515,12 +1515,15 @@ impl Wire for crate::markers::Mark {
         match self {
             crate::markers::Mark::Bike(ride) => ride.put(out),
             crate::markers::Mark::Plane(f) => f.put(out),
+            crate::markers::Mark::Car(_, m) => m.put(out),
         }
     }
     fn take(r: &mut Reader<'_>) -> Result<Self, String> {
-        Ok(match crate::markers::Vehicle::take(r)? {
-            crate::markers::Vehicle::Bike => crate::markers::Mark::Bike(Wire::take(r)?),
-            crate::markers::Vehicle::Plane => crate::markers::Mark::Plane(Wire::take(r)?),
+        use crate::markers::Vehicle;
+        Ok(match Vehicle::take(r)? {
+            Vehicle::Bike => crate::markers::Mark::Bike(Wire::take(r)?),
+            Vehicle::Plane => crate::markers::Mark::Plane(Wire::take(r)?),
+            on @ (Vehicle::MonsterTruck | Vehicle::Buggy | Vehicle::Baja) => crate::markers::Mark::Car(on.car().expect("a car's set"), Wire::take(r)?),
         })
     }
 }
@@ -1574,6 +1577,25 @@ pub fn decode_flights(bytes: &[u8]) -> Result<Vec<Option<Box<crate::flight::Flig
 /// [`decode_flights`], or with `five` the uncounted five slots of a file before P139.
 pub fn decode_flights_of(bytes: &[u8], five: bool) -> Result<Vec<Option<Box<crate::flight::Flight>>>, String> {
     decode_list(bytes, five)
+}
+
+/// A car's marker slots as bytes (P402), as [`encode_slots`] has a bike's: [`MAGIC`] first, then
+/// how many and each slot's whole car in [`encode`]'s codec. Which car is the file's machine.
+pub fn encode_cars(slots: &[Option<Box<crate::car::Machine>>]) -> Vec<u8> {
+    encode_list(slots)
+}
+
+/// [`encode_cars`]'s bytes back, all of them or an error, as [`decode_slots`]. Car markers began
+/// after P139, so a car's file is always counted.
+pub fn decode_cars_of(bytes: &[u8]) -> Result<Vec<Option<Box<crate::car::Machine>>>, String> {
+    decode_list(bytes, false)
+}
+
+/// One car in [`encode`]'s codec, which a car's marker walks the state's hash as (P402).
+pub(crate) fn machine_bytes(car: &crate::car::Machine) -> Vec<u8> {
+    let mut out = Vec::new();
+    car.put(&mut out);
+    out
 }
 
 fn encode_list<T: Wire>(slots: &[T]) -> Vec<u8> {

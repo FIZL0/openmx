@@ -976,6 +976,21 @@ pub fn without_dpad(pad: &game_sim::input::Pad) -> game_sim::input::Pad {
     pad
 }
 
+/// `pad` with whatever `table` binds the four marker directions to let go (P402): what a car drives
+/// on while the markers are on, the car reading its directions through the ride's table (so a
+/// profile that moved them off the d-pad has those controls let go instead). Everything else is the
+/// pad as it was.
+pub fn without_markers(pad: &game_sim::input::Pad, table: &game_sim::bindings::Table) -> game_sim::input::Pad {
+    use game_sim::bindings::Command;
+    let mut out = pad.clone();
+    for c in [Command::UP, Command::DOWN, Command::LEFT, Command::RIGHT] {
+        if let Some(control) = table.control(pad.index as usize, c) {
+            out.controls[control.index()] = game_sim::input::ControlState::default();
+        }
+    }
+    out
+}
+
 /// How far from 0 an axis read without a dead zone can be and still be the centre byte or its
 /// neighbour (one byte is `2/255` of the travel): [`round_stick`].
 const ROUND_STICK_CENTRE: f32 = 0.005;
@@ -1576,8 +1591,10 @@ pub fn markers_of(kind: Kind) -> markers::Vehicle {
     match kind {
         Kind::Bike => markers::Vehicle::Bike,
         Kind::Biplane => markers::Vehicle::Plane,
-        // A car keeps the bike's set; its pass runs no markers (S149e).
-        Kind::Buggy | Kind::Monster | Kind::Baja => markers::Vehicle::Bike,
+        // Each car its own set (P402).
+        Kind::Monster => markers::Vehicle::MonsterTruck,
+        Kind::Buggy => markers::Vehicle::Buggy,
+        Kind::Baja => markers::Vehicle::Baja,
         // So does the helicopter (P216).
         Kind::Kiowa => markers::Vehicle::Bike,
         // And the quad (MD37d), and MX vs. ATV's cars (MD39c).
@@ -1719,6 +1736,43 @@ impl Garage {
         })
     }
 
+    /// **The car's session markers** (P402), after its step: [`markers::drive`] on the car's own set
+    /// and the pad the seat polled, through the ride's table as the car reads it. A put-back's car
+    /// gets its collision object again where it now is; Up on the spawn stands a fresh car at rest in
+    /// its bay, or at the bike's start away from its own track; Up onto another player stands it at
+    /// rest on the ground where they are (`spots[p]`), refused with no ground there. Nothing with no
+    /// car up.
+    pub fn car_markers(&mut self, sim: &mut Sim, me: usize, spots: &[Spot], riding: &[bool], world: &mut dyn World) -> Option<Did> {
+        let m = self.up.car()?;
+        let car = self.cars.iter_mut().find(|c| c.machine == m)?;
+        let kind = m.car_physics()?;
+        let home = car.bay.map(|b| (b.at, b.facing)).or_else(|| sim.home.bike(me).map(|s| (s.at, s.forward)));
+        let driven = car.driven.as_mut()?;
+        let mut set = std::mem::take(&mut sim.markers);
+        let mut stood = None;
+        let did = markers::drive(&mut set, kind, driven, sim.input.pad(0), sim.table(), me, spots, riding, |_| {
+            // Whether there is a start with ground under it; the car is stood there below.
+            stood = home.filter(|(at, _)| ground_under(world, *at).is_some());
+            stood.is_some()
+        });
+        sim.markers = set;
+        Some(match did? {
+            Did::Teleported(Pick::Slot(_)) => {
+                car.restrike(world);
+                did?
+            }
+            Did::Teleported(Pick::Spawn) => match stood.and_then(|(at, facing)| car.stand(at, facing, world)) {
+                Some(()) => did?,
+                None => Did::Refused(Pick::Spawn),
+            },
+            Did::Teleported(Pick::Player(p)) => match car.stand(spots[p].at, spots[p].forward, world) {
+                Some(()) => did?,
+                None => Did::Refused(Pick::Player(p)),
+            },
+            other => other,
+        })
+    }
+
     /// **One riding pass of the shell's** (`Seat::pass` past its poll, P125): [`Garage::step`] on
     /// whichever machine has the controller, then that machine's session markers — the bike's
     /// ([`markers::frame`]) or the plane's ([`Garage::markers`]) — for the player in seat `me`,
@@ -1757,7 +1811,17 @@ impl Garage {
         markers: bool,
         among: Among<'_>,
     ) -> (rider::Frame, Option<Did>) {
-        let said = self.step_among(sim, dt, controls, world, among);
+        // A car's d-pad is the markers' while they are on (P402), as the plane's is: the car steps
+        // with the controls the ride's table binds to the four directions let go.
+        let said = if markers && self.car_up().is_some() {
+            let polled = sim.input.pad(0).clone();
+            *sim.input.pad_mut(0) = without_markers(&polled, sim.table());
+            let said = self.step_among(sim, dt, controls, world, among);
+            *sim.input.pad_mut(0) = polled;
+            said
+        } else {
+            self.step_among(sim, dt, controls, world, among)
+        };
         if !markers {
             return (said, None);
         }
@@ -1765,9 +1829,10 @@ impl Garage {
             Kind::Bike => markers::frame(sim, me, spots, controls),
             // The plane's own set (P107), on the d-pad the plane no longer reads.
             Kind::Biplane => self.markers(sim, me, spots, &[], world),
-            // A car has no markers yet (S149e): the d-pad steers it. Nor the helicopter (P216),
-            // whose d-pad is its stick's.
-            Kind::Buggy | Kind::Monster | Kind::Baja | Kind::Kiowa => None,
+            // Each car its own set (P402), on the d-pad the car no longer reads.
+            Kind::Buggy | Kind::Monster | Kind::Baja => self.car_markers(sim, me, spots, &[], world),
+            // Not the helicopter (P216), whose d-pad is its stick's.
+            Kind::Kiowa => None,
             // Nor the quad (MD37d), nor MX vs. ATV's cars (MD39c).
             Kind::Atv | Kind::MxvatvCar => None,
         };
@@ -2692,6 +2757,14 @@ impl CarRide {
             Some(bay) => (bay.at, bay.facing),
             None => (spot.at, spot.forward),
         };
+        self.stand(place, heading, world)
+    }
+
+    /// A fresh car, driven, standing at rest on the ground under `place` along `heading` flattened
+    /// (or +z, where that points straight up or down), its collision object there: what [`CarRide::take`]
+    /// does in the bay, and a marker's Up onto the spawn or a player (P402). `None`, and nothing
+    /// changes, with no ground there.
+    pub fn stand(&mut self, place: Vf, heading: Vf, world: &mut dyn World) -> Option<()> {
         let ground = ground_under(world, place)?;
         let facing = level(heading).unwrap_or(Vf::new(0.0, 0.0, 1.0, 0.0));
         let up = Vf::new(0.0, 1.0, 0.0, 0.0);
@@ -2700,14 +2773,21 @@ impl CarRide {
         let at = at.merge(ps2_float::Dest::XYZ, at.add(lift));
         let mut m = game_sim::car::Machine::new(&self.car, &self.model, at, facing, up);
         m.drive(true);
+        self.driven = Some(m);
+        self.restrike(world);
+        self.taken_at = at;
+        Some(())
+    }
+
+    /// Its collision object built again where the car now is: after it is stood somewhere, or put
+    /// back into a marker (P402), so the object's search starts there rather than where it was.
+    pub fn restrike(&mut self, world: &mut dyn World) {
+        let Some(m) = self.driven.as_ref() else { return };
         self.struck = self.rays.clone().map(|rays| {
             let mut c = game_sim::car::collision_of_model(&self.car, &self.model, &m.body, rays);
             c.refresh(&m.body, world);
             c
         });
-        self.driven = Some(m);
-        self.taken_at = at;
-        Some(())
     }
 
     /// Its hull as the riders' bikes meet it while it is out (F26,

@@ -2194,7 +2194,8 @@ fn overlap(a: menu::Bounds, b: menu::Bounds) -> bool {
 }
 
 /// web/touch.js's controls along the bottom (P197) over a `window`, from its own numbers: GAS,
-/// BRAKE, MODIFIER and the four faces (the right thumb's), and the stick's base at rest (the left's),
+/// BRAKE, MODIFIER and the four faces (the right thumb's) and the small d-pad over the stick, and
+/// the stick's base at rest (the left's),
 /// each with the 0.15 `u` a touch past its edge still hits, as boxes (left, top, width, height).
 fn touch_controls((w, h): (f32, f32)) -> (Vec<menu::Bounds>, menu::Bounds) {
     let u = (0.07 * w).min(0.125 * h);
@@ -2210,10 +2211,11 @@ fn touch_controls((w, h): (f32, f32)) -> (Vec<menu::Bounds>, menu::Bounds) {
         right(2.85, 4.2, face, face),
         right(1.6, 5.3, face, face),
     ];
-    // the small d-pad over MODIFIER (P398, F89): ▲ ▼ ◀ ▶
+    // the small d-pad (P398, F89), over the stick since P402: ▲ ▼ ◀ ▶, from the left and bottom
     let cell = 0.72;
-    for (x, y) in [(4.4 + cell, 1.9 + 2.0 * cell), (4.4 + cell, 1.9), (4.4 + 2.0 * cell, 1.9 + cell), (4.4, 1.9 + cell)] {
-        thumb.push(right(x, y, cell, cell));
+    let left = |x: f32, y: f32| [x * u - slop, h - (y + cell) * u - slop, cell * u + 2.0 * slop, cell * u + 2.0 * slop];
+    for (x, y) in [(0.72 + cell, 3.3 + 2.0 * cell), (0.72 + cell, 3.3), (0.72, 3.3 + cell), (0.72 + 2.0 * cell, 3.3 + cell)] {
+        thumb.push(left(x, y));
     }
     let (c, r) = (1.8 * u, 1.3 * u);
     (thumb, [c - r, h - c - r, 2.0 * r, 2.0 * r])

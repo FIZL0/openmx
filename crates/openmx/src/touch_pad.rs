@@ -7,7 +7,8 @@
 //!   ✕ ○ □ △         0 1 2 3     OK and back in the menus; ○ △ tricks in a ride
 //!   CLUTCH / MODIFIER  L1 / R1  the clutch, the third trick button
 //!   CAMERA / PAUSE  Select / Start
-//!   the small d-pad 12–15       the session markers: ◀ ▶ pick one, ▼ held puts it down, ▲ held rides back (P398)
+//!   the small d-pad 12–15       the session markers: ◀ ▶ pick one, ▼ held puts it down, ▲ held rides back (P398);
+//!                               top left, over the stick (P402), in a car as on the bike
 //!
 //! The pad is read as one more controller ([`crate::ios`] lists it while it is shown), so the shell
 //! takes it through the same pad layer and bindings as a real one. A finger keeps the control it
@@ -74,11 +75,12 @@ enum Look {
 }
 
 /// Where a button sits, in `u`: its right and bottom edges `x`, `y` in from the safe area's
-/// bottom-right corner, along the top from the middle, or `x` in from the left under the HUD's
-/// score bar (12% of the height down).
+/// bottom-right corner, its left and bottom edges in from the bottom-left corner, along the top
+/// from the middle, or `x` in from the left under the HUD's score bar (12% of the height down).
 #[derive(Clone, Copy, Debug)]
 enum Place {
     Right { x: f32, y: f32 },
+    Left { x: f32, y: f32 },
     TopMiddle(f32),
     UnderScore(f32),
 }
@@ -97,19 +99,21 @@ const LAYOUT: [(usize, Place, [f32; 2], Look); PLACED] = [
     (L1, Place::UnderScore(0.4), [1.6, 0.7], Look::Small("CLUTCH")),
     (SELECT, Place::TopMiddle(-2.6), [1.6, 0.7], Look::Small("CAMERA")),
     (START, Place::TopMiddle(-0.8), [1.6, 0.7], Look::Small("PAUSE")),
-    // P398: a small d-pad over MODIFIER, left of the faces, for the session markers (Left/Right
-    // pick one, Up/Down held place it and ride back to it), which live on the d-pad alone. Left and
-    // Right come first, so a thumb on a corner between cells picks rather than places or rides back.
-    (LEFT, Place::Right { x: DPAD_X + 2.0 * CELL, y: DPAD_Y + CELL }, [CELL, CELL], Look::Arrow),
-    (RIGHT, Place::Right { x: DPAD_X, y: DPAD_Y + CELL }, [CELL, CELL], Look::Arrow),
-    (UP, Place::Right { x: DPAD_X + CELL, y: DPAD_Y + 2.0 * CELL }, [CELL, CELL], Look::Arrow),
-    (DOWN, Place::Right { x: DPAD_X + CELL, y: DPAD_Y }, [CELL, CELL], Look::Arrow),
+    // P398: a small d-pad for the session markers (Left/Right pick one, Up/Down held place it and
+    // ride back to it), which live on the d-pad alone; top left over the stick since P402 (it stood
+    // over MODIFIER, over the rider). Left and Right come first, so a thumb on a corner between
+    // cells picks rather than places or rides back.
+    (LEFT, Place::Left { x: DPAD_X, y: DPAD_Y + CELL }, [CELL, CELL], Look::Arrow),
+    (RIGHT, Place::Left { x: DPAD_X + 2.0 * CELL, y: DPAD_Y + CELL }, [CELL, CELL], Look::Arrow),
+    (UP, Place::Left { x: DPAD_X + CELL, y: DPAD_Y + 2.0 * CELL }, [CELL, CELL], Look::Arrow),
+    (DOWN, Place::Left { x: DPAD_X + CELL, y: DPAD_Y }, [CELL, CELL], Look::Arrow),
 ];
 
-/// The d-pad, in `u`: its right edge in from the safe area's, left of BRAKE (4.1) and □ (4.0);
-/// its foot up from the bottom, over MODIFIER's top (1.55) and both slops; a cell's side.
-const DPAD_X: f32 = 4.4;
-const DPAD_Y: f32 = 1.9;
+/// The d-pad, in `u` (P402): its left edge in from the safe area's, centred over the stick's rest
+/// ([`REST`]); its foot up from the bottom, over the stick's resting base ([`REST`] + [`BASE`]) and
+/// a fifth of `u` more; a cell's side.
+const DPAD_X: f32 = REST - 1.5 * CELL;
+const DPAD_Y: f32 = REST + BASE + 0.2;
 const CELL: f32 = 0.72;
 
 /// How far past a button's edge a touch still hits it, in `u`.
@@ -185,6 +189,7 @@ impl TouchPad {
         let top = t + 0.3 * u;
         let (x, y) = match place {
             Place::Right { x, y } => (self.size.0 - r - x * u - w, self.size.1 - b - y * u - h),
+            Place::Left { x, y } => (l + x * u, self.size.1 - b - y * u - h),
             Place::TopMiddle(x) => (self.size.0 / 2.0 + x * u, top),
             Place::UnderScore(x) => (l + x * u, t + 0.12 * self.size.1),
         };
@@ -617,6 +622,91 @@ mod tests {
         // Where ▲ and ◀ meet, the touch picks.
         let half = CELL * p.u() / 2.0;
         assert_eq!(p.button_at((u.0 - half, u.1 + half)), Some(LEFT));
+    }
+
+    /// The windows the d-pad's place is checked in (P402): the phone of P398 and its kept insets, a
+    /// small phone, an iPad, and the browser pad's wide and 16:10 windows.
+    fn windows() -> Vec<(&'static str, TouchPad)> {
+        let at = |size: (f32, f32), safe: [f32; 4]| {
+            let mut p = TouchPad::default();
+            p.layout(size, safe);
+            p.shown = true;
+            p
+        };
+        let kept = crate::aspect::kept_insets([177, 0, 177, 63], false).map(|v| v as f32);
+        vec![
+            ("phone", phone()),
+            ("phone, kept insets", at((2556.0, 1179.0), kept)),
+            ("small phone", at((1334.0, 750.0), [0.0; 4])),
+            ("iPad", at((2048.0, 1536.0), [0.0, 24.0, 0.0, 20.0])),
+            ("browser 2560x1080", at((2560.0, 1080.0), [0.0; 4])),
+            ("browser 1280x800", at((1280.0, 800.0), [0.0; 4])),
+        ]
+    }
+
+    /// A box (left, top, width, height) grown by the slop a touch still hits it by, as
+    /// (left, top, right, bottom).
+    fn with_slop(p: &TouchPad, [x, y, w, h]: [f32; 4]) -> [f32; 4] {
+        let s = SLOP * p.u();
+        [x - s, y - s, x + w + s, y + h + s]
+    }
+
+    fn rect_of(p: &TouchPad, button: usize) -> [f32; 4] {
+        let &(_, place, size, _) = LAYOUT.iter().find(|l| l.0 == button).unwrap();
+        p.rect(place, size)
+    }
+
+    /// The d-pad's four cells as one box, with their slop: (left, top, right, bottom).
+    fn d_pad(p: &TouchPad) -> [f32; 4] {
+        [UP, DOWN, LEFT, RIGHT].iter().map(|&b| with_slop(p, rect_of(p, b))).fold([f32::MAX, f32::MAX, f32::MIN, f32::MIN], |a, r| {
+            [a[0].min(r[0]), a[1].min(r[1]), a[2].max(r[2]), a[3].max(r[3])]
+        })
+    }
+
+    /// P402 (user 2026-12-05): the d-pad stands top left, above the stick: centred over the stick's
+    /// rest, its foot (slop and all) over the resting base's top, inside the safe area and in the
+    /// window's left part, where the stick's area is.
+    #[test]
+    fn the_d_pad_stands_above_the_stick_on_the_left() {
+        for (name, p) in windows() {
+            let [l, t, r, b] = d_pad(&p);
+            let (sx, sy) = p.rest();
+            let base_top = sy - BASE * p.u();
+            assert!(b < base_top, "{name}: the d-pad's foot {b} is not over the stick's base, top {base_top}");
+            assert!(((l + r) / 2.0 - sx).abs() < 0.5, "{name}: the d-pad is not over the stick: {l}..{r}, stick at {sx}");
+            assert!(l >= p.safe[0] && t >= p.safe[1], "{name}: the d-pad is outside the safe area");
+            assert!(r < p.size.0 * ZONE[0] && r < p.size.0 / 2.0, "{name}: the d-pad is not on the left");
+            // top left: in the window's upper part, over the stick
+            assert!((t + b) / 2.0 < sy, "{name}");
+        }
+    }
+
+    /// P402: the d-pad's place (slop and all) overlaps no other control's, nor the stick's resting
+    /// base; and it stands clear of the HUD the pad keeps clear: under CLUTCH, which sits under the
+    /// score bar, and left of where the radar stands while the pad is up (`touch_room`, right of the
+    /// stick's base: 3.3 `u` in).
+    #[test]
+    fn the_d_pad_overlaps_no_other_control_nor_the_hud() {
+        for (name, p) in windows() {
+            let d = d_pad(&p);
+            for &(b, place, size, _) in LAYOUT.iter().filter(|l| ![UP, DOWN, LEFT, RIGHT].contains(&l.0)) {
+                let o = with_slop(&p, p.rect(place, size));
+                let apart = o[2] <= d[0] || d[2] <= o[0] || o[3] <= d[1] || d[3] <= o[1];
+                assert!(apart, "{name}: the d-pad {d:?} overlaps button {b} {o:?}");
+            }
+            // The stick's base, a circle: the box's nearest point to its centre is past its radius.
+            let (sx, sy) = p.rest();
+            let (nx, ny) = (sx.clamp(d[0], d[2]), sy.clamp(d[1], d[3]));
+            assert!((nx - sx).hypot(ny - sy) > BASE * p.u(), "{name}: the d-pad overlaps the stick's base");
+            let clutch = with_slop(&p, rect_of(&p, L1));
+            assert!(clutch[3] < d[1], "{name}: the d-pad {d:?} reaches up to CLUTCH {clutch:?}");
+            let radar = p.safe[0] + (REST + BASE + 0.2) * p.u();
+            assert!(d[2] < radar, "{name}: the d-pad reaches right to the radar's place {radar}");
+            // every arrow is its own at its middle
+            for b in [UP, DOWN, LEFT, RIGHT] {
+                assert_eq!(p.button_at(centre(&p, b)), Some(b), "{name}: button {b}");
+            }
+        }
     }
 
     #[test]

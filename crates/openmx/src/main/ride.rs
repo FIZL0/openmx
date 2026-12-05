@@ -7705,10 +7705,19 @@ async fn ride(mut args: Args, shell: Option<&mut Shell>) -> Result<Leave, String
                         .map(|ride| Actor { model: rig.bike_model.as_str(), at: chassis_at(ride), pose: None, lod_from: None, alpha: MARKER_ALPHA, casts: false })
                         .collect();
                     let flier = seat.garage.plane.as_ref().map_or(0, |p| p.flier);
-                    for f in marks.filter_map(|m| m.flight()).filter(|_| seat.garage.up == Kind::Biplane) {
+                    for f in marks.clone().filter_map(|m| m.flight()).filter(|_| seat.garage.up == Kind::Biplane) {
                         let plane = vehicle::marked_plane(f, flier);
                         let Some(drawn) = vehicle::own_flier(&plane_drawn, plane.flier) else { continue };
                         ghosts.extend(plane_draw::actors(drawn, &assets, &plane, plane_at(&plane), MARKER_ALPHA, &mut gpu_poses));
+                    }
+                    // A car's markers are faint cars of its own model and livery (P402).
+                    if let Some(car) = seat.garage.car_up()
+                        && let Some(drawn) = car_draw::find(&car_models, car.machine, car.livery)
+                    {
+                        for m in marks.filter_map(|m| m.car()) {
+                            let tires = car_draw::machine_tires(&car.car, m);
+                            ghosts.extend(car_draw::actors(drawn, &assets, &tires, car_draw::placed(m), MARKER_ALPHA, &mut gpu_poses));
+                        }
                     }
                     if ghosts.is_empty() { Vec::new() } else { actors.iter().cloned().chain(ghosts).collect() }
                 })
