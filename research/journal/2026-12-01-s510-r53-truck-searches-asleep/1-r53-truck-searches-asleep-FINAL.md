@@ -72,5 +72,15 @@ with each row's dt. Wreck body and truck velocities match the capture within 1e-
   Main passes a list of planes now, not one.
 - The old branch's plan/TODO.md and plan/DONE.md edits were dropped. They would have undone newer
   plan changes. The follow-up for row 386 is filed again with `plan add`.
-- **Not verified**: the joint-frame (split screen) path with downed wreck bikes. There the car's wreck
-  list stays empty, as on main, so nothing new reaches it.
+- The first gate failed: openmx's split_contact test `split_screens_planes_flown_together_meet_a_wreck_bike_at_the_shared_truck`
+  found the wreck bike 6e-6 ft apart beside two planes and beside a lone plane. The lone plane had S510's search;
+  planes flown together (F75a1) did not.
+- `InPlane::search_with_wrecks` now takes the planes' hulls as a list and how many planes there are; the wreck bikes
+  are named after the planes. A lone plane passes one.
+- `frames_together_props_in` (flight.rs) now does what the lone plane's frame does: each parked car searches asleep
+  too, against every plane's hull and each downed wreck bike's hull. The wreck bikes' strikes go on the car's list,
+  and the car's strikes go on the wreck bikes' lists after the planes'. Its car listener lends the wreck bikes'
+  bodies to the car's resolve.
+- split_contact (21 tests), c16_fly, air and ai pass.
+- Split screen's own lanes (crates/openmx/src/main/world_pass.rs) still hold a woken car awake a tick (S487's rule),
+  in both lanes alike. Filed as S515.
