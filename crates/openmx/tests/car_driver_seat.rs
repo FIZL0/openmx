@@ -15,9 +15,9 @@
 //! The monster truck's request (0x003e02a0) is another: its base is car `+0xfe0`, which the truck's
 //! measure (0x003e1710) sets to the body's centre of mass less its turned offset, the model's
 //! origin, and its offset is car `+0x1010`, the pelvis box. So its root is the pelvis box alone
-//! (`game_render::car::origin_seat`), as SLUS-21104's cars seat theirs (B71). No image holds a
-//! driven truck: the proof reads those words on recording2's parked truck, whose measure runs
-//! though nobody drives it; its driver's bones are not read.
+//! (`game_render::car::origin_seat`), as SLUS-21104's cars seat theirs (B71). The first test reads
+//! those words on recording2's parked truck, whose measure runs though nobody drives it; R74's
+//! driven truck (`r74-truck-driven.ee.bin`) holds its 22 driver bones there too.
 
 use game_render::car::{self, Car};
 use game_render::disc::{Disc, Res};
@@ -196,6 +196,51 @@ fn the_original_seats_its_driver_there_and_plays_the_clip_unheld() {
     if read == 0 {
         skip("no driven car image in this slot");
     }
+}
+
+/// R74: a driven monster truck's request words and all 22 of its driver's bones, where the port's
+/// unheld baja clip at the request's phase puts them about the pelvis box on the model's origin
+/// (`context/states/r74-truck-driven.ee.bin`: free09 booted by `research/b71/boot.py` with the
+/// monster truck parked, the cheat flag that unlocks every machine set so the pause menu offers
+/// Switch To Machine, the truck switched to and driven; skips where the slot lacks it).
+#[test]
+fn a_driven_trucks_driver_bones_sit_at_the_pelvis_box_on_the_model_origin() {
+    let kit = match Kit::load() {
+        Ok(k) => k,
+        Err(why) => return skip(&why),
+    };
+    let mut disc = match Disc::open_configured() {
+        Ok(d) => d,
+        Err(why) => return skip(&why),
+    };
+    let file = "r74-truck-driven.ee.bin";
+    let Ok(ram) = std::fs::read(kit.ctx("states").join(file)) else {
+        return skip(&format!("no {file} in this slot's context/states"));
+    };
+    let archives = [res(&mut disc, car::ARCHIVE)];
+    let mut body = body(&mut disc);
+    let phy = game_sim::car::Car::read_bytes(&archives[0].read(Kind::MonsterTruck.phy()).expect("the truck's .phy"), Kind::MonsterTruck);
+    const CAR: usize = 0x007c_cae0;
+    let seat = car::origin_seat(&phy);
+    let root = matrix(&ram, (u32_at(&ram, CAR + at::MODEL) & 0x01ff_ffff) as usize + at::NODE_WORLD);
+
+    // The request: its offset is the pelvis box, its base the model's origin.
+    assert_eq!(u32_at(&ram, CAR + at::OFFSET) as usize, CAR + 0x1010, "the offset pointer");
+    let box_read: [f32; 3] = std::array::from_fn(|i| f32_at(&ram, CAR + 0x1010 + 4 * i));
+    assert_eq!(box_read, [seat.x, seat.y, seat.z], "the truck's pelvis box");
+    let base = local(&root, std::array::from_fn(|i| f32_at(&ram, CAR + 0xfe0 + 4 * i)));
+    assert!(apart(base, game_render::v3(0.0, 0.0, 0.0)) < 0.01, "the base {base:?} is not the model's origin");
+    let phase = f32_at(&ram, CAR + at::PHASE);
+
+    // The driver's bones, a run 0x40 apart.
+    let want = bones(&mut body, "monstertruck", seat, phase);
+    let near = |a: usize, w: V3| {
+        let m = matrix(&ram, a);
+        m[3][3] == 1.0 && apart(local(&root, [m[3][0], m[3][1], m[3][2]]), w) < 0.01
+    };
+    let found = (0..ram.len() - 0x40 * want.len()).step_by(16).find(|&a| want.iter().enumerate().all(|(k, w)| near(a + 0x40 * k, *w)));
+    assert!(found.is_some(), "no run of {} bones where the unheld pose at phase {phase} puts them about {seat:?}", want.len());
+    println!("truck: the {} bones at {:#x}, phase {phase}, root {seat:?}", want.len(), found.unwrap());
 }
 
 /// Rotate `v` by the quaternion `q` (x, y, z, w).
