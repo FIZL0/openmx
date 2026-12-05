@@ -2453,9 +2453,10 @@ const R53_P2_BODY: u32 = 0x0160_0870;
 /// The last tick [`r53_ride`] starts with P2's bones on the original's (its end is row 350): tick 348
 /// is the original's wreck entry, which poses the bones from its live skeleton, so 349 starts them
 /// on the entered pose. From there on the original's pose ([`r53_doll::rests`]) and throw
-/// ([`R53_DRAWS`]), input from the original as the hold is, keep them on the original's to an ulp
-/// (the stiffening tick, row 355, 0.0015 ft off): they strike the truck late on row 385 as the
-/// original's (S510c). Held to 348 only, the bones are 2.3 ft off the entered pose and the Sim's
+/// ([`R53_DRAWS`]), input from the original as the hold is, keep them near the original's: a tick
+/// started on the original's bones ends on them to an ulp (seen held each tick to 426 with
+/// `R53_BONES_HELD`), but the stiffening tick (row 355) is 0.0015 ft off, which grows unheld to
+/// 0.06 ft by 385 (B80). They strike the truck late on row 385 as the original's (S510c). Held to 348 only, the bones are 2.3 ft off the entered pose and the Sim's
 /// truck moves on 386 where the original's does not. B74 held to 370 with the Sim's own throw (B76).
 const R53_HELD: u32 = 349;
 /// The draws tick 348 makes from the image's generator before P2's wreck entry draws its throw
@@ -2699,8 +2700,8 @@ fn r53_the_wreck_bike_wakes_the_truck_on_the_originals_row() {
 /// bones (held on the original's to row 350, [`R53_HELD`], then posed and thrown as the original's)
 /// strike the truck late on 385, so 386's controls step runs driven with the brakes off: the truck's
 /// `z` speed -0.179 as the original's. On 427 the original's truck moves and the Sim's sleeps on: the
-/// bones are the original's to an ulp after that tick (held to 426 too), but the Sim's truck is not
-/// moved by them (B76).
+/// bones end that tick on the original's to an ulp when held to 426 (`r53_bones_beside_the_original`,
+/// `R53_BONES_HELD=426`), yet the Sim's truck is not moved by them (B76, B80).
 #[test]
 fn r53_the_sim_parts_from_the_original_on_the_bounce() {
     let Some(cap) = r53_capture() else { return };

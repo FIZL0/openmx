@@ -27,7 +27,7 @@ The test's input, not ragdoll.rs. `r53_ride` entered P2's doll with `Rng::defaul
 
 - Held ticks match to an ulp: rows 350..372 have 0 to 0.00002 ft gaps.
 - The exception is the stiffening tick (row 355): 0.0015 ft and 0.03 rad/s. The hold puts it back.
-- Held to 349 (`after-bones.txt`), the bones stay within 0.31 ft through 433, and within 0.06 ft through 385. Held to 370, they stay within 0.13 ft. Before, the brief had them 3 to 4 ft off by 385.
+- Held to 349 (`after-bones.txt`), the bones stay within 0.31 ft through 433, and within 0.06 ft through 385. Held to 370 (a run not saved here), they stayed within 0.13 ft. The growth after 355 comes from that one tick's 0.0015 ft, not from a per-tick drift: each held tick ends on the original's to an ulp. Before, the brief had them 3 to 4 ft off by 385.
 - Bones 15..17 jump 0.016 rad/s on row 373. The other bones are still at 1e-5 there.
 
 ## Not verified
