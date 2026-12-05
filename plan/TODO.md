@@ -28,7 +28,6 @@ Prefixes: `D` disc · `R` decompilation · `C` the frame and captures · `F` ari
 
 ### Critical: flaky tests and breakages, side by side with the work below
 
-- [ ] **T25** (follow-up, critical) make the test `the_carried_velocity_is_the_originals` robust: it failed under load in T21's merge gate and passed alone. Find what it races (wall-clock time, shared ports or files, other processes) and remove that, rather than widening a timeout (filed 2026-12-05) | test: the_carried_velocity_is_the_originals
 - [ ] **T26** (follow-up, critical) make the test `a_texture_keeping_its_coverage_is_made_off_the_frame` robust: it failed under load in T22's merge gate and passed alone. Find what it races (wall-clock time, shared ports or files, other processes) and remove that, rather than widening a timeout (filed 2026-12-05) | test: a_texture_keeping_its_coverage_is_made_off_the_frame
 ### Next: the buggy and monster truck fixes, side by side
 
