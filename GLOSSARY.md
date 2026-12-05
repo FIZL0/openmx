@@ -46,3 +46,15 @@ An online seat's riding ragdoll that the shell steps for the picture only, besid
 _Said_: draw-only shadow
 _In code_: net::riding::DrawnRiding
 _Avoid_: shadow
+
+**race map**:
+The track's outline in a race's bottom-left corner, never turning, with a dot for every rider: humans' arrows (player 1 red, others blue) and the AI riders' green dots; it takes the radar's place in a race
+_Said_: race minimap
+_In code_: race_map::RaceMap, ride_hud::Shown::race_map
+_Avoid_: race radar
+
+**radar**:
+Free ride's round map in the bottom-left corner that turns with the rider, the rider's arrow in its middle and other riders and activities marked round it
+_Said_: minimap
+_On screen_: Minimap (Settings)
+_In code_: overlay::radar_mark, ride_hud radar

@@ -38,6 +38,9 @@ mod overlay;
 #[path = "../src/ride_hud.rs"]
 #[allow(dead_code)]
 mod ride_hud;
+#[path = "../src/race_map.rs"]
+#[allow(dead_code)]
+mod race_map;
 #[path = "../src/hud.rs"]
 #[allow(dead_code)]
 mod hud;
@@ -156,6 +159,7 @@ fn lines(sim: &Sim, tracker: &mut Tracker, now: Instant) -> Vec<String> {
         join_buttons: Default::default(),
         fps: false,
         race: None,
+        race_map: None,
     };
     let mut out = Vec::new();
     ride_hud::sprites(&mut out, 0, [0.0, 0.0, 1920.0, 1080.0], &shown, tracker, now).event.into_iter().map(|l| l.text).collect()

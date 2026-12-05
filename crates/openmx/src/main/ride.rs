@@ -3205,11 +3205,23 @@ async fn ride(mut args: Args, shell: Option<&mut Shell>) -> Result<Leave, String
     // The GPU draws it as sprites from its pictures, uploaded once (V30).
     // The front end's after them, for the pause (V30), which is why the HUD's are numbered from 0.
     // The ride HUD's two atlases next (P121), then the front end's.
+    // B88: a race's own map off the disc, in the radar's place; a track with none (a mod's) keeps
+    // the radar. Its pictures follow the ride HUD's atlases.
+    let race_map = args.race.as_ref().and_then(|_| match race_map::RaceMap::load(&mut disc, &args.track) {
+        Ok(m) => Some(m),
+        Err(e) => {
+            println!("race: no race map for {} ({e}) — the radar instead", args.track);
+            None
+        }
+    });
     let hud_base = hud_art.images().len();
-    let menu_base = hud_base + ride_hud::images().len();
+    let menu_base = hud_base + ride_hud::images().len() + race_map.as_ref().map_or(0, |m| m.images().len());
     if gpu_on && let Some(r) = renderer_of(&mut offscreen, window) {
         let mut images = hud_art.images();
         images.extend(ride_hud::images());
+        if let Some(m) = &race_map {
+            images.extend(m.images());
+        }
         if let Some(front) = &front {
             images.extend(front.art.images());
         }
@@ -7374,6 +7386,15 @@ async fn ride(mut args: Args, shell: Option<&mut Shell>) -> Result<Leave, String
         let hud_buttons: Vec<menu::pads::Buttons> = (0..world.seats.len()).map(|v| front.as_deref().map(|f| f.menu.seat_buttons(v)).unwrap_or_default()).collect();
         // P350: the race's laps every seat's HUD reads its card off.
         let race_laps = world.seats[0].sim.race.as_ref().and_then(|r| r.laps.as_deref()).map(|l| (l, world.seats[0].sim.players()));
+        // B88: the race map's AI riders, the first seat's session's players its AI rides (not
+        // player 1, whom `--race-bot` puts on an AI brain too).
+        let race_ai: Vec<[f32; 2]> = match &race_map {
+            Some(_) => {
+                let sim = &world.seats[0].sim;
+                (1..sim.players()).filter(|&i| sim.levers_of(i).is_some()).map(|i| sim.rider_of(i).ride.transform().0[3]).map(|p| [p.x(), p.z()]).collect()
+            }
+            None => Vec::new(),
+        };
         let join_buttons = front.as_deref().map(|f| f.menu.join_buttons()).unwrap_or_default();
         if gpu_on {
             // The overlay first: each view's HUD, and the pause over the whole frame.
@@ -7392,7 +7413,7 @@ async fn ride(mut args: Args, shell: Option<&mut Shell>) -> Result<Leave, String
                     let marker = shown_markers.get(v).and_then(Option::as_ref);
                     let view = [at.x as f32, at.y as f32, at.w as f32, at.h as f32];
                     let join = join_view == Some(v);
-                    let ctx = RideHud { ridden: &ridden, art: &hud_art, span: radar_span, maps: &map_names, wrap: hud_wrap, speedometer, names: &names, table: &table, simulated, join, buttons: &hud_buttons, join_buttons: &join_buttons, fps: show_fps, race: race_hud.as_ref(), race_laps };
+                    let ctx = RideHud { ridden: &ridden, art: &hud_art, span: radar_span, maps: &map_names, wrap: hud_wrap, speedometer, names: &names, table: &table, simulated, join, buttons: &hud_buttons, join_buttons: &join_buttons, fps: show_fps, race: race_hud.as_ref(), race_laps, race_map: race_map.as_ref(), race_ai: &race_ai };
                     ctx.with(seat, rig, v, marker, |shown, tracker, now| {
                         // clear of the page's touch pad while it is up (P208)
                         let pad = menu::touch_room::Room::of((frame.width, frame.height));
@@ -8350,7 +8371,7 @@ async fn ride(mut args: Args, shell: Option<&mut Shell>) -> Result<Leave, String
             if overlay_mode == menu::Overlay::Hud && !view_alone {
                 let marker = shown_markers.get(v).and_then(Option::as_ref);
                 let join = join_view == Some(v);
-                let ctx = RideHud { ridden: &ridden, art: &hud_art, span: radar_span, maps: &map_names, wrap: hud_wrap, speedometer, names: &names, table: &table, simulated, join, buttons: &hud_buttons, join_buttons: &join_buttons, fps: show_fps, race: race_hud.as_ref(), race_laps };
+                let ctx = RideHud { ridden: &ridden, art: &hud_art, span: radar_span, maps: &map_names, wrap: hud_wrap, speedometer, names: &names, table: &table, simulated, join, buttons: &hud_buttons, join_buttons: &join_buttons, fps: show_fps, race: race_hud.as_ref(), race_laps, race_map: race_map.as_ref(), race_ai: &race_ai };
                 ctx.with(seat, rig, v, marker, |shown, tracker, now| {
                     ride_hud::draw(target, shown, tracker, now);
                 });

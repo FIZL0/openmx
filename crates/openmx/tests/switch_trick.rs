@@ -42,6 +42,9 @@ mod overlay;
 #[path = "../src/ride_hud.rs"]
 #[allow(dead_code)]
 mod ride_hud;
+#[path = "../src/race_map.rs"]
+#[allow(dead_code)]
+mod race_map;
 
 use game_sim::Sim;
 use game_sim::ride::Controls;

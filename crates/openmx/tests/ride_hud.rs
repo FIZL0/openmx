@@ -37,6 +37,9 @@ mod overlay;
 #[path = "../src/ride_hud.rs"]
 #[allow(dead_code)]
 mod ride_hud;
+#[path = "../src/race_map.rs"]
+#[allow(dead_code)]
+mod race_map;
 #[path = "../src/hud.rs"]
 #[allow(dead_code)]
 mod hud;
@@ -86,6 +89,7 @@ fn shown<'a>(g: &'a Gauges, riders: &'a [Dot], blips: &'a [Blip], markers: Optio
         join_buttons: Default::default(),
         fps: false,
         race: None,
+        race_map: None,
     }
 }
 
