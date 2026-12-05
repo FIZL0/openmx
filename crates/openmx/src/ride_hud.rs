@@ -22,6 +22,7 @@ use crate::menu::pads::{self, Buttons, Glyph, Style};
 use crate::menu::ink::{self, Box4, Type, Weight};
 use crate::menu::touch_room::Room;
 use crate::overlay::{self, Activity, Blip, Gauges, Icon};
+use crate::race_map;
 use crate::vehicle::Machine;
 use game_render::gpu::{Shape, Sprite};
 use game_render::{Frame, Texture};
@@ -194,6 +195,8 @@ pub struct Shown<'a> {
     pub fps: bool,
     /// The race's lap and place while one is on (P327).
     pub race: Option<RaceShown>,
+    /// The race's map (B88), drawn in the radar's place while a race on a track that has one is on.
+    pub race_map: Option<race_map::Shown<'a>>,
 }
 
 /// A race's readouts as a view shows them (P327): the lap of the laps and the place of the riders,
@@ -640,6 +643,10 @@ pub struct Drawn {
     /// The radar's middle and radius, its compass letters, the riders' dots (index, place, colour)
     /// and the icons.
     pub radar: Option<([f32; 2], f32)>,
+    /// The race map in its place (B88): the box its picture fills (left, top, right, bottom), and
+    /// each rider's icon's middle and colour, AI riders first and the first human last.
+    pub race_map: Option<[f32; 4]>,
+    pub race_dots: Vec<([f32; 2], [u8; 4])>,
     pub compass: Vec<(char, [f32; 2])>,
     /// The map's name in the radar, and each neighbour's inside the rim by its compass letter (MD42, MD46).
     pub map: Option<Line>,
@@ -838,10 +845,15 @@ pub fn sprites_clear_of(out: &mut Vec<Sprite>, base: usize, view: [f32; 4], pad:
     let mut pen = Pen { out, view, s, base, corner: Corner::TopLeft, alpha: 1.0 };
     let mut drawn = Drawn { scale: s, ..Drawn::default() };
     if shown.minimap {
+        // A race's own map in the radar's place (B88), where the track has one.
+        let corner = |p: &mut Pen, d: &mut Drawn| match &shown.race_map {
+            Some(m) => race_map(p, m, d),
+            None => radar(p, shown, d),
+        };
         if let Some(room) = pad {
-            pen.view = right_of_the_stick(view, extent(&pen, |p, d| radar(p, shown, d)), room);
+            pen.view = right_of_the_stick(view, extent(&pen, corner), room);
         }
-        radar(&mut pen, shown, &mut drawn);
+        corner(&mut pen, &mut drawn);
         pen.view = view;
     }
     score(&mut pen, shown, tracker, now, &mut drawn);
@@ -886,8 +898,38 @@ pub fn draw(frame: &mut Frame, shown: &Shown, tracker: &Tracker, now: Instant) -
     let mut out = Vec::new();
     let view = [0.0, 0.0, frame.width as f32, frame.height as f32];
     let drawn = sprites(&mut out, 0, view, shown, tracker, now);
-    ink::raster(frame, &out, &images());
+    let mut pictures = images().to_vec();
+    if let Some(m) = &shown.race_map {
+        pictures.extend(m.map.images());
+    }
+    ink::raster(frame, &out, &pictures);
     drawn
+}
+
+/// A race's map (B88) at the original's place, from the bottom-left corner like the radar: the
+/// track's picture, then its riders' icons ([`race_map::quads`]). Its pictures follow [`images`]'
+/// two in the list the sprites count into.
+fn race_map(pen: &mut Pen, m: &race_map::Shown, drawn: &mut Drawn) {
+    pen.corner = Corner::BottomLeft;
+    let pictures = m.map.images();
+    for q in race_map::quads(&m.map.bounds, m.map.sizes(), &m.humans, &m.ai) {
+        let [u0, v0, u1, v1] = q.src;
+        let corners = q.corners.map(|c| pen.px(c));
+        pen.out.push(Sprite {
+            corners,
+            uv: [[u0, v0], [u1, v0], [u1, v1], [u0, v1]],
+            local: [[0.0; 2]; 4],
+            clamp: game_render::gpu::clamp_of(pictures[q.image], q.src),
+            image: Some(pen.base + images().len() + q.image),
+            tint: pen.tint(q.tint),
+            shape: Shape::Plain,
+        });
+        if q.image == 0 {
+            drawn.race_map = Some([corners[0][0], corners[0][1], corners[2][0], corners[2][1]]);
+        } else {
+            drawn.race_dots.push((pen.px(q.at), q.tint));
+        }
+    }
 }
 
 /// Where `part` draws with `pen` as it stands: the frame box (left, top, right, bottom) of its

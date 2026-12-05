@@ -250,6 +250,7 @@ mod mxvatv_car_draw;
 mod perf;
 mod portal;
 mod ride_hud;
+mod race_map;
 mod race_start;
 mod camera_flashes;
 // N8: the one-seat online ride against the offline one, tick for tick.
@@ -1370,6 +1371,9 @@ struct RideHud<'a> {
     /// P350: the race's laps, which the first seat's Sim counts for every seat, and how many players
     /// that Sim holds ([`race_player`]).
     race_laps: Option<(&'a game_sim::race::Laps, usize)>,
+    /// B88: the race's map, where its track has one, and where its AI riders are (`x`, `z`).
+    race_map: Option<&'a race_map::RaceMap>,
+    race_ai: &'a [[f32; 2]],
 }
 
 impl RideHud<'_> {
@@ -1435,6 +1439,16 @@ impl RideHud<'_> {
                 let (lap, place) = card.map_or((None, None), |c| race_start::shown(c, r.laps));
                 let run = card.map_or(0, |c| c.laps.max(0) as u32);
                 ride_hud::RaceShown { lap, laps: r.laps, place, riders: r.riders, run, board: seat.sim.race.as_deref().and_then(race_start::board_up) }
+            }),
+            // Every human in seat order, the way each faces, and the AI riders (B88).
+            race_map: self.race.and(self.race_map).map(|map| race_map::Shown {
+                map,
+                humans: self
+                    .ridden
+                    .iter()
+                    .map(|r| ([r.target.body_point.x(), r.target.body_point.z()], [r.target.forward.x(), r.target.forward.z()]))
+                    .collect(),
+                ai: self.race_ai.to_vec(),
             }),
         };
         rig.ride_hud.note_event(now, shown.event.as_ref());
