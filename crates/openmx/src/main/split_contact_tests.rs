@@ -1535,4 +1535,7 @@ mod split_contact {
             assert_eq!(woken(&together), woken(&sim), "{speed} ft/s: beside two planes the truck is awake on other ticks than in a lone Sim");
         }
     }
+
+    // T21: R53's own image in split screen, beside a lone Sim.
+    include!("split_contact_r53_tests.rs");
 }
