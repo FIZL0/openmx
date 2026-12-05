@@ -3434,7 +3434,7 @@ pub struct InPlane {
     pub stepped: bool,
     /// The downed wreck bikes' bodies on its resolve after the plane's (S510), each the copy nearest
     /// it: its entries on wreck bike `w`'s hull, and the mirrors of that bike's strikes on its own,
-    /// name `1 + w` ([`InPlane::search_with_wrecks`]). The plane's frame lends them for each listener.
+    /// name it after the planes ([`InPlane::search_with_wrecks`]). The plane's frame lends them for each listener.
     pub wrecks: Vec<crate::prop_contact::Pushed>,
 }
 
@@ -3448,30 +3448,35 @@ impl InPlane {
     /// (the original's node update on `states/r53/r53-348.ram`) searches every object of the node
     /// each tick, the sleeping truck's too, in the node's order (the plane, the truck, the wreck
     /// bike), and the truck's own rays striking the wreck bike's hull (`wreckbikef.col`) call its hit
-    /// listener (`0x15acf0`), which wakes it through the enable as the plane's strikes do. Its list:
-    /// the plane's `mirrors` (naming the plane, side 0), its own entries on the plane's `hull` and on
-    /// the `wrecks`' (each `(w, hull)`, wreck bike `w` named `1 + w`), then `wrecked`, the mirrors of the wreck bikes'
-    /// strikes on its hull, filed after it by their own searches. A car asleep whose rays struck no
-    /// hull, and that nothing struck, is left as it was and not stepped. Gives its entries' mirrors:
-    /// on the plane's hull, and on the wreck bikes' by `w`; `stepped` says it steps this frame.
-    #[allow(clippy::type_complexity)]
+    /// listener (`0x15acf0`), which wakes it through the enable as the plane's strikes do. Its
+    /// resolve's other sides are the `n` planes, then the wreck bikes. Its list: the planes'
+    /// `mirrors` (each already naming its plane), its own entries on the planes' `hulls` (each
+    /// `(k, hull)`, plane `k` named `k`) and on the `wrecks`' (each `(w, hull)`, wreck bike `w` named
+    /// `n + w`), then `wrecked`, the mirrors of the wreck bikes' strikes on its hull (named `n + w`),
+    /// filed after it by their own searches. A car asleep whose rays struck no hull, and that nothing
+    /// struck, is left as it was and not stepped. Gives its entries' mirrors: on the planes' hulls by
+    /// `k`, and on the wreck bikes' by `w`; `stepped` says it steps this frame. A lone plane's world
+    /// has `n` 1 and the plane `0` (F75a1's planes flown together, [`crate::flight::frames_together`],
+    /// one per plane of the fleet).
+    #[allow(clippy::type_complexity, clippy::too_many_arguments)]
     pub fn search_with_wrecks(
         &mut self,
         world: &mut dyn crate::world::World,
         dt: F,
         mirrors: &[crate::contact::Contact],
-        hull: Option<crate::flight_search::Knock<'_>>,
+        n: usize,
+        hulls: &[(usize, crate::flight_search::Knock<'_>)],
         wrecks: &[(usize, crate::flight_search::Knock<'_>)],
         wrecked: &[crate::contact::Contact],
-    ) -> (Vec<crate::contact::Contact>, Vec<(usize, Vec<crate::contact::Contact>)>) {
+    ) -> (Vec<(usize, Vec<crate::contact::Contact>)>, Vec<(usize, Vec<crate::contact::Contact>)>) {
         let asleep = !self.parked.awake();
         let kept = asleep.then(|| (self.parked.collision.record.clone(), self.parked.machine.touching, self.parked.machine.body, std::mem::take(&mut self.movers)));
         let Parked { machine, collision, .. } = &mut self.parked;
         let node = crate::wreck_bike::node_of(&machine.body);
-        let knocks: Vec<(usize, crate::flight_search::Knock<'_>, F)> = hull
-            .into_iter()
-            .map(|h| (0, h))
-            .chain(wrecks.iter().map(|&(w, h)| (1 + w, h)))
+        let knocks: Vec<(usize, crate::flight_search::Knock<'_>, F)> = hulls
+            .iter()
+            .copied()
+            .chain(wrecks.iter().map(|&(w, h)| (n + w, h)))
             .map(|(k, h)| (k, h, crate::flight_search::knock_distance(&collision.rays, &node, &h)))
             .collect();
         let (movers, theirs) = collision.search_knocking(&mut machine.body, world, dt, &knocks);
@@ -3487,7 +3492,7 @@ impl InPlane {
         let r = &mut collision.record;
         if !mirrors.is_empty() {
             (r.touching, r.on_object, r.touching_other) = (true, true, true);
-            let mut list: Vec<crate::contact::Contact> = mirrors.iter().map(|e| crate::contact::Contact { other: Some(0), ..*e }).collect();
+            let mut list: Vec<crate::contact::Contact> = mirrors.to_vec();
             list.append(&mut r.contacts);
             list.truncate(r.capacity);
             r.contacts = list;
@@ -3502,8 +3507,8 @@ impl InPlane {
         let mut plane = Vec::new();
         let mut on = Vec::new();
         for (k, m) in theirs {
-            match k.checked_sub(1) {
-                None => plane = m,
+            match k.checked_sub(n) {
+                None => plane.push((k, m)),
                 Some(w) => on.push((w, m)),
             }
         }
@@ -3578,9 +3583,8 @@ impl InPlane {
         curve: &CurveTable,
         call: impl FnOnce(&mut dyn crate::biplane::Dynamics),
     ) {
-        // The planes' bodies, then the wreck bikes' (S510), its resolve's other sides. The wreck
-        // bikes' entries name `1 + w` (InPlane::search_with_wrecks), so they come with one plane.
-        debug_assert!(self.wrecks.is_empty() || planes.len() == 1, "wreck bikes on a car's resolve with {} planes", planes.len());
+        // The planes' bodies, then the wreck bikes' (S510), its resolve's other sides, as its search
+        // named them (InPlane::search_with_wrecks).
         let mut others = Vec::with_capacity(planes.len() + self.wrecks.len());
         others.extend(planes.iter().cloned());
         others.append(&mut self.wrecks);
