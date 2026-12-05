@@ -56,6 +56,10 @@
 //! slot display, the radar, the world's portals — shows the machine that is up's and only those. A
 //! plane's marker is its whole flight ([`Mark::Plane`]: where it is, its attitude, its speed and
 //! spin, its throttle and surfaces), and Up puts the plane back into it in the air ([`fly`]).
+//!
+//! **The three cars have a set each too** (P402): the monster truck's, the buggy's and the Baja's
+//! ([`Vehicle::MonsterTruck`] and on). A car's marker is the whole car ([`Mark::Car`]: its body,
+//! engine and corners), and the d-pad does in a car what it does on the bike ([`drive`]).
 #![deny(clippy::float_arithmetic)] // the lint that keeps a bit-exact port bit-exact
 
 use ps2_float::Vf;
@@ -114,11 +118,34 @@ pub enum Vehicle {
     #[default]
     Bike,
     Plane,
+    /// The three cars (P402), each its own set.
+    MonsterTruck,
+    Buggy,
+    Baja,
 }
 
 impl Vehicle {
     /// Every machine with markers, in order.
-    pub const ALL: [Vehicle; 2] = [Vehicle::Bike, Vehicle::Plane];
+    pub const ALL: [Vehicle; 5] = [Vehicle::Bike, Vehicle::Plane, Vehicle::MonsterTruck, Vehicle::Buggy, Vehicle::Baja];
+
+    /// The set a car keeps its markers in (P402).
+    pub fn of_car(kind: crate::car::Kind) -> Vehicle {
+        match kind {
+            crate::car::Kind::MonsterTruck => Vehicle::MonsterTruck,
+            crate::car::Kind::Buggy => Vehicle::Buggy,
+            crate::car::Kind::Baja => Vehicle::Baja,
+        }
+    }
+
+    /// The car whose set it is, for a car's.
+    pub fn car(self) -> Option<crate::car::Kind> {
+        match self {
+            Vehicle::MonsterTruck => Some(crate::car::Kind::MonsterTruck),
+            Vehicle::Buggy => Some(crate::car::Kind::Buggy),
+            Vehicle::Baja => Some(crate::car::Kind::Baja),
+            Vehicle::Bike | Vehicle::Plane => None,
+        }
+    }
 
     /// The byte a saved-markers file names it by.
     pub fn byte(self) -> u8 {
@@ -135,6 +162,10 @@ impl Vehicle {
 /// (`Biplane\biplane.phy`, [`crate::phy::BIPLANE_PHY`], is `biplane`).
 pub const PLANE: &str = "biplane";
 
+/// What the cars' markers are kept under (P402): their `.phy`s' names, as the plane's
+/// ([`crate::car::MONSTER_TRUCK_PHY`] is `monstertruck`), in [`Vehicle::ALL`]'s order.
+pub const CARS: [(Vehicle, &str); 3] = [(Vehicle::MonsterTruck, "monstertruck"), (Vehicle::Buggy, "buggy"), (Vehicle::Baja, "baja")];
+
 /// One marker: the whole machine as the tick left it.
 #[derive(Clone, Debug)]
 pub enum Mark {
@@ -143,6 +174,9 @@ pub enum Mark {
     /// The plane's whole flight ([`Flight`]): its body (where it is, its attitude, its speed and
     /// spin), the throttle and the surfaces, the engine, the wheels and the collision object's search.
     Plane(Flight),
+    /// A car (P402): which of the three, and the whole car ([`crate::car::Machine`]): its body
+    /// (where it is, its attitude, its speed and spin), its controls, engine and corners.
+    Car(crate::car::Kind, crate::car::Machine),
 }
 
 impl Mark {
@@ -151,10 +185,11 @@ impl Mark {
         match self {
             Mark::Bike(_) => Vehicle::Bike,
             Mark::Plane(_) => Vehicle::Plane,
+            Mark::Car(kind, _) => Vehicle::of_car(*kind),
         }
     }
 
-    /// Where the machine was put down: the bike's origin, the plane model's.
+    /// Where the machine was put down: the bike's origin, the plane model's, the car's frame's.
     pub fn position(&self) -> Vf {
         match self {
             Mark::Bike(ride) => ride.position(),
@@ -162,16 +197,24 @@ impl Mark {
                 let at = f.pose().1;
                 Vf::new(at.x(), at.y(), at.z(), 1.0)
             }
+            Mark::Car(_, m) => {
+                let at = m.matrix.0[3];
+                Vf::new(at.x(), at.y(), at.z(), 1.0)
+            }
         }
     }
 
     /// Its forward and its up, as [`Ride::axes`] gives a bike's: a plane's nose and up as the measure
-    /// left them.
+    /// left them, a car's frame's forward and up rows.
     pub fn axes(&self) -> (Vf, Vf) {
         match self {
             Mark::Bike(ride) => ride.axes(),
             Mark::Plane(f) => {
                 let (n, u) = (f.measure.forward, f.measure.up);
+                (Vf::new(n.x(), n.y(), n.z(), 0.0), Vf::new(u.x(), u.y(), u.z(), 0.0))
+            }
+            Mark::Car(_, m) => {
+                let (n, u) = (m.matrix.0[2], m.matrix.0[1]);
                 (Vf::new(n.x(), n.y(), n.z(), 0.0), Vf::new(u.x(), u.y(), u.z(), 0.0))
             }
         }
@@ -181,7 +224,7 @@ impl Mark {
     pub fn ride(&self) -> Option<&Ride> {
         match self {
             Mark::Bike(ride) => Some(ride),
-            Mark::Plane(_) => None,
+            Mark::Plane(_) | Mark::Car(..) => None,
         }
     }
 
@@ -189,7 +232,15 @@ impl Mark {
     pub fn flight(&self) -> Option<&Flight> {
         match self {
             Mark::Plane(f) => Some(f),
-            Mark::Bike(_) => None,
+            Mark::Bike(_) | Mark::Car(..) => None,
+        }
+    }
+
+    /// The car, for a car's marker (P402).
+    pub fn car(&self) -> Option<&crate::car::Machine> {
+        match self {
+            Mark::Car(_, m) => Some(m),
+            Mark::Bike(_) | Mark::Plane(_) => None,
         }
     }
 }
@@ -338,6 +389,9 @@ impl Home {
         match on {
             Vehicle::Bike => self.bike(seat).is_some(),
             Vehicle::Plane => self.plane(seat).is_some(),
+            // A car's spawn is its bay, or the bike's start where it has none (P402): the shell's,
+            // which this does not hold, so a car has one wherever the bike has.
+            Vehicle::MonsterTruck | Vehicle::Buggy | Vehicle::Baja => self.bike(seat).is_some(),
         }
     }
 
@@ -771,6 +825,70 @@ pub fn fly(
     did
 }
 
+/// **One tick of a player's markers in a car** (P402), after the car's step: [`frame_among`]'s
+/// d-pad on the car's own set ([`Vehicle::of_car`] of `kind`), `car` the car the player drives,
+/// `pad` the pad it was driven on and `table` the table it was read through (the ride's, as the
+/// car's own controls are). The shell steps the car without the d-pad while markers are on, so every
+/// press is the markers', as on the bike.
+///
+/// - **Down** keeps the whole car in the selected slot ([`Mark::Car`]), unless it is wrecked — as a
+///   rider off the bike places nothing;
+/// - **Up** on a slot puts the car back as it was kept, at the speed and attitude it had; the shell
+///   then puts its collision object where the car now is;
+/// - **Up** on a player answers [`Did::Teleported`] and leaves the car where it is: standing it on
+///   the ground by the player is the shell's, which has the ground;
+/// - on the spawn, **Up** asks `home` to stand the car at its start (it answers whether there is
+///   one), and Down held [`CLEAR_MS`] clears every machine's markers, as on the bike.
+#[allow(clippy::too_many_arguments)]
+pub fn drive(
+    markers: &mut Markers,
+    kind: crate::car::Kind,
+    car: &mut crate::car::Machine,
+    pad: &crate::input::Pad,
+    table: &crate::bindings::Table,
+    me: usize,
+    spots: &[Spot],
+    riding: &[bool],
+    home: impl FnOnce(&mut crate::car::Machine) -> bool,
+) -> Option<Did> {
+    markers.up(Vehicle::of_car(kind));
+    let fired = fired(pad, table);
+    let clear = clear_fired(pad, table);
+    let (mut did, pick) = select(markers, fired, me, spots.len(), riding);
+    let [_, _, up, down] = fired;
+    if pick == Pick::Spawn {
+        return spawn(markers, did, up, clear, || home(car));
+    }
+    if down {
+        did = Some(match pick {
+            Pick::Slot(s) if !car.wrecked => {
+                markers.slots[s] = Some(Box::new(Mark::Car(kind, car.clone())));
+                Did::Placed(s)
+            }
+            Pick::More if !car.wrecked => {
+                markers.slots.push(Some(Box::new(Mark::Car(kind, car.clone()))));
+                Did::Placed(markers.slots.len() - 1)
+            }
+            _ => Did::Refused(pick),
+        });
+    }
+    if up {
+        did = Some(match pick {
+            Pick::Slot(s) => match markers.slots[s].as_deref() {
+                Some(Mark::Car(k, kept)) if *k == kind => {
+                    *car = kept.clone();
+                    Did::Teleported(pick)
+                }
+                _ => Did::Refused(pick),
+            },
+            Pick::Player(p) if p < spots.len() => Did::Teleported(pick),
+            Pick::Player(_) | Pick::More => Did::Refused(pick),
+            Pick::Spawn => unreachable!("the spawn answered above"),
+        });
+    }
+    did
+}
+
 impl State for Mark {
     /// A bike's marker walks as its ride, under the name P88's slots gave it, so a bike's markers
     /// hash as they did before a plane could have any.
@@ -778,6 +896,11 @@ impl State for Mark {
         match self {
             Mark::Bike(ride) => ride.walk(w),
             Mark::Plane(f) => f.walk(w),
+            // A car walks as one blob of its codec, as the Sim's driven car does (S249).
+            Mark::Car(kind, m) => {
+                w.u8("car", Vehicle::of_car(*kind).byte());
+                w.blob("machine", &crate::snapshot::machine_bytes(m));
+            }
         }
     }
 }
@@ -820,12 +943,13 @@ impl State for SlotWalk<'_> {
         match self.0.as_deref() {
             Some(Mark::Bike(ride)) => w.field("ride", ride),
             Some(Mark::Plane(f)) => w.field("plane", f),
+            Some(mark @ Mark::Car(..)) => w.field("car", mark),
             None => {}
         }
     }
 }
 
-const AWAY_NAMES: [&str; Vehicle::ALL.len()] = ["away_bike", "away_plane"];
+const AWAY_NAMES: [&str; Vehicle::ALL.len()] = ["away_bike", "away_plane", "away_monster_truck", "away_buggy", "away_baja"];
 
 const SLOT_NAMES: [&str; SLOTS] = ["slot0", "slot1", "slot2", "slot3", "slot4"];
 
@@ -886,6 +1010,10 @@ impl Markers {
                 let flights: Vec<_> = slots.iter().map(|m| m.as_deref().and_then(Mark::flight).map(|f| Box::new(f.clone()))).collect();
                 out.extend_from_slice(&crate::snapshot::encode_flights(&flights));
             }
+            Vehicle::MonsterTruck | Vehicle::Buggy | Vehicle::Baja => {
+                let cars: Vec<_> = slots.iter().map(|m| m.as_deref().and_then(Mark::car).map(|c| Box::new(c.clone()))).collect();
+                out.extend_from_slice(&crate::snapshot::encode_cars(&cars));
+            }
         }
         out
     }
@@ -939,6 +1067,10 @@ impl Markers {
         let slots: Vec<Option<Box<Mark>>> = match on {
             Vehicle::Bike => crate::snapshot::decode_slots_of(&bytes[end..], five)?.into_iter().map(|r| r.map(|r| Box::new(Mark::Bike(*r)))).collect(),
             Vehicle::Plane => crate::snapshot::decode_flights_of(&bytes[end..], five)?.into_iter().map(|f| f.map(|f| Box::new(Mark::Plane(*f)))).collect(),
+            Vehicle::MonsterTruck | Vehicle::Buggy | Vehicle::Baja => {
+                let kind = on.car().expect("a car's set");
+                crate::snapshot::decode_cars_of(&bytes[end..])?.into_iter().map(|c| c.map(|c| Box::new(Mark::Car(kind, *c)))).collect()
+            }
         };
         check_count(slots.len())?;
         let mut markers = Markers::default();

@@ -2069,3 +2069,184 @@ fn the_plus_reads_the_slot_it_adds_among_sixty_three() {
     let filled = vec![true; game_sim::markers::MAX_SLOTS - 1];
     assert_eq!(hud::marker_label(Pick::More, &filled, &[]), "marker 64 new");
 }
+
+// ---------------------------------------------------------------------------------------------------
+// P402: the cars' markers, on the same d-pad as the bike's, through the shell's own pass.
+// ---------------------------------------------------------------------------------------------------
+
+/// The three cars as the shell switches to them.
+const CARS: [(Kind, vehicle::Machine); 3] =
+    [(Kind::Monster, vehicle::Machine::Monster), (Kind::Buggy, vehicle::Machine::Buggy), (Kind::Baja, vehicle::Machine::Baja)];
+
+/// The disc's `machine.res`, or `None` (said) without a disc.
+fn machines() -> Option<game_render::disc::Res> {
+    match game_render::Disc::open_configured() {
+        Ok(mut disc) => disc.res("machine.res").ok(),
+        Err(e) => {
+            eprintln!("skipped: {e}");
+            None
+        }
+    }
+}
+
+/// The start every seat's spawn rides to: the floor's origin, facing +z.
+fn start() -> Spot {
+    Spot::still(Vf::new(0.0, 0.0, 0.0, 1.0), Vf::new(0.0, 0.0, 1.0, 0.0), Vf::new(0.0, 1.0, 0.0, 0.0))
+}
+
+/// A stand-in ride with a start, the garage on the bike.
+fn on_the_bike() -> (Sim, Garage) {
+    let mut sim = Sim::new(0x402);
+    sim.home = std::sync::Arc::new(markers::Home { bikes: vec![start()], planes: Vec::new() });
+    (sim, Garage::new(Kind::Bike, None).unwrap())
+}
+
+/// [`on_the_bike`] with the disc's car `machine` taken (at `bay`, or at the start with none) and up.
+fn in_the_car(res: &game_render::disc::Res, (kind, machine): (Kind, vehicle::Machine), bay: Option<Spawn>) -> (Sim, Garage) {
+    let (sim, mut garage) = on_the_bike();
+    let mut car = vehicle::CarRide::new(machine, 0, bay, &mut |n| res.read_suffix(n).ok()).unwrap();
+    car.take(&start(), &mut Flat::default()).expect("the floor under the car");
+    garage.cars.push(car);
+    garage.up = kind;
+    (sim, garage)
+}
+
+fn driven(garage: &Garage) -> &game_sim::car::Machine {
+    garage.cars[0].driven.as_ref().expect("the car is out")
+}
+
+/// The same d-pad script as [`pass`]es: gas to get going, Right, Left, Left onto the spawn and Right
+/// back, Down held (a marker in slot 1), gas on, Up held (back to it), Right and Up on the empty slot
+/// 2, Left twice and Up on the spawn (home), Down held half a second there (every marker cleared).
+/// What every pass's d-pad did.
+fn the_script(sim: &mut Sim, garage: &mut Garage) -> Vec<Option<Did>> {
+    let mut did = Vec::new();
+    let mut run = |buttons: u16, passes: usize, did: &mut Vec<Option<Did>>| {
+        for _ in 0..passes {
+            did.push(pass(sim, garage, Report::from_buttons(buttons)));
+        }
+    };
+    let (r, l, u, d) = (Control::Right.mask(), Control::Left.mask(), Control::Up.mask(), Control::Down.mask());
+    run(GAS, 20, &mut did);
+    for step in [r, l, l, r] {
+        run(GAS | step, 1, &mut did);
+        run(GAS, 1, &mut did);
+    }
+    run(GAS | d, 10, &mut did);
+    run(GAS, 20, &mut did);
+    run(GAS | u, 10, &mut did);
+    run(0, 1, &mut did);
+    run(r, 1, &mut did);
+    run(0, 1, &mut did);
+    run(u, 10, &mut did);
+    run(0, 1, &mut did);
+    for step in [l, l] {
+        run(step, 1, &mut did);
+        run(0, 1, &mut did);
+    }
+    run(u, 10, &mut did);
+    run(0, 1, &mut did);
+    run(d, 20, &mut did);
+    run(0, 1, &mut did);
+    did
+}
+
+/// P402: every d-pad press in a car does what it does on the bike. The same script through the
+/// shell's pass on the bike and in each car fires the same things on the same passes: the steps
+/// (Right, Left, onto the spawn and back), Down's place into slot 1, Up's ride back to it, Up refused
+/// on an empty slot, Up on the spawn riding home, and Down held there clearing every marker.
+#[test]
+fn each_dpad_press_in_a_car_does_what_it_does_on_the_bike() {
+    let Some(res) = machines() else { return };
+    let (mut sim, mut garage) = on_the_bike();
+    let bike = the_script(&mut sim, &mut garage);
+    let want = [
+        Did::Stepped(Pick::Slot(1)),
+        Did::Stepped(Pick::Slot(0)),
+        Did::Stepped(Pick::Spawn),
+        Did::Stepped(Pick::Slot(0)),
+        Did::Placed(0),
+        Did::Teleported(Pick::Slot(0)),
+        Did::Stepped(Pick::Slot(1)),
+        Did::Refused(Pick::Slot(1)),
+        Did::Stepped(Pick::Slot(0)),
+        Did::Stepped(Pick::Spawn),
+        Did::Teleported(Pick::Spawn),
+        Did::Cleared,
+    ];
+    assert_eq!(what(&bike), want, "the bike's own script");
+    for car in CARS {
+        let (mut sim, mut garage) = in_the_car(&res, car, None);
+        let got = the_script(&mut sim, &mut garage);
+        assert_eq!(fired(&got), fired(&bike), "{:?}: not what the bike did, on the passes it did it", car.0);
+        assert_eq!(sim.markers.on, vehicle::markers_of(car.0), "{:?}: not its own set", car.0);
+    }
+}
+
+/// P402: a car's marker is the whole car, in the car's own set. Down keeps the car as the pass left
+/// it; driven on, Up puts it back bit for bit, and its collision object stands there too. Up on
+/// the spawn stands a fresh car at rest in its bay. The set goes to its own file and back.
+#[test]
+fn a_car_marker_puts_the_car_back_and_the_spawn_stands_it_in_its_bay() {
+    let Some(res) = machines() else { return };
+    let bay = Spawn { at: Vf::new(60.0, 0.0, -40.0, 1.0), facing: Vf::new(1.0, 0.0, 0.0, 0.0) };
+    for car in CARS {
+        let (mut sim, mut garage) = in_the_car(&res, car, Some(bay));
+        let on = vehicle::markers_of(car.0);
+        for _ in 0..30 {
+            pass(&mut sim, &mut garage, Report::from_buttons(GAS));
+        }
+        assert_eq!(hold_pass(&mut sim, &mut garage, GAS | Control::Down.mask()), Some(Did::Placed(0)), "{:?}", car.0);
+        let kept = driven(&garage).clone();
+        assert!(kept.ground_speed.0.abs() > 1.0, "{:?}: the car is not moving", car.0);
+        let mark = sim.markers.slots[0].as_deref().expect("a marker in slot 1");
+        assert_eq!(mark.vehicle(), on);
+        assert!(mark.car() == Some(&kept), "{:?}: the marker is not the car as the pass left it", car.0);
+        assert!(!sim.markers.any_on(markers::Vehicle::Bike), "{:?}: the car's marker went in the bike's set", car.0);
+
+        // The file: its own, and back as it was.
+        let named = markers::CARS.iter().find(|(v, _)| *v == on).unwrap().1;
+        let back = markers::Markers::from_file(&sim.markers.set_file(on, named), named).expect("the car's file reads");
+        assert!(back.slots_of(on).and_then(|s| s[0].as_deref()).and_then(|m| m.car()) == Some(&kept), "{:?}: the file", car.0);
+
+        for _ in 0..30 {
+            pass(&mut sim, &mut garage, Report::from_buttons(GAS));
+        }
+        assert!(driven(&garage) != &kept);
+        assert_eq!(hold_pass(&mut sim, &mut garage, Control::Up.mask()), Some(Did::Teleported(Pick::Slot(0))), "{:?}", car.0);
+        assert!(driven(&garage) == &kept, "{:?}: Up did not put the car back as it was kept", car.0);
+        assert!(garage.cars[0].struck.is_some(), "{:?}: no collision object after the put-back", car.0);
+
+        // Left onto the spawn, Up: the bay, at rest.
+        pass(&mut sim, &mut garage, Report::from_buttons(Control::Left.mask()));
+        pass(&mut sim, &mut garage, Report::from_buttons(0));
+        assert_eq!(hold_pass(&mut sim, &mut garage, Control::Up.mask()), Some(Did::Teleported(Pick::Spawn)), "{:?}", car.0);
+        // The car a fresh take in the bay stands, bit for bit.
+        let (_, fresh) = in_the_car(&res, car, Some(bay));
+        assert!(driven(&garage) == driven(&fresh), "{:?}: not the car its bay stands", car.0);
+        let (at, forward) = garage.cars[0].place().unwrap();
+        assert!((at.x() - 60.0).abs() < 2.0 && (at.z() + 40.0).abs() < 0.5, "{:?}: not in its bay: {at:?}", car.0);
+        assert!(forward.x() > 0.99, "{:?}: not along the bay: {forward:?}", car.0);
+    }
+}
+
+/// P402: with the markers on, the d-pad drives no car (it steered it before); off, it steers it as
+/// the original's does.
+#[test]
+fn the_dpad_steers_no_car_while_the_markers_are_on() {
+    let Some(res) = machines() else { return };
+    let drive = |markers_on: bool, buttons: u16| {
+        let (mut sim, mut garage) = in_the_car(&res, CARS[1], None);
+        let mut world = Flat::default();
+        for _ in 0..40 {
+            let spots = [garage.spot(&sim, &mut world)];
+            let controls = sim.poll(DT, &[Report::from_buttons(buttons), Report::missing()]).stick_alone();
+            garage.pass_marked(&mut sim, DT, &controls, 0, &spots, &mut world, markers_on);
+        }
+        driven(&garage).clone()
+    };
+    for side in [Control::Left, Control::Right, Control::Up, Control::Down] {
+        assert!(drive(true, GAS | side.mask()) == drive(true, GAS), "{side:?} drove the car with the markers on");
+    }
+    assert!(drive(false, GAS | Control::Left.mask()) != drive(false, GAS), "markers off, Left steered nothing");
+}

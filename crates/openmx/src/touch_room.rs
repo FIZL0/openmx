@@ -1,6 +1,7 @@
 //! Where the page's on-screen pad (P197, `web/touch.js`) stands over the frame, so the ride HUD's
 //! radar and the front end's hints are drawn clear of it (P208), and the speedometer moves up to the
-//! top right while it is shown (P304), clear of its small d-pad too (P398, F89).
+//! top right while it is shown (P304). Its small d-pad (P398, F89) stands over the stick since P402,
+//! left of where the radar moves to, so nothing here moves for it.
 //!
 //! The page lists the pad among its gamepads only while it is shown, by the name `Touch controls`
 //! ([`crate::pad::TOUCH_PAD`]); the canvas's poll ([`set`]) notes the window it is laid out in
@@ -42,13 +43,11 @@ const TRIANGLE_TOP: f32 = 6.45 + GAP;
 const TRIANGLE_LEFT: f32 = 2.75 + GAP;
 const SQUARE_TOP: f32 = 5.35 + GAP;
 const SQUARE_LEFT: f32 = 4.0 + GAP;
-/// The small d-pad over MODIFIER, left of the faces (P398 on the iPhone, F89 on the page): its left
-/// edge (4.4 + 3 cells of 0.72 in) and top (1.9 + 3 cells up).
-const DPAD_LEFT: f32 = 4.4 + 3.0 * 0.72 + GAP;
-const DPAD_TOP: f32 = 1.9 + 3.0 * 0.72 + GAP;
 /// Along the top, PAUSE's right edge: 0.8 + 1.6 right of the middle.
 const PAUSE_RIGHT: f32 = 0.8 + 1.6 + GAP;
-/// The stick's base at rest: 2.6 across, centred 1.8 in from the bottom left corner.
+/// The stick's base at rest: 2.6 across, centred 1.8 in from the bottom left corner. The small
+/// d-pad over it (P402: 3 cells of 0.72, centred over the stick, 0.72 to 2.88 in, the slop to 3.03)
+/// stays left of this too.
 const STICK_EDGE: f32 = 1.8 + 1.3 + 0.2;
 
 /// The pad over a frame: the window it is laid out in, and the frame, drawn centred in it scaled
@@ -90,9 +89,7 @@ impl Room {
     }
 
     /// How far in from the frame's right edge something along the bottom stands clear of the
-    /// pedals, and how far up from the bottom that holds: left of MODIFIER, up to GAS's top. The
-    /// small d-pad over MODIFIER (from 1.9 up) reaches a little further left; the menus' hint tab
-    /// stands under its foot (tests/menu.rs proves it on the page's phones and a tablet).
+    /// pedals, and how far up from the bottom that holds: left of MODIFIER, up to GAS's top.
     pub fn left_of_the_pedals(self) -> (f32, f32) {
         (self.across(PEDALS_LEFT), self.up(PEDALS_TOP))
     }
@@ -110,11 +107,8 @@ impl Room {
 
     /// How far in from the frame's right edge something in its top right corner reaching `down`
     /// frame pixels from the top stands clear of the faces: left of △, or of □ once it reaches as
-    /// low as □'s top, or of the d-pad once it reaches as low as the d-pad's.
+    /// low as □'s top.
     pub fn left_of_the_faces(self, down: f32) -> f32 {
-        if down > self.frame.1 - self.up(DPAD_TOP) {
-            return self.across(DPAD_LEFT);
-        }
         let wide = down > self.over_the_square();
         self.across(if wide { SQUARE_LEFT } else { TRIANGLE_LEFT })
     }
@@ -159,7 +153,8 @@ mod tests {
         assert!((y - (390.0 - 6.8 * 48.75)).abs() < 1e-3, "{y}");
         assert!((r.left_of_the_faces(y) - 3.1 * 48.75).abs() < 1e-3);
         assert!((r.left_of_the_faces(390.0 - 5.7 * 48.75 + 1.0) - 4.35 * 48.75).abs() < 1e-3);
-        assert!((r.left_of_the_faces(390.0 - 4.41 * 48.75 + 1.0) - 6.91 * 48.75).abs() < 1e-3, "down to the d-pad");
+        // The d-pad left the right side (P402): lower down is still left of □.
+        assert!((r.left_of_the_faces(390.0 - 4.41 * 48.75 + 1.0) - 4.35 * 48.75).abs() < 1e-3, "no d-pad on the right");
         assert!((r.right_of_the_top() - (422.0 + 2.75 * 48.75)).abs() < 1e-3);
     }
 

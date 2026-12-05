@@ -8,7 +8,7 @@
 //   CLUTCH / MODIFIER  L1 / R1  the clutch, the third trick button; together the put-back
 //   CAMERA / PAUSE  Select / Start
 //   the small d-pad 12–15       the session markers: ◀ ▶ pick one, ▼ held puts it down, ▲ held rides back (F89, as
-//                               the iPhone's pad, crates/openmx/src/touch_pad.rs)
+//                               the iPhone's pad, crates/openmx/src/touch_pad.rs); over the stick, top left (P402)
 // A rider on the original's layout (Settings) has the gas on ✕ and the brake on □, both on the pad too.
 //
 // They show once the game has started (`body[data-state="started"]`) on a touch screen, or after any touch, while no
@@ -115,6 +115,8 @@ html.riding, html.riding body { overscroll-behavior: none; overflow: hidden; tou
 `;
 // right(x, y): a control's right and bottom edges, x and y `u` in from the safe area's corner
 const right = (x, y) => `right: calc(var(--r) + var(--u) * ${x}); bottom: calc(var(--b) + var(--u) * ${y})`;
+// left(x, y): a control's left and bottom edges, x and y `u` in from the safe area's bottom left corner
+const left = (x, y) => `left: calc(var(--l) + var(--u) * ${x}); bottom: calc(var(--b) + var(--u) * ${y})`;
 // [button, where, class, text]: the pedals and the modifier under the right thumb, the faces in a diamond over them, the
 // rest along the top
 const layout = [
@@ -130,15 +132,16 @@ const layout = [
   ['l1', `left: calc(var(--l) + var(--u) * .4); top: calc(var(--t) + 12vh)`, 'small', 'CLUTCH'],
   ['select', `left: calc(50% - var(--u) * 2.6); top: calc(var(--t) + var(--u) * .3)`, 'small', 'CAMERA'],
   ['start', `left: calc(50% - var(--u) * .8); top: calc(var(--t) + var(--u) * .3)`, 'small', 'PAUSE'],
-  // F89: the small d-pad over MODIFIER, left of the faces, for the session markers, which live on the d-pad alone:
-  // its right edge 4.4 in (left of BRAKE and □), its foot 1.9 up (over MODIFIER and both slops), 0.72 a cell, as the
-  // iPhone's (touch_pad.rs `DPAD_X`). ◀ and ▶ come last, so on a corner between cells (the slops meet there) the later
-  // button wins the touch and a thumb picks rather than places or rides back.
-  ['up', right(4.4 + 0.72, 1.9 + 2 * 0.72), 'arrow', '▲'],
-  ['down', right(4.4 + 0.72, 1.9), 'arrow', '▼'],
+  // F89: the small d-pad for the session markers, which live on the d-pad alone. P402: top left, over the stick: centred
+  // over the stick's rest (its left edge 1.8 - 1.5 cells in), its foot 3.3 up (over the resting base, 1.8 + 1.3, and
+  // both slops), under CLUTCH and left of where the HUD's radar moves to, 0.72 a cell, as the iPhone's (touch_pad.rs
+  // `DPAD_X`, `DPAD_Y`). The buttons stand over the stick's zone. ◀ and ▶ come last, so on a corner between cells (the
+  // slops meet there) the later button wins the touch and a thumb picks rather than places or rides back.
+  ['up', left(0.72 + 0.72, 3.3 + 2 * 0.72), 'arrow', '▲'],
+  ['down', left(0.72 + 0.72, 3.3), 'arrow', '▼'],
   // (U+FE0E: iOS draws a bare ◀ ▶ as coloured emoji)
-  ['left', right(4.4 + 2 * 0.72, 1.9 + 0.72), 'arrow', '◀︎'],
-  ['right', right(4.4, 1.9 + 0.72), 'arrow', '▶︎'],
+  ['left', left(0.72, 3.3 + 0.72), 'arrow', '◀︎'],
+  ['right', left(0.72 + 2 * 0.72, 3.3 + 0.72), 'arrow', '▶︎'],
 ];
 const style = document.createElement('style');
 style.textContent = css;

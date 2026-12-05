@@ -248,8 +248,8 @@ fn the_hud_prompts_draw_each_styles_buttons() {
 }
 
 /// web/touch.js's controls along the bottom (P197) in a `window`'s pixels, laid out here from its
-/// own numbers rather than from `touch_room.rs`'s: GAS, BRAKE and MODIFIER, the four faces, and the
-/// stick's base at rest, each with the 0.15 `u` a touch past its edge still hits. Left, top, right,
+/// own numbers rather than from `touch_room.rs`'s: GAS, BRAKE and MODIFIER, the four faces, the
+/// small d-pad over the stick (P402), and the stick's base at rest, each with the 0.15 `u` a touch past its edge still hits. Left, top, right,
 /// bottom.
 fn touch_controls((w, h): (f32, f32)) -> Vec<[f32; 4]> {
     let u = (0.07 * w).min(0.125 * h);
@@ -266,10 +266,11 @@ fn touch_controls((w, h): (f32, f32)) -> Vec<[f32; 4]> {
         right(2.85, 4.2, face, face),
         right(1.6, 5.3, face, face),
     ];
-    // the small d-pad over MODIFIER (P398, F89): ▲ ▼ ◀ ▶
+    // the small d-pad (P398, F89), over the stick since P402: ▲ ▼ ◀ ▶, from the left and bottom
     let cell = 0.72;
-    for (x, y) in [(4.4 + cell, 1.9 + 2.0 * cell), (4.4 + cell, 1.9), (4.4 + 2.0 * cell, 1.9 + cell), (4.4, 1.9 + cell)] {
-        boxes.push(right(x, y, cell, cell));
+    let left = |x: f32, y: f32| [x * u - slop, h - (y + cell) * u - slop, (x + cell) * u + slop, h - y * u + slop];
+    for (x, y) in [(0.72 + cell, 3.3 + 2.0 * cell), (0.72 + cell, 3.3), (0.72, 3.3 + cell), (0.72 + 2.0 * cell, 3.3 + cell)] {
+        boxes.push(left(x, y));
     }
     let (c, r) = (1.8 * u, 1.3 * u);
     boxes.push([c - r, h - c - r, c + r, h - c + r]);
