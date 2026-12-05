@@ -2449,8 +2449,11 @@ fn mxvatv_car_drawn(car: &vehicle::MxvatvCarRide, before: Option<M4>, blend: &pa
 }
 
 /// Every seat's MX vs. ATV car driver (MD175), as [`car_drivers`] MX Unleashed's car's: the rider's
-/// own body posed by the plane's clips, its root in the car's seat ([`mxvatv_car_draw::seat`]) and
-/// its limbs held to the model's seat nodes. `None` for a seat without the car out.
+/// own body posed by the car's steer clip ([`game_render::car::mxvatv_steer_clip`]) played unheld
+/// with its root at the pack `.phy`'s pelvis box ([`game_render::car::origin_seat`]), as
+/// SLUS-21104 plays it (B72); the golf cart and the sandrail, whose clips the rider lacks, by the
+/// plane's clips, the root in the seat ([`mxvatv_car_draw::seat`]) and the limbs held to the model's
+/// seat nodes. `None` for a seat without the car out.
 fn mxvatv_car_drivers(seats: &[Seat], rigs: &mut [Rig], assets: &Assets, drawn: Option<&game_render::car::Car>, before: &[Option<M4>], cut: &[bool], blend: &pace::Blend) -> Vec<Option<Pilot>> {
     seats
         .iter()
@@ -2461,10 +2464,18 @@ fn mxvatv_car_drivers(seats: &[Seat], rigs: &mut [Rig], assets: &Assets, drawn: 
             let was = before.get(p).copied().flatten().filter(|_| !cut.get(p).copied().unwrap_or(true));
             let at = mxvatv_car_drawn(car, was, blend)?;
             let loaded = &assets.models.get(&drawn?.model)?.model;
-            let pelvis = mxvatv_car_draw::seat(loaded)?;
-            let anchors = mxvatv_car_draw::seat_nodes(loaded)?.map(|v| Some(v.sub(pelvis)));
             let body = rig.body.as_mut()?;
-            let palette = biplane::pilot_palette(body, &anchors, rig.pilot_lean.weights())?;
+            // B72: the truck, the baja and the buggy at their pelvis box, the steer clip unheld.
+            let clip = game_render::car::mxvatv_steer_clip(car.machine);
+            let (phase, _) = rig.pilot_lean.weights();
+            let (pelvis, palette) = match clip.and_then(|clip| game_render::car::driver_palette(body, &[None; 4], clip, phase)) {
+                Some(p) => (game_render::car::origin_seat(&car.load.file.car), p),
+                None => {
+                    let pelvis = mxvatv_car_draw::seat(loaded)?;
+                    let anchors = mxvatv_car_draw::seat_nodes(loaded)?.map(|v| Some(v.sub(pelvis)));
+                    (pelvis, biplane::pilot_palette(body, &anchors, rig.pilot_lean.weights())?)
+                }
+            };
             let mut root = M4::IDENTITY;
             root.0[3] = [pelvis.x, pelvis.y, pelvis.z, 1.0];
             Some(Pilot { plane: at, at: root.mul(at), palette })

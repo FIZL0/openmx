@@ -5,7 +5,10 @@
 //! truck, the buggy's arms for the buggy, the baja and the sandrail, the golf cart's own hubs on
 //! top). The cars rode undrawn from MD39c to here. Offline only, as the cars are.
 //!
-//! **The driver** (MD175) sits as MX Unleashed's car driver did before B52 (S245): the rider's body
+//! **The driver** of the monster truck, the baja and the buggy sits as SLUS-21104 sits it (B72):
+//! the steer clip played unheld at the `.phy`'s pelvis box, in the model's space
+//! (`game_render::car::origin_seat`). The golf cart's and the sandrail's (MD175), whose own clips
+//! MX Unleashed's rider lacks, sit as MX Unleashed's car driver did before B52 (S245): the rider's body
 //! posed by the plane pilot's clips, its root at the middle of the model's four seat nodes and
 //! [`game_render::car::SEAT_FROM_LIMBS`], its feet and hands held to those nodes. Four cars spell
 //! them `Dummy_Foot_L_pos` as MXU's cars do; the golf cart drops the `_pos` (`Dummy_Foot_L`), and

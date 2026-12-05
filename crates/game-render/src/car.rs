@@ -172,6 +172,29 @@ pub fn truck_seat(model: &Model) -> Option<V3> {
     Some(l.add(r).scale(0.5).add(SEAT_FROM_FEET))
 }
 
+/// Where the driver's root sits in the car's space for a car whose driver request hands the body
+/// the model's origin as its base (B72): the `.phy`'s `[Animation]` `PelvisBoxPosition` alone, no
+/// `CofG`. SLUS-21104's car request (car +0x830 the box, +0x8d0 the phase, +0x8e0 the base, the root
+/// node's world position) does, and the steer clip is played there unheld.
+pub fn origin_seat(phy: &game_sim::car::Car) -> V3 {
+    let p = phy.animation.pelvis_box_position;
+    v3(p.x(), p.y(), p.z())
+}
+
+/// The steer clip an MX vs. ATV car's driver plays out of MX Unleashed's rider archive (B72), at
+/// [`origin_seat`]: [`BAJA_STEER`] for the monster truck and the baja (SLUS-21104's driver bones
+/// are the clip's to 0.05 ft), [`BUGGY_STEER`] for the buggy (SLUS-21104 plays its own
+/// `buggy_steer`, up to 0.5 ft from MX Unleashed's). `None` for the golf cart and the sandrail,
+/// whose clips (`Golf_steer`, `SandRail_steer`) MX Unleashed's archive lacks.
+pub fn mxvatv_steer_clip(machine: game_sim::car::MxvatvMachine) -> Option<&'static str> {
+    use game_sim::car::MxvatvMachine::*;
+    match machine {
+        MonsterTruck | Baja => Some(BAJA_STEER),
+        Buggy => Some(BUGGY_STEER),
+        GolfCart | Sandrail => None,
+    }
+}
+
 /// The buggy's driver's clip (S265): the rider build hands a kind 3 machine's record `buggy_steer`
 /// alone (rider_machine_clips, the second name empty).
 pub const BUGGY_STEER: &str = "buggy_steer";
