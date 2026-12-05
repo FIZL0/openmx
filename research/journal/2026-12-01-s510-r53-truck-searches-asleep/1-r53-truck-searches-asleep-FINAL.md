@@ -84,3 +84,11 @@ with each row's dt. Wreck body and truck velocities match the capture within 1e-
 - split_contact (21 tests), c16_fly, air and ai pass.
 - Split screen's own lanes (crates/openmx/src/main/world_pass.rs) still hold a woken car awake a tick (S487's rule),
   in both lanes alike. Filed as S515.
+
+## Not verified
+
+- Two planes flown together over a wreck bike on a parked car, against the original: no such capture
+  exists. The joint path is checked only against the lone plane (split_contact).
+- The driven-car lane (`cars_from_car`) keeps S487's awake-a-tick rule; no capture checks it.
+
+Next: S510c, the truck's z speed from row 386.
