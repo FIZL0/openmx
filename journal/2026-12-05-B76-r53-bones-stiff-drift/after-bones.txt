@@ -1,0 +1,340 @@
+row 349: worst bone 7 2.29305 ft (v 5.6742) | 0:0.5740/8.261 1:0.9366/4.473 2:1.4230/4.666 3:2.2432/5.274 4:0.9421/6.115 5:0.5104/5.464 6:0.9447/6.302 7:2.2931/5.674 8:0.6982/4.766 9:0.3785/3.889 10:0.6095/4.742 11:1.6791/4.434 12:0.3532/8.323 13:1.0354/13.007
+   orig stiff 0 riding 0 off 0 flung 0 settled 0 touching 0 roll 0 touch [0, 0, 0, 0, 0, 0, 0, 0, 0]
+   sim  stiff 0 riding 0 off 0 flung 0 settled 0 touching 0 roll 0 touch [0, 0, 0, 0, 0, 0, 0, 0, 0] fade 0.0
+   orig force_time 0.1860755 hand_hold 0 holds [false, false, false, false] fade 0/1 | sim force_time 0.1860755 hand_hold 0 holds [false, false, false, false] fade 0/1
+row 350: worst bone 0 0.00000 ft (v 0.0000) | 0:0.0000/0.000 1:0.0000/0.000 2:0.0000/0.000 3:0.0000/0.000 4:0.0000/0.000 5:0.0000/0.000 6:0.0000/0.000 7:0.0000/0.000 8:0.0000/0.000 9:0.0000/0.000 10:0.0000/0.000 11:0.0000/0.000 12:0.0000/0.000 13:0.0000/0.000 
+   orig stiff 0 riding 0 off 0 flung 0 settled 0 touching 0 roll 0 touch [0, 0, 0, 0, 0, 0, 0, 0, 0]
+   sim  stiff 0 riding 0 off 0 flung 0 settled 0 touching 0 roll 0 touch [0, 0, 0, 0, 0, 0, 0, 0, 0] fade 0.0
+   orig force_time 0.15274549 hand_hold 0 holds [false, false, false, false] fade 0/1 | sim force_time 0.15274549 hand_hold 0 holds [false, false, false, false] fade 0/1
+row 351: worst bone 0 0.00000 ft (v 0.0000) | 0:0.0000/0.000 1:0.0000/0.000 2:0.0000/0.000 3:0.0000/0.000 4:0.0000/0.000 5:0.0000/0.000 6:0.0000/0.000 7:0.0000/0.000 8:0.0000/0.000 9:0.0000/0.000 10:0.0000/0.000 11:0.0000/0.000 12:0.0000/0.000 13:0.0000/0.000 
+   orig stiff 0 riding 0 off 0 flung 0 settled 0 touching 0 roll 0 touch [0, 0, 0, 0, 0, 0, 0, 0, 0]
+   sim  stiff 0 riding 0 off 0 flung 0 settled 0 touching 0 roll 0 touch [0, 0, 0, 0, 0, 0, 0, 0, 0] fade 0.0
+   orig force_time 0.119415484 hand_hold 0 holds [false, false, false, false] fade 0/1 | sim force_time 0.119415484 hand_hold 0 holds [false, false, false, false] fade 0/1
+row 352: worst bone 0 0.00000 ft (v 0.0000) | 0:0.0000/0.000 1:0.0000/0.000 2:0.0000/0.000 3:0.0000/0.000 4:0.0000/0.000 5:0.0000/0.000 6:0.0000/0.000 7:0.0000/0.000 8:0.0000/0.000 9:0.0000/0.000 10:0.0000/0.000 11:0.0000/0.000 12:0.0000/0.000 13:0.0000/0.000 
+   orig stiff 0 riding 0 off 0 flung 0 settled 0 touching 0 roll 0 touch [0, 0, 0, 0, 0, 0, 0, 0, 0]
+   sim  stiff 0 riding 0 off 0 flung 0 settled 0 touching 0 roll 0 touch [0, 0, 0, 0, 0, 0, 0, 0, 0] fade 0.0
+   orig force_time 0.08608548 hand_hold 0 holds [false, false, false, false] fade 0/1 | sim force_time 0.08608548 hand_hold 0 holds [false, false, false, false] fade 0/1
+row 353: worst bone 0 0.00000 ft (v 0.0000) | 0:0.0000/0.000 1:0.0000/0.000 2:0.0000/0.000 3:0.0000/0.000 4:0.0000/0.000 5:0.0000/0.000 6:0.0000/0.000 7:0.0000/0.000 8:0.0000/0.000 9:0.0000/0.000 10:0.0000/0.000 11:0.0000/0.000 12:0.0000/0.000 13:0.0000/0.000 
+   orig stiff 0 riding 0 off 0 flung 0 settled 0 touching 0 roll 0 touch [0, 0, 0, 0, 0, 0, 0, 0, 0]
+   sim  stiff 0 riding 0 off 0 flung 0 settled 0 touching 0 roll 0 touch [0, 0, 0, 0, 0, 0, 0, 0, 0] fade 0.0
+   orig force_time 0.052755482 hand_hold 0 holds [false, false, false, false] fade 0/1 | sim force_time 0.052755482 hand_hold 0 holds [false, false, false, false] fade 0/1
+row 354: worst bone 0 0.00000 ft (v 0.0000) | 0:0.0000/0.000 1:0.0000/0.000 2:0.0000/0.000 3:0.0000/0.000 4:0.0000/0.000 5:0.0000/0.000 6:0.0000/0.000 7:0.0000/0.000 8:0.0000/0.000 9:0.0000/0.000 10:0.0000/0.000 11:0.0000/0.000 12:0.0000/0.000 13:0.0000/0.000 
+   orig stiff 0 riding 0 off 0 flung 0 settled 0 touching 0 roll 0 touch [0, 0, 0, 0, 0, 0, 0, 0, 0]
+   sim  stiff 0 riding 0 off 0 flung 0 settled 0 touching 0 roll 0 touch [0, 0, 0, 0, 0, 0, 0, 0, 0] fade 0.0
+   orig force_time 0.019425482 hand_hold 0 holds [false, false, false, false] fade 0/1 | sim force_time 0.019425482 hand_hold 0 holds [false, false, false, false] fade 0/1
+row 355: worst bone 7 0.00154 ft (v 0.0299) | 0:0.0003/0.011 1:0.0007/0.027 2:0.0010/0.016 3:0.0005/0.011 4:0.0007/0.010 5:0.0006/0.027 6:0.0006/0.009 7:0.0015/0.030 8:0.0002/0.010 9:0.0002/0.029 10:0.0006/0.038 11:0.0004/0.013 12:0.0000/0.008 13:0.0000/0.004 
+   orig stiff 1 riding 0 off 1 flung 1 settled 0 touching 0 roll 0 touch [0, 0, 0, 0, 0, 0, 0, 0, 0]
+   sim  stiff 1 riding 0 off 1 flung 1 settled 0 touching 0 roll 0 touch [0, 0, 0, 0, 0, 0, 0, 0, 0] fade 0.96667004
+   orig force_time -0.013904519 hand_hold 0 holds [false, false, false, false] fade 0.96667004/1 | sim force_time -0.013904519 hand_hold 0 holds [false, false, false, false] fade 0.96667004/1
+row 356: worst bone 7 0.00249 ft (v 0.0256) | 0:0.0011/0.015 1:0.0012/0.017 2:0.0004/0.011 3:0.0003/0.006 4:0.0017/0.015 5:0.0013/0.023 6:0.0011/0.011 7:0.0025/0.026 8:0.0003/0.007 9:0.0015/0.031 10:0.0012/0.038 11:0.0012/0.015 12:0.0005/0.012 13:0.0006/0.004 
+   orig stiff 1 riding 0 off 1 flung 1 settled 0 touching 0 roll 0 touch [0, 0, 0, 0, 0, 0, 0, 0, 0]
+   sim  stiff 1 riding 0 off 1 flung 1 settled 0 touching 0 roll 0 touch [0, 0, 0, 0, 0, 0, 0, 0, 0] fade 0.93334
+   orig force_time -0.013904519 hand_hold 0 holds [false, false, false, false] fade 0.93334/1 | sim force_time -0.013904519 hand_hold 0 holds [false, false, false, false] fade 0.93334/1
+row 357: worst bone 7 0.00300 ft (v 0.0606) | 0:0.0012/0.014 1:0.0015/0.012 2:0.0006/0.009 3:0.0004/0.005 4:0.0027/0.021 5:0.0016/0.077 6:0.0021/0.026 7:0.0030/0.061 8:0.0006/0.006 9:0.0010/0.022 10:0.0022/0.037 11:0.0017/0.022 12:0.0012/0.011 13:0.0007/0.004 
+   orig stiff 1 riding 0 off 1 flung 1 settled 0 touching 0 roll 0 touch [0, 0, 0, 0, 0, 0, 0, 0, 0]
+   sim  stiff 1 riding 0 off 1 flung 1 settled 0 touching 0 roll 0 touch [0, 0, 0, 0, 0, 0, 0, 0, 0] fade 0.90001
+   orig force_time -0.013904519 hand_hold 0 holds [false, false, false, false] fade 0.90001/1 | sim force_time -0.013904519 hand_hold 0 holds [false, false, false, false] fade 0.90001/1
+row 358: worst bone 10 0.00361 ft (v 0.0381) | 0:0.0017/0.010 1:0.0020/0.016 2:0.0011/0.035 3:0.0010/0.007 4:0.0030/0.023 5:0.0012/0.038 6:0.0026/0.065 7:0.0027/0.061 8:0.0007/0.028 9:0.0021/0.021 10:0.0036/0.038 11:0.0025/0.023 12:0.0009/0.008 13:0.0007/0.004
+   orig stiff 1 riding 0 off 1 flung 1 settled 0 touching 0 roll 0 touch [0, 0, 0, 0, 0, 0, 0, 0, 0]
+   sim  stiff 1 riding 0 off 1 flung 1 settled 0 touching 0 roll 0 touch [0, 0, 0, 0, 0, 0, 0, 0, 0] fade 0.86667997
+   orig force_time -0.013904519 hand_hold 0 holds [false, false, false, false] fade 0.86667997/1 | sim force_time -0.013904519 hand_hold 0 holds [false, false, false, false] fade 0.86667997/1
+row 359: worst bone 10 0.00466 ft (v 0.0433) | 0:0.0021/0.012 1:0.0019/0.021 2:0.0020/0.021 3:0.0007/0.012 4:0.0020/0.112 5:0.0013/0.149 6:0.0023/0.023 7:0.0026/0.019 8:0.0011/0.008 9:0.0026/0.029 10:0.0047/0.043 11:0.0028/0.027 12:0.0007/0.009 13:0.0010/0.005
+   orig stiff 1 riding 0 off 1 flung 1 settled 0 touching 0 roll 0 touch [0, 0, 0, 0, 0, 0, 0, 0, 0]
+   sim  stiff 1 riding 0 off 1 flung 1 settled 0 touching 0 roll 0 touch [0, 0, 0, 0, 0, 0, 0, 0, 0] fade 0.83334994
+   orig force_time -0.013904519 hand_hold 0 holds [false, false, false, false] fade 0.83334994/1 | sim force_time -0.013904519 hand_hold 0 holds [false, false, false, false] fade 0.83334994/1
+row 360: worst bone 10 0.00581 ft (v 0.0451) | 0:0.0020/0.017 1:0.0024/0.025 2:0.0020/0.016 3:0.0004/0.017 4:0.0022/0.020 5:0.0018/0.005 6:0.0024/0.074 7:0.0029/0.072 8:0.0016/0.013 9:0.0034/0.030 10:0.0058/0.045 11:0.0036/0.027 12:0.0020/0.012 13:0.0011/0.008
+   orig stiff 1 riding 0 off 1 flung 1 settled 0 touching 0 roll 0 touch [0, 0, 0, 0, 0, 0, 0, 0, 0]
+   sim  stiff 1 riding 0 off 1 flung 1 settled 0 touching 0 roll 0 touch [0, 0, 0, 0, 0, 0, 0, 0, 0] fade 0.8000199
+   orig force_time -0.013904519 hand_hold 0 holds [false, false, false, false] fade 0.8000199/1 | sim force_time -0.013904519 hand_hold 0 holds [false, false, false, false] fade 0.8000199/1
+row 361: worst bone 10 0.00650 ft (v 0.0393) | 0:0.0024/0.017 1:0.0026/0.022 2:0.0023/0.037 3:0.0008/0.013 4:0.0011/0.091 5:0.0025/0.194 6:0.0039/0.066 7:0.0038/0.154 8:0.0024/0.030 9:0.0035/0.029 10:0.0065/0.039 11:0.0046/0.031 12:0.0020/0.013 13:0.0015/0.009
+   orig stiff 1 riding 0 off 1 flung 1 settled 0 touching 0 roll 0 touch [0, 0, 0, 0, 0, 0, 0, 0, 0]
+   sim  stiff 1 riding 0 off 1 flung 1 settled 0 touching 0 roll 0 touch [0, 0, 0, 0, 0, 0, 0, 0, 0] fade 0.7666899
+   orig force_time -0.013904519 hand_hold 0 holds [false, false, false, false] fade 0.7666899/1 | sim force_time -0.013904519 hand_hold 0 holds [false, false, false, false] fade 0.7666899/1
+row 362: worst bone 10 0.00690 ft (v 0.0294) | 0:0.0025/0.017 1:0.0020/0.023 2:0.0005/0.022 3:0.0009/0.015 4:0.0023/0.188 5:0.0033/0.281 6:0.0049/0.153 7:0.0049/0.284 8:0.0015/0.019 9:0.0043/0.019 10:0.0069/0.029 11:0.0063/0.044 12:0.0020/0.013 13:0.0016/0.010
+   orig stiff 1 riding 0 off 1 flung 1 settled 0 touching 0 roll 0 touch [0, 0, 0, 0, 0, 0, 0, 0, 0]
+   sim  stiff 1 riding 0 off 1 flung 1 settled 0 touching 0 roll 0 touch [0, 0, 0, 0, 0, 0, 0, 0, 0] fade 0.7333599
+   orig force_time -0.013904519 hand_hold 0 holds [false, false, false, false] fade 0.7333599/1 | sim force_time -0.013904519 hand_hold 0 holds [false, false, false, false] fade 0.7333599/1
+row 363: worst bone 10 0.00758 ft (v 0.0077) | 0:0.0021/0.016 1:0.0026/0.033 2:0.0017/0.029 3:0.0021/0.020 4:0.0029/0.288 5:0.0047/0.351 6:0.0052/0.233 7:0.0064/0.392 8:0.0018/0.033 9:0.0030/0.023 10:0.0076/0.008 11:0.0073/0.053 12:0.0025/0.014 13:0.0021/0.012
+   orig stiff 1 riding 0 off 1 flung 1 settled 0 touching 0 roll 0 touch [0, 0, 0, 0, 0, 0, 0, 0, 0]
+   sim  stiff 1 riding 0 off 1 flung 1 settled 0 touching 0 roll 0 touch [0, 0, 0, 0, 0, 0, 0, 0, 0] fade 0.70002985
+   orig force_time -0.013904519 hand_hold 0 holds [false, false, false, false] fade 0.70002985/1 | sim force_time -0.013904519 hand_hold 0 holds [false, false, false, false] fade 0.70002985/1
+row 364: worst bone 6 0.00829 ft (v 0.0968) | 0:0.0020/0.017 1:0.0015/0.050 2:0.0008/0.019 3:0.0012/0.061 4:0.0025/0.229 5:0.0040/0.430 6:0.0083/0.097 7:0.0077/0.439 8:0.0016/0.080 9:0.0044/0.030 10:0.0076/0.072 11:0.0080/0.059 12:0.0025/0.016 13:0.0021/0.017 
+   orig stiff 1 riding 0 off 1 flung 1 settled 0 touching 0 roll 0 touch [0, 0, 0, 0, 0, 0, 0, 0, 0]
+   sim  stiff 1 riding 0 off 1 flung 1 settled 0 touching 0 roll 0 touch [0, 0, 0, 0, 0, 0, 0, 0, 0] fade 0.6666998
+   orig force_time -0.013904519 hand_hold 0 holds [false, false, false, false] fade 0.6666998/1 | sim force_time -0.013904519 hand_hold 0 holds [false, false, false, false] fade 0.6666998/1
+row 365: worst bone 7 0.01284 ft (v 0.4000) | 0:0.0025/0.016 1:0.0007/0.042 2:0.0023/0.046 3:0.0026/0.044 4:0.0070/0.162 5:0.0074/0.186 6:0.0120/0.182 7:0.0128/0.400 8:0.0026/0.103 9:0.0049/0.052 10:0.0081/0.052 11:0.0088/0.073 12:0.0022/0.019 13:0.0026/0.019 
+   orig stiff 1 riding 0 off 1 flung 1 settled 0 touching 0 roll 0 touch [0, 0, 0, 0, 0, 0, 0, 0, 0]
+   sim  stiff 1 riding 0 off 1 flung 1 settled 0 touching 0 roll 0 touch [0, 0, 0, 0, 0, 0, 0, 0, 0] fade 0.6333698
+   orig force_time -0.013904519 hand_hold 0 holds [false, false, false, false] fade 0.6333698/1 | sim force_time -0.013904519 hand_hold 0 holds [false, false, false, false] fade 0.6333698/1
+row 366: worst bone 7 0.02003 ft (v 0.2710) | 0:0.0009/0.090 1:0.0038/0.153 2:0.0035/0.057 3:0.0028/0.033 4:0.0021/0.049 5:0.0087/0.093 6:0.0163/0.158 7:0.0200/0.271 8:0.0040/0.028 9:0.0062/0.037 10:0.0088/0.029 11:0.0105/0.051 12:0.0015/0.090 13:0.0023/0.049 
+   orig stiff 1 riding 0 off 1 flung 1 settled 0 touching 0 roll 0 touch [0, 0, 0, 0, 0, 0, 0, 0, 0]
+   sim  stiff 1 riding 0 off 1 flung 1 settled 0 touching 0 roll 0 touch [0, 0, 0, 0, 0, 0, 0, 0, 0] fade 0.6000398
+   orig force_time -0.013904519 hand_hold 0 holds [false, false, false, false] fade 0.6000398/1 | sim force_time -0.013904519 hand_hold 0 holds [false, false, false, false] fade 0.6000398/1
+row 367: worst bone 7 0.03353 ft (v 0.4331) | 0:0.0032/0.124 1:0.0060/0.019 2:0.0047/0.055 3:0.0026/0.028 4:0.0058/0.154 5:0.0120/0.173 6:0.0203/0.209 7:0.0335/0.433 8:0.0037/0.015 9:0.0061/0.028 10:0.0092/0.030 11:0.0116/0.050 12:0.0031/0.112 13:0.0017/0.031 
+   orig stiff 1 riding 0 off 1 flung 1 settled 0 touching 0 roll 0 touch [0, 0, 0, 0, 0, 0, 0, 0, 0]
+   sim  stiff 1 riding 0 off 1 flung 1 settled 0 touching 0 roll 0 touch [0, 0, 0, 0, 0, 0, 0, 0, 0] fade 0.56670976
+   orig force_time -0.013904519 hand_hold 0 holds [false, false, false, false] fade 0.56670976/1 | sim force_time -0.013904519 hand_hold 0 holds [false, false, false, false] fade 0.56670976/1
+row 368: worst bone 7 0.04122 ft (v 0.4008) | 0:0.0067/0.149 1:0.0079/0.087 2:0.0070/0.078 3:0.0039/0.044 4:0.0063/0.166 5:0.0099/0.302 6:0.0276/0.264 7:0.0412/0.401 8:0.0033/0.027 9:0.0069/0.042 10:0.0099/0.042 11:0.0128/0.049 12:0.0051/0.088 13:0.0019/0.042 
+   orig stiff 1 riding 0 off 1 flung 1 settled 0 touching 0 roll 0 touch [0, 0, 0, 0, 0, 0, 0, 0, 0]
+   sim  stiff 1 riding 0 off 1 flung 1 settled 0 touching 0 roll 0 touch [0, 0, 0, 0, 0, 0, 0, 0, 0] fade 0.53337973
+   orig force_time -0.013904519 hand_hold 0 holds [false, false, false, false] fade 0.53337973/1 | sim force_time -0.013904519 hand_hold 0 holds [false, false, false, false] fade 0.53337973/1
+row 369: worst bone 7 0.04492 ft (v 0.4038) | 0:0.0079/0.072 1:0.0100/0.101 2:0.0072/0.086 3:0.0050/0.009 4:0.0065/0.729 5:0.0125/0.483 6:0.0339/0.408 7:0.0449/0.404 8:0.0047/0.060 9:0.0087/0.058 10:0.0120/0.042 11:0.0137/0.045 12:0.0070/0.046 13:0.0029/0.043 
+   orig stiff 1 riding 0 off 1 flung 1 settled 0 touching 0 roll 0 touch [0, 0, 0, 0, 0, 0, 0, 0, 0]
+   sim  stiff 1 riding 0 off 1 flung 1 settled 0 touching 0 roll 0 touch [0, 0, 0, 0, 0, 0, 0, 0, 0] fade 0.5000497
+   orig force_time -0.013904519 hand_hold 0 holds [false, false, false, false] fade 0.5000497/1 | sim force_time -0.013904519 hand_hold 0 holds [false, false, false, false] fade 0.5000497/1
+row 370: worst bone 7 0.04851 ft (v 0.2957) | 0:0.0066/0.083 1:0.0136/0.118 2:0.0105/0.081 3:0.0032/0.081 4:0.0151/0.251 5:0.0191/0.145 6:0.0405/0.251 7:0.0485/0.296 8:0.0048/0.050 9:0.0090/0.030 10:0.0126/0.027 11:0.0140/0.041 12:0.0054/0.116 13:0.0022/0.068 
+   orig stiff 1 riding 0 off 1 flung 1 settled 0 touching 0 roll 0 touch [0, 0, 0, 0, 0, 0, 0, 0, 0]
+   sim  stiff 1 riding 0 off 1 flung 1 settled 0 touching 0 roll 0 touch [0, 0, 0, 0, 0, 0, 0, 0, 0] fade 0.46671972
+   orig force_time -0.013904519 hand_hold 0 holds [false, false, false, false] fade 0.46671972/1 | sim force_time -0.013904519 hand_hold 0 holds [false, false, false, false] fade 0.46671972/1
+row 371: worst bone 7 0.04460 ft (v 0.3590) | 0:0.0074/0.070 1:0.0143/0.084 2:0.0121/0.299 3:0.0031/0.022 4:0.0083/0.276 5:0.0187/0.270 6:0.0395/0.204 7:0.0446/0.359 8:0.0065/0.276 9:0.0102/0.219 10:0.0133/0.086 11:0.0148/0.201 12:0.0064/0.119 13:0.0040/0.088 
+   orig stiff 1 riding 0 off 1 flung 1 settled 0 touching 0 roll 0 touch [0, 0, 0, 0, 0, 0, 0, 0, 0]
+   sim  stiff 1 riding 0 off 1 flung 1 settled 0 touching 0 roll 0 touch [0, 0, 0, 0, 0, 0, 0, 0, 0] fade 0.43338972
+   orig force_time -0.013904519 hand_hold 0 holds [false, false, false, false] fade 0.43338972/1 | sim force_time -0.013904519 hand_hold 0 holds [false, false, false, false] fade 0.43338972/1
+row 372: worst bone 7 0.03809 ft (v 0.4581) | 0:0.0068/0.037 1:0.0111/0.104 2:0.0095/0.076 3:0.0032/0.027 4:0.0023/0.276 5:0.0082/0.413 6:0.0235/0.487 7:0.0381/0.458 8:0.0050/0.042 9:0.0081/0.092 10:0.0132/0.060 11:0.0149/0.086 12:0.0070/0.055 13:0.0055/0.046 
+   orig stiff 1 riding 0 off 1 flung 1 settled 0 touching 0 roll 0 touch [0, 0, 0, 0, 0, 0, 0, 0, 0]
+   sim  stiff 1 riding 0 off 1 flung 1 settled 0 touching 0 roll 0 touch [0, 0, 0, 0, 0, 0, 0, 0, 0] fade 0.40005973
+   orig force_time -0.013904519 hand_hold 0 holds [false, false, false, false] fade 0.40005973/1 | sim force_time -0.013904519 hand_hold 0 holds [false, false, false, false] fade 0.40005973/1
+row 373: worst bone 7 0.03614 ft (v 0.2804) | 0:0.0032/0.070 1:0.0063/0.129 2:0.0072/0.085 3:0.0030/0.050 4:0.0096/0.383 5:0.0072/0.199 6:0.0117/0.443 7:0.0361/0.280 8:0.0049/0.049 9:0.0085/0.080 10:0.0128/0.083 11:0.0160/0.104 12:0.0045/0.067 13:0.0039/0.054 
+   orig stiff 1 riding 0 off 1 flung 1 settled 0 touching 0 roll 0 touch [0, 0, 0, 0, 0, 0, 0, 0, 0]
+   sim  stiff 1 riding 0 off 1 flung 1 settled 0 touching 0 roll 0 touch [0, 0, 0, 0, 0, 0, 0, 0, 0] fade 0.36672974
+   orig force_time -0.013904519 hand_hold 0 holds [false, false, false, false] fade 0.36672974/1 | sim force_time -0.013904519 hand_hold 0 holds [false, false, false, false] fade 0.36672974/1
+row 374: worst bone 7 0.03720 ft (v 0.3561) | 0:0.0028/0.123 1:0.0036/0.102 2:0.0047/0.076 3:0.0031/0.085 4:0.0148/0.295 5:0.0136/0.236 6:0.0151/0.383 7:0.0372/0.356 8:0.0042/0.063 9:0.0092/0.074 10:0.0138/0.079 11:0.0185/0.106 12:0.0035/0.122 13:0.0018/0.075 
+   orig stiff 1 riding 0 off 1 flung 1 settled 0 touching 0 roll 0 touch [0, 0, 0, 0, 0, 0, 0, 0, 0]
+   sim  stiff 1 riding 0 off 1 flung 1 settled 0 touching 0 roll 0 touch [0, 0, 0, 0, 0, 0, 0, 0, 0] fade 0.33339974
+   orig force_time -0.013904519 hand_hold 0 holds [false, false, false, false] fade 0.33339974/1 | sim force_time -0.013904519 hand_hold 0 holds [false, false, false, false] fade 0.33339974/1
+row 375: worst bone 7 0.04333 ft (v 0.0703) | 0:0.0057/0.089 1:0.0023/0.186 2:0.0038/0.106 3:0.0049/0.042 4:0.0212/0.382 5:0.0175/0.380 6:0.0210/0.292 7:0.0433/0.070 8:0.0068/0.071 9:0.0116/0.059 10:0.0153/0.051 11:0.0206/0.129 12:0.0044/0.239 13:0.0026/0.124 
+   orig stiff 1 riding 0 off 1 flung 1 settled 0 touching 0 roll 0 touch [0, 0, 0, 0, 0, 0, 0, 0, 0]
+   sim  stiff 1 riding 0 off 1 flung 1 settled 0 touching 0 roll 0 touch [0, 0, 0, 0, 0, 0, 0, 0, 0] fade 0.30006975
+   orig force_time -0.013904519 hand_hold 0 holds [false, false, false, false] fade 0.30006975/1 | sim force_time -0.013904519 hand_hold 0 holds [false, false, false, false] fade 0.30006975/1
+row 376: worst bone 7 0.04533 ft (v 0.6617) | 0:0.0044/0.026 1:0.0124/0.158 2:0.0099/0.163 3:0.0035/0.057 4:0.0334/0.647 5:0.0243/0.317 6:0.0236/0.572 7:0.0453/0.662 8:0.0082/0.074 9:0.0145/0.050 10:0.0181/0.079 11:0.0248/0.175 12:0.0069/0.059 13:0.0074/0.116 
+   orig stiff 1 riding 0 off 1 flung 1 settled 0 touching 0 roll 0 touch [0, 0, 0, 0, 0, 0, 0, 0, 0]
+   sim  stiff 1 riding 0 off 1 flung 1 settled 0 touching 0 roll 0 touch [0, 0, 0, 0, 0, 0, 0, 0, 0] fade 0.26673976
+   orig force_time -0.013904519 hand_hold 0 holds [false, false, false, false] fade 0.26673976/1 | sim force_time -0.013904519 hand_hold 0 holds [false, false, false, false] fade 0.26673976/1
+row 377: worst bone 7 0.05413 ft (v 0.7820) | 0:0.0069/0.154 1:0.0235/0.352 2:0.0188/0.640 3:0.0035/0.153 4:0.0314/0.514 5:0.0218/0.203 6:0.0365/0.697 7:0.0541/0.782 8:0.0097/0.213 9:0.0163/0.086 10:0.0216/0.127 11:0.0290/0.191 12:0.0078/0.102 13:0.0102/0.099 
+   orig stiff 1 riding 0 off 1 flung 1 settled 0 touching 0 roll 0 touch [0, 0, 0, 0, 0, 0, 0, 0, 0]
+   sim  stiff 1 riding 0 off 1 flung 1 settled 0 touching 0 roll 0 touch [0, 0, 0, 0, 0, 0, 0, 0, 0] fade 0.23340976
+   orig force_time -0.013904519 hand_hold 0 holds [false, false, false, false] fade 0.23340976/1 | sim force_time -0.013904519 hand_hold 0 holds [false, false, false, false] fade 0.23340976/1
+row 378: worst bone 7 0.05469 ft (v 0.7450) | 0:0.0207/0.317 1:0.0300/0.060 2:0.0188/0.028 3:0.0122/0.124 4:0.0207/0.686 5:0.0182/0.763 6:0.0422/0.421 7:0.0547/0.745 8:0.0089/0.077 9:0.0164/0.073 10:0.0251/0.099 11:0.0335/0.158 12:0.0125/0.197 13:0.0123/0.090 
+   orig stiff 1 riding 0 off 1 flung 1 settled 0 touching 0 roll 0 touch [0, 0, 0, 1, 1, 0, 0, 0, 0]
+   sim  stiff 1 riding 0 off 1 flung 1 settled 0 touching 0 roll 0 touch [0, 0, 0, 1, 1, 0, 0, 0, 0] fade 0.20007975
+   orig force_time -0.013904519 hand_hold 0 holds [false, false, false, false] fade 0.20007975/1 | sim force_time -0.013904519 hand_hold 0 holds [false, false, false, false] fade 0.20007975/1
+row 379: worst bone 7 0.04872 ft (v 0.7418) | 0:0.0271/0.196 1:0.0239/0.085 2:0.0129/0.100 3:0.0147/0.052 4:0.0184/0.355 5:0.0172/0.390 6:0.0356/0.439 7:0.0487/0.742 8:0.0066/0.048 9:0.0142/0.049 10:0.0258/0.078 11:0.0367/0.125 12:0.0172/0.167 13:0.0146/0.093 
+   orig stiff 0 riding 0 off 1 flung 0 settled 0 touching 0 roll 0.03333 touch [0, 1, 0, 1, 1, 0, 1, 0, 0]
+   sim  stiff 0 riding 0 off 1 flung 0 settled 0 touching 1 roll 0.03333 touch [0, 1, 0, 1, 1, 0, 1, 0, 0] fade 0.16674975
+   orig force_time -0.013904519 hand_hold 0 holds [false, false, false, false] fade 0.16674975/1 | sim force_time -0.013904519 hand_hold 0 holds [false, false, false, false] fade 0.16674975/1
+row 380: worst bone 7 0.05239 ft (v 0.6382) | 0:0.0255/0.215 1:0.0203/0.161 2:0.0095/0.053 3:0.0135/0.203 4:0.0063/0.054 5:0.0161/0.304 6:0.0275/0.077 7:0.0524/0.638 8:0.0096/0.439 9:0.0161/0.539 10:0.0286/0.107 11:0.0387/0.799 12:0.0161/0.321 13:0.0164/0.092 
+   orig stiff 0 riding 0 off 1 flung 0 settled 0 touching 0 roll 0.06666 touch [1, 1, 0, 1, 1, 1, 1, 0, 0]
+   sim  stiff 0 riding 0 off 1 flung 0 settled 0 touching 1 roll 0.06666 touch [1, 1, 0, 1, 1, 1, 1, 0, 0] fade 0.13341974
+   orig force_time -0.013904519 hand_hold 0 holds [false, false, false, false] fade 0.13341974/1 | sim force_time -0.013904519 hand_hold 0 holds [false, false, false, false] fade 0.13341974/1
+row 381: worst bone 7 0.06073 ft (v 0.4688) | 0:0.0172/0.333 1:0.0142/0.104 2:0.0075/0.060 3:0.0042/0.127 4:0.0119/0.115 5:0.0242/0.273 6:0.0215/0.102 7:0.0607/0.469 8:0.0058/0.233 9:0.0141/0.216 10:0.0366/0.107 11:0.0508/0.154 12:0.0153/0.317 13:0.0160/0.038 
+   orig stiff 0 riding 0 off 1 flung 0 settled 0 touching 0 roll 0.09999 touch [1, 1, 0, 1, 0, 1, 1, 0, 0]
+   sim  stiff 0 riding 0 off 1 flung 0 settled 0 touching 1 roll 0.09999 touch [1, 1, 0, 1, 0, 1, 1, 0, 0] fade 0.10008974
+   orig force_time -0.013904519 hand_hold 0 holds [false, false, false, false] fade 0.10008974/1 | sim force_time -0.013904519 hand_hold 0 holds [false, false, false, false] fade 0.10008974/1
+row 382: worst bone 7 0.06568 ft (v 0.3408) | 0:0.0161/0.355 1:0.0182/0.105 2:0.0083/0.058 3:0.0058/0.046 4:0.0147/0.099 5:0.0295/0.229 6:0.0163/0.110 7:0.0657/0.341 8:0.0075/0.102 9:0.0180/0.107 10:0.0415/0.096 11:0.0545/0.073 12:0.0240/0.374 13:0.0145/0.030 
+   orig stiff 0 riding 0 off 1 flung 0 settled 0 touching 0 roll 0.13332 touch [1, 1, 0, 1, 0, 1, 1, 0, 0]
+   sim  stiff 0 riding 0 off 1 flung 0 settled 0 touching 1 roll 0.13332 touch [1, 1, 0, 1, 0, 1, 1, 0, 0] fade 0.066759735
+   orig force_time -0.013904519 hand_hold 0 holds [false, false, false, false] fade 0.066759735/1 | sim force_time -0.013904519 hand_hold 0 holds [false, false, false, false] fade 0.066759735/1
+row 383: worst bone 7 0.06819 ft (v 0.2700) | 0:0.0240/0.360 1:0.0201/0.065 2:0.0096/0.039 3:0.0074/0.073 4:0.0213/0.085 5:0.0347/0.212 6:0.0117/0.130 7:0.0682/0.270 8:0.0124/0.108 9:0.0215/0.094 10:0.0444/0.086 11:0.0559/0.096 12:0.0379/0.374 13:0.0159/0.069 
+   orig stiff 0 riding 0 off 1 flung 0 settled 0 touching 0 roll 0.16665 touch [1, 0, 0, 1, 0, 1, 1, 0, 0]
+   sim  stiff 0 riding 0 off 1 flung 0 settled 0 touching 1 roll 0.16665 touch [1, 0, 0, 1, 0, 1, 1, 0, 0] fade 0.033429734
+   orig force_time -0.013904519 hand_hold 0 holds [false, false, false, false] fade 0.033429734/1 | sim force_time -0.013904519 hand_hold 0 holds [false, false, false, false] fade 0.033429734/1
+row 384: worst bone 7 0.06687 ft (v 0.2414) | 0:0.0273/0.276 1:0.0214/0.241 2:0.0117/0.111 3:0.0121/0.175 4:0.0322/0.210 5:0.0392/0.224 6:0.0140/0.163 7:0.0669/0.241 8:0.0211/0.465 9:0.0245/0.143 10:0.0384/0.247 11:0.0491/0.478 12:0.0425/0.441 13:0.0142/0.078 
+   orig stiff 0 riding 0 off 1 flung 0 settled 0 touching 0 roll 0.19997999 touch [1, 0, 1, 1, 0, 1, 1, 0, 0]
+   sim  stiff 0 riding 0 off 1 flung 0 settled 0 touching 1 roll 0.19997999 touch [1, 0, 1, 1, 0, 1, 1, 0, 0] fade 9.973347e-5
+   orig force_time -0.013904519 hand_hold 0 holds [false, false, false, false] fade 0.00009973347/1 | sim force_time -0.013904519 hand_hold 0 holds [false, false, false, false] fade 0.00009973347/1
+row 385: worst bone 7 0.05943 ft (v 0.1570) | 0:0.0325/0.190 1:0.0221/0.131 2:0.0138/0.087 3:0.0239/0.315 4:0.0408/0.184 5:0.0389/0.125 6:0.0249/0.216 7:0.0594/0.157 8:0.0201/0.130 9:0.0251/0.108 10:0.0344/0.077 11:0.0419/0.281 12:0.0457/0.218 13:0.0109/0.057 
+   orig stiff 0 riding 0 off 1 flung 0 settled 0 touching 0 roll 0.23330998 touch [1, 1, 1, 1, 0, 1, 1, 0, 1]
+   sim  stiff 0 riding 0 off 1 flung 0 settled 0 touching 1 roll 0.23330998 touch [1, 1, 1, 1, 0, 1, 1, 0, 1] fade -0.033230267
+   orig force_time -0.013904519 hand_hold 0 holds [false, false, false, false] fade -0.033230267/1 | sim force_time -0.013904519 hand_hold 0 holds [false, false, false, false] fade -0.033230267/1
+row 386: worst bone 15 0.05950 ft (v 0.1771) | 0:0.0345/0.089 1:0.0242/0.103 2:0.0160/0.083 3:0.0325/0.260 4:0.0473/1.229 5:0.0345/0.516 6:0.0360/0.609 7:0.0436/1.551 8:0.0247/0.157 9:0.0259/0.105 10:0.0315/0.062 11:0.0327/0.231 12:0.0492/0.175 13:0.0103/0.053
+   orig stiff 0 riding 0 off 1 flung 0 settled 0 touching 0 roll 0.26663998 touch [1, 1, 1, 1, 0, 1, 1, 0, 1]
+   sim  stiff 0 riding 0 off 1 flung 0 settled 0 touching 1 roll 0.26663998 touch [1, 1, 1, 1, 0, 1, 1, 0, 1] fade -0.033230267
+   orig force_time -0.013904519 hand_hold 0 holds [false, false, false, false] fade -0.033230267/1 | sim force_time -0.013904519 hand_hold 0 holds [false, false, false, false] fade -0.033230267/1
+row 387: worst bone 15 0.06154 ft (v 0.1930) | 0:0.0368/0.106 1:0.0272/0.096 2:0.0188/0.079 3:0.0376/0.227 4:0.0507/0.121 5:0.0294/0.225 6:0.0319/0.015 7:0.0561/0.622 8:0.0269/0.114 9:0.0264/0.076 10:0.0283/0.053 11:0.0243/0.207 12:0.0520/0.147 13:0.0090/0.034
+   orig stiff 0 riding 0 off 1 flung 0 settled 0 touching 0 roll 0.29996997 touch [1, 1, 1, 1, 0, 1, 1, 1, 1]
+   sim  stiff 0 riding 0 off 1 flung 0 settled 0 touching 1 roll 0.29996997 touch [1, 1, 1, 1, 0, 1, 1, 1, 1] fade -0.033230267
+   orig force_time -0.013904519 hand_hold 0 holds [false, false, false, false] fade -0.033230267/1 | sim force_time -0.013904519 hand_hold 0 holds [false, false, false, false] fade -0.033230267/1
+row 388: worst bone 15 0.06631 ft (v 0.4269) | 0:0.0434/0.082 1:0.0298/0.067 2:0.0218/0.118 3:0.0452/0.236 4:0.0423/0.331 5:0.0264/0.482 6:0.0244/0.141 7:0.0636/0.676 8:0.0356/0.224 9:0.0297/0.078 10:0.0238/0.102 11:0.0161/0.217 12:0.0604/0.131 13:0.0120/0.032
+   orig stiff 0 riding 0 off 1 flung 0 settled 0 touching 0 roll 0.33329996 touch [1, 1, 1, 1, 0, 1, 1, 1, 1]
+   sim  stiff 0 riding 0 off 1 flung 0 settled 0 touching 1 roll 0.33329996 touch [1, 1, 1, 1, 0, 1, 1, 1, 1] fade -0.033230267
+   orig force_time -0.013904519 hand_hold 0 holds [false, false, false, false] fade -0.033230267/1 | sim force_time -0.013904519 hand_hold 0 holds [false, false, false, false] fade -0.033230267/1
+row 389: worst bone 17 0.13654 ft (v 0.4857) | 0:0.0411/0.071 1:0.0344/0.131 2:0.0277/0.099 3:0.0529/0.058 4:0.0341/0.158 5:0.0255/0.153 6:0.0166/0.209 7:0.0543/0.299 8:0.0369/0.109 9:0.0281/0.048 10:0.0191/0.120 11:0.0132/0.203 12:0.0763/0.129 13:0.0724/0.175
+   orig stiff 0 riding 0 off 1 flung 0 settled 0 touching 0 roll 0.36662996 touch [1, 1, 1, 1, 0, 1, 1, 1, 1]
+   sim  stiff 0 riding 0 off 1 flung 0 settled 0 touching 1 roll 0.36662996 touch [0, 1, 1, 1, 0, 1, 1, 1, 1] fade -0.033230267
+   orig force_time -0.013904519 hand_hold 0 holds [false, false, false, false] fade -0.033230267/1 | sim force_time -0.013904519 hand_hold 0 holds [false, false, false, false] fade -0.033230267/1
+row 390: worst bone 15 0.07004 ft (v 0.0383) | 0:0.0383/0.041 1:0.0381/0.067 2:0.0316/0.058 3:0.0545/0.150 4:0.0310/0.142 5:0.0310/0.077 6:0.0142/0.147 7:0.0470/0.363 8:0.0349/0.193 9:0.0244/0.116 10:0.0154/0.118 11:0.0139/0.167 12:0.0699/0.070 13:0.0052/0.016
+   orig stiff 0 riding 0 off 1 flung 0 settled 0 touching 0 roll 0.39995995 touch [0, 1, 1, 1, 0, 1, 1, 1, 1]
+   sim  stiff 0 riding 0 off 1 flung 0 settled 0 touching 1 roll 0.39995995 touch [1, 1, 1, 1, 0, 1, 1, 1, 1] fade -0.033230267
+   orig force_time -0.013904519 hand_hold 0 holds [false, false, false, false] fade -0.033230267/1 | sim force_time -0.013904519 hand_hold 0 holds [false, false, false, false] fade -0.033230267/1
+row 391: worst bone 15 0.07769 ft (v 0.1358) | 0:0.0435/0.015 1:0.0375/0.061 2:0.0317/0.062 3:0.0600/0.154 4:0.0312/0.159 5:0.0331/0.070 6:0.0161/0.093 7:0.0459/0.485 8:0.0349/0.192 9:0.0219/0.117 10:0.0133/0.096 11:0.0155/0.132 12:0.0631/0.035 13:0.0030/0.025
+   orig stiff 0 riding 0 off 1 flung 0 settled 0 touching 0 roll 0.43328995 touch [0, 1, 1, 1, 0, 1, 1, 1, 1]
+   sim  stiff 0 riding 0 off 1 flung 0 settled 0 touching 1 roll 0.43328995 touch [0, 1, 1, 1, 0, 1, 1, 1, 1] fade -0.033230267
+   orig force_time -0.013904519 hand_hold 0 holds [false, false, false, false] fade -0.033230267/1 | sim force_time -0.013904519 hand_hold 0 holds [false, false, false, false] fade -0.033230267/1
+row 392: worst bone 15 0.07100 ft (v 0.2114) | 0:0.0454/0.014 1:0.0312/0.117 2:0.0301/0.066 3:0.0669/0.144 4:0.0347/0.363 5:0.0340/0.275 6:0.0220/0.126 7:0.0561/0.683 8:0.0335/0.207 9:0.0200/0.124 10:0.0133/0.077 11:0.0163/0.099 12:0.0594/0.066 13:0.0039/0.029
+   orig stiff 0 riding 0 off 1 flung 0 settled 0 touching 0 roll 0.46661994 touch [0, 1, 1, 1, 0, 1, 1, 1, 0]
+   sim  stiff 0 riding 0 off 1 flung 0 settled 0 touching 1 roll 0.46661994 touch [0, 1, 1, 1, 0, 1, 1, 1, 1] fade -0.033230267
+   orig force_time -0.013904519 hand_hold 0 holds [false, false, false, false] fade -0.033230267/1 | sim force_time -0.013904519 hand_hold 0 holds [false, false, false, false] fade -0.033230267/1
+row 393: worst bone 3 0.07329 ft (v 0.1527) | 0:0.0440/0.652 1:0.0252/0.167 2:0.0292/0.084 3:0.0733/0.153 4:0.0439/0.378 5:0.0369/0.253 6:0.0338/0.133 7:0.0708/0.498 8:0.0335/0.271 9:0.0181/0.139 10:0.0138/0.057 11:0.0174/0.076 12:0.0558/0.092 13:0.0039/0.030 
+   orig stiff 0 riding 0 off 1 flung 0 settled 0 touching 0 roll 0.49994993 touch [0, 1, 1, 1, 0, 1, 1, 1, 1]
+   sim  stiff 0 riding 0 off 1 flung 0 settled 0 touching 1 roll 0.49994993 touch [0, 1, 1, 1, 0, 1, 1, 1, 1] fade -0.033230267
+   orig force_time -0.013904519 hand_hold 0 holds [false, false, false, false] fade -0.033230267/1 | sim force_time -0.013904519 hand_hold 0 holds [false, false, false, false] fade -0.033230267/1
+row 394: worst bone 7 0.08118 ft (v 0.3465) | 0:0.0457/0.366 1:0.0220/0.356 2:0.0280/0.068 3:0.0807/0.262 4:0.0527/0.755 5:0.0399/0.091 6:0.0457/0.081 7:0.0812/0.347 8:0.0352/0.244 9:0.0191/0.287 10:0.0145/0.028 11:0.0184/0.077 12:0.0537/0.360 13:0.0050/0.043 
+   orig stiff 0 riding 0 off 1 flung 0 settled 0 touching 0 roll 0.5332799 touch [0, 1, 1, 1, 0, 1, 1, 1, 1]
+   sim  stiff 0 riding 0 off 1 flung 0 settled 0 touching 1 roll 0.5332799 touch [0, 1, 1, 1, 0, 1, 1, 1, 1] fade -0.033230267
+   orig force_time -0.013904519 hand_hold 0 holds [false, false, false, false] fade -0.033230267/1 | sim force_time -0.013904519 hand_hold 0 holds [false, false, false, false] fade -0.033230267/1
+row 395: worst bone 3 0.09564 ft (v 0.4596) | 0:0.0466/0.072 1:0.0223/0.126 2:0.0278/0.039 3:0.0956/0.460 4:0.0558/0.229 5:0.0398/0.096 6:0.0489/0.094 7:0.0839/0.229 8:0.0396/0.350 9:0.0269/0.280 10:0.0175/0.057 11:0.0219/0.056 12:0.0521/0.144 13:0.0061/0.025 
+   orig stiff 0 riding 0 off 1 flung 0 settled 0 touching 0 roll 0.56660986 touch [0, 1, 0, 1, 0, 1, 1, 1, 1]
+   sim  stiff 0 riding 0 off 1 flung 0 settled 0 touching 1 roll 0.56660986 touch [0, 1, 1, 1, 0, 1, 1, 1, 1] fade -0.033230267
+   orig force_time -0.013904519 hand_hold 0 holds [false, false, false, false] fade -0.033230267/1 | sim force_time -0.013904519 hand_hold 0 holds [false, false, false, false] fade -0.033230267/1
+row 396: worst bone 3 0.11317 ft (v 0.4935) | 0:0.0513/0.103 1:0.0230/0.055 2:0.0287/0.053 3:0.1132/0.493 4:0.0575/0.261 5:0.0398/0.143 6:0.0473/0.055 7:0.0844/0.159 8:0.0488/0.197 9:0.0352/0.150 10:0.0224/0.064 11:0.0298/0.086 12:0.0536/0.078 13:0.0067/0.015 
+   orig stiff 0 riding 0 off 1 flung 0 settled 0 touching 0 roll 0.5999398 touch [0, 1, 1, 1, 0, 1, 1, 1, 1]
+   sim  stiff 0 riding 0 off 1 flung 0 settled 0 touching 1 roll 0.5999398 touch [0, 1, 1, 1, 0, 1, 1, 1, 1] fade -0.033230267
+   orig force_time -0.013904519 hand_hold 0 holds [false, false, false, false] fade -0.033230267/1 | sim force_time -0.013904519 hand_hold 0 holds [false, false, false, false] fade -0.033230267/1
+row 397: worst bone 3 0.12705 ft (v 0.4794) | 0:0.0493/0.083 1:0.0279/0.104 2:0.0332/0.054 3:0.1271/0.479 4:0.0514/0.314 5:0.0356/0.247 6:0.0436/0.136 7:0.0808/0.239 8:0.0536/0.097 9:0.0385/0.069 10:0.0273/0.062 11:0.0357/0.065 12:0.0561/0.081 13:0.0059/0.013 
+   orig stiff 0 riding 0 off 1 flung 0 settled 0 touching 0 roll 0.6332698 touch [0, 1, 1, 1, 0, 1, 1, 1, 1]
+   sim  stiff 0 riding 0 off 1 flung 0 settled 0 touching 1 roll 0.6332698 touch [0, 1, 1, 1, 0, 1, 1, 1, 1] fade -0.033230267
+   orig force_time -0.013904519 hand_hold 0 holds [false, false, false, false] fade -0.033230267/1 | sim force_time -0.013904519 hand_hold 0 holds [false, false, false, false] fade -0.033230267/1
+row 398: worst bone 3 0.13429 ft (v 1.6540) | 0:0.0497/0.355 1:0.0308/0.201 2:0.0385/0.083 3:0.1343/1.654 4:0.0436/0.308 5:0.0326/0.199 6:0.0359/0.193 7:0.0720/0.363 8:0.0548/0.188 9:0.0374/0.160 10:0.0282/0.027 11:0.0372/0.011 12:0.0554/0.442 13:0.0062/0.053 
+   orig stiff 0 riding 0 off 1 flung 0 settled 0 touching 0 roll 0.66659975 touch [1, 1, 0, 1, 1, 1, 1, 1, 1]
+   sim  stiff 0 riding 0 off 1 flung 0 settled 0 touching 1 roll 0.66659975 touch [0, 1, 1, 1, 0, 1, 1, 1, 1] fade -0.033230267
+   orig force_time -0.013904519 hand_hold 0 holds [false, false, false, false] fade -0.033230267/1 | sim force_time -0.013904519 hand_hold 0 holds [false, false, false, false] fade -0.033230267/1
+row 399: worst bone 3 0.11900 ft (v 2.1284) | 0:0.0448/0.301 1:0.0362/0.316 2:0.0433/0.101 3:0.1190/2.128 4:0.0404/0.250 5:0.0299/0.288 6:0.0323/0.210 7:0.0692/0.168 8:0.0452/0.697 9:0.0319/0.401 10:0.0260/0.019 11:0.0320/0.101 12:0.0498/0.382 13:0.0098/0.089 
+   orig stiff 0 riding 0 off 1 flung 0 settled 0 touching 0 roll 0.6999297 touch [1, 1, 1, 1, 1, 1, 1, 1, 1]
+   sim  stiff 0 riding 0 off 1 flung 0 settled 0 touching 1 roll 0.6999297 touch [1, 1, 1, 1, 0, 1, 1, 1, 1] fade -0.033230267
+   orig force_time -0.013904519 hand_hold 0 holds [false, false, false, false] fade -0.033230267/1 | sim force_time -0.013904519 hand_hold 0 holds [false, false, false, false] fade -0.033230267/1
+row 400: worst bone 3 0.09868 ft (v 2.4244) | 0:0.0404/0.228 1:0.0388/0.050 2:0.0475/0.093 3:0.0987/2.424 4:0.0404/0.412 5:0.0308/0.503 6:0.0307/0.193 7:0.0756/0.229 8:0.0482/1.093 9:0.0317/0.654 10:0.0201/0.036 11:0.0232/0.258 12:0.0421/0.270 13:0.0133/0.072 
+   orig stiff 0 riding 0 off 1 flung 0 settled 0 touching 0 roll 0.7332597 touch [1, 1, 1, 1, 1, 1, 1, 1, 1]
+   sim  stiff 0 riding 0 off 1 flung 0 settled 0 touching 1 roll 0.7332597 touch [1, 1, 0, 1, 0, 1, 1, 1, 1] fade -0.033230267
+   orig force_time -0.013904519 hand_hold 0 holds [false, false, false, false] fade -0.033230267/1 | sim force_time -0.013904519 hand_hold 0 holds [false, false, false, false] fade -0.033230267/1
+row 401: worst bone 7 0.08870 ft (v 0.2864) | 0:0.0289/0.961 1:0.0411/0.278 2:0.0494/0.065 3:0.0883/0.466 4:0.0446/0.160 5:0.0396/0.374 6:0.0321/0.183 7:0.0887/0.286 8:0.0699/0.855 9:0.0402/0.538 10:0.0142/0.085 11:0.0206/0.507 12:0.0388/0.118 13:0.0168/0.032 
+   orig stiff 1 riding 0 off 1 flung 0 settled 1 touching 0 roll 0.76658964 touch [0, 1, 1, 1, 1, 1, 1, 1, 1]
+   sim  stiff 1 riding 0 off 1 flung 0 settled 1 touching 1 roll 0.76658964 touch [1, 1, 1, 1, 1, 1, 1, 1, 1] fade 0.96667004
+   orig force_time -0.013904519 hand_hold 0 holds [false, false, false, false] fade 0.96667004/1 | sim force_time -0.013904519 hand_hold 0 holds [false, false, false, false] fade 0.96667004/1
+row 402: worst bone 7 0.09961 ft (v 0.2232) | 0:0.0298/1.415 1:0.0412/0.173 2:0.0492/0.030 3:0.0874/0.301 4:0.0445/0.144 5:0.0409/0.157 6:0.0339/0.137 7:0.0996/0.223 8:0.0739/0.368 9:0.0433/0.302 10:0.0103/0.045 11:0.0337/0.364 12:0.0331/0.557 13:0.0207/0.048 
+   orig stiff 1 riding 0 off 1 flung 0 settled 1 touching 0 roll 0.7999196 touch [1, 1, 1, 1, 1, 1, 1, 1, 1]
+   sim  stiff 1 riding 0 off 1 flung 0 settled 1 touching 1 roll 0.7999196 touch [1, 1, 0, 1, 1, 1, 1, 1, 1] fade 0.93334
+   orig force_time -0.013904519 hand_hold 0 holds [false, false, false, false] fade 0.93334/1 | sim force_time -0.013904519 hand_hold 0 holds [false, false, false, false] fade 0.93334/1
+row 403: worst bone 7 0.10713 ft (v 0.1082) | 0:0.0253/0.097 1:0.0421/0.043 2:0.0477/0.013 3:0.0858/0.165 4:0.0432/0.044 5:0.0392/0.075 6:0.0357/0.087 7:0.1071/0.108 8:0.0733/0.169 9:0.0452/0.177 10:0.0090/0.050 11:0.0446/0.309 12:0.0281/0.241 13:0.0223/0.039 
+   orig stiff 1 riding 0 off 1 flung 0 settled 1 touching 0 roll 0.83324957 touch [1, 1, 1, 1, 1, 1, 1, 1, 1]
+   sim  stiff 1 riding 0 off 1 flung 0 settled 1 touching 1 roll 0.83324957 touch [1, 1, 1, 1, 1, 1, 1, 1, 1] fade 0.90001
+   orig force_time -0.013904519 hand_hold 0 holds [false, false, false, false] fade 0.90001/1 | sim force_time -0.013904519 hand_hold 0 holds [false, false, false, false] fade 0.90001/1
+row 404: worst bone 7 0.10753 ft (v 0.1063) | 0:0.0159/0.122 1:0.0435/0.086 2:0.0455/0.035 3:0.0851/0.061 4:0.0388/0.176 5:0.0370/0.187 6:0.0359/0.065 7:0.1075/0.106 8:0.0664/0.092 9:0.0445/0.166 10:0.0098/0.073 11:0.0529/0.299 12:0.0286/0.146 13:0.0245/0.062 
+   orig stiff 1 riding 0 off 1 flung 0 settled 1 touching 0 roll 0.86657953 touch [1, 1, 1, 1, 1, 1, 1, 1, 1]
+   sim  stiff 1 riding 0 off 1 flung 0 settled 1 touching 1 roll 0.86657953 touch [1, 1, 1, 1, 1, 1, 1, 1, 1] fade 0.86667997
+   orig force_time -0.013904519 hand_hold 0 holds [false, false, false, false] fade 0.86667997/1 | sim force_time -0.013904519 hand_hold 0 holds [false, false, false, false] fade 0.86667997/1
+row 405: worst bone 7 0.10689 ft (v 0.3598) | 0:0.0173/0.100 1:0.0425/0.116 2:0.0413/0.054 3:0.0863/0.057 4:0.0359/0.084 5:0.0370/0.249 6:0.0352/0.105 7:0.1069/0.360 8:0.0606/0.111 9:0.0448/0.145 10:0.0124/0.116 11:0.0614/0.338 12:0.0284/0.148 13:0.0288/0.089 
+   orig stiff 1 riding 0 off 1 flung 0 settled 1 touching 0 roll 0.8999095 touch [1, 1, 1, 1, 1, 1, 1, 1, 1]
+   sim  stiff 1 riding 0 off 1 flung 0 settled 1 touching 1 roll 0.8999095 touch [1, 1, 1, 1, 1, 1, 1, 1, 1] fade 0.83334994
+   orig force_time -0.013904519 hand_hold 0 holds [false, false, false, false] fade 0.83334994/1 | sim force_time -0.013904519 hand_hold 0 holds [false, false, false, false] fade 0.83334994/1
+row 406: worst bone 7 0.10479 ft (v 0.4532) | 0:0.0153/0.108 1:0.0385/0.134 2:0.0375/0.082 3:0.0879/0.236 4:0.0355/0.084 5:0.0402/0.248 6:0.0361/0.118 7:0.1048/0.453 8:0.0579/0.146 9:0.0477/0.188 10:0.0195/0.360 11:0.0704/0.404 12:0.0273/0.170 13:0.0327/0.108 
+   orig stiff 1 riding 0 off 1 flung 0 settled 1 touching 0 roll 0.93323946 touch [1, 1, 1, 1, 1, 1, 1, 1, 1]
+   sim  stiff 1 riding 0 off 1 flung 0 settled 1 touching 1 roll 0.93323946 touch [1, 1, 1, 1, 1, 1, 1, 1, 1] fade 0.8000199
+   orig force_time -0.013904519 hand_hold 0 holds [false, false, false, false] fade 0.8000199/1 | sim force_time -0.013904519 hand_hold 0 holds [false, false, false, false] fade 0.8000199/1
+row 407: worst bone 7 0.10032 ft (v 0.3328) | 0:0.0172/0.206 1:0.0354/0.203 2:0.0335/0.116 3:0.0882/0.148 4:0.0377/0.222 5:0.0436/0.204 6:0.0375/0.122 7:0.1003/0.333 8:0.0566/0.180 9:0.0531/0.201 10:0.0273/0.199 11:0.0817/0.424 12:0.0276/0.389 13:0.0361/0.202 
+   orig stiff 1 riding 0 off 1 flung 0 settled 1 touching 0 roll 0.9665694 touch [1, 1, 1, 1, 1, 1, 1, 1, 1]
+   sim  stiff 1 riding 0 off 1 flung 0 settled 1 touching 1 roll 0.9665694 touch [1, 1, 1, 1, 1, 1, 1, 1, 1] fade 0.7666899
+   orig force_time -0.013904519 hand_hold 0 holds [false, false, false, false] fade 0.7666899/1 | sim force_time -0.013904519 hand_hold 0 holds [false, false, false, false] fade 0.7666899/1
+row 408: worst bone 7 0.10378 ft (v 0.4450) | 0:0.0245/0.145 1:0.0327/0.175 2:0.0312/0.038 3:0.0888/0.415 4:0.0394/0.089 5:0.0476/0.187 6:0.0391/0.152 7:0.1038/0.445 8:0.0595/0.185 9:0.0576/0.132 10:0.0330/0.362 11:0.0892/0.501 12:0.0290/0.302 13:0.0411/0.093 
+   orig stiff 1 riding 0 off 1 flung 0 settled 1 touching 0 roll 0.9998994 touch [1, 1, 1, 1, 0, 1, 0, 1, 1]
+   sim  stiff 1 riding 0 off 1 flung 0 settled 1 touching 1 roll 0.9998994 touch [1, 1, 1, 1, 1, 1, 0, 1, 1] fade 0.7333599
+   orig force_time -0.013904519 hand_hold 0 holds [false, false, false, false] fade 0.7333599/1 | sim force_time -0.013904519 hand_hold 0 holds [false, false, false, false] fade 0.7333599/1
+row 409: worst bone 7 0.11753 ft (v 0.5314) | 0:0.0327/0.162 1:0.0306/0.013 2:0.0315/0.011 3:0.0856/0.461 4:0.0375/0.343 5:0.0538/0.341 6:0.0438/0.174 7:0.1175/0.531 8:0.0625/0.185 9:0.0600/0.494 10:0.0425/0.353 11:0.0960/0.420 12:0.0345/0.238 13:0.0442/0.230 
+   orig stiff 1 riding 0 off 1 flung 0 settled 1 touching 0 roll 1.0332294 touch [0, 1, 1, 1, 1, 1, 1, 1, 1]
+   sim  stiff 1 riding 0 off 1 flung 0 settled 1 touching 1 roll 1.0332294 touch [0, 1, 1, 1, 1, 1, 1, 1, 1] fade 0.70002985
+   orig force_time -0.013904519 hand_hold 0 holds [false, false, false, false] fade 0.70002985/1 | sim force_time -0.013904519 hand_hold 0 holds [false, false, false, false] fade 0.70002985/1
+row 410: worst bone 7 0.12833 ft (v 0.4576) | 0:0.0360/0.121 1:0.0308/0.290 2:0.0331/0.122 3:0.0825/0.529 4:0.0347/0.347 5:0.0603/0.294 6:0.0501/0.172 7:0.1283/0.458 8:0.0707/0.455 9:0.0659/0.475 10:0.0481/0.079 11:0.0942/0.730 12:0.0380/0.121 13:0.0433/0.044 
+   orig stiff 1 riding 0 off 1 flung 0 settled 1 touching 0 roll 1.0665593 touch [0, 1, 1, 1, 1, 1, 1, 1, 0]
+   sim  stiff 1 riding 0 off 1 flung 0 settled 1 touching 1 roll 1.0665593 touch [0, 1, 1, 1, 1, 1, 1, 1, 1] fade 0.6666998
+   orig force_time -0.013904519 hand_hold 0 holds [false, false, false, false] fade 0.6666998/1 | sim force_time -0.013904519 hand_hold 0 holds [false, false, false, false] fade 0.6666998/1
+row 411: worst bone 7 0.14051 ft (v 0.7207) | 0:0.0399/0.213 1:0.0347/0.521 2:0.0366/0.242 3:0.0833/0.484 4:0.0372/0.257 5:0.0672/0.287 6:0.0535/0.154 7:0.1405/0.721 8:0.0753/0.378 9:0.0604/0.378 10:0.0469/0.182 11:0.0865/0.278 12:0.0419/0.412 13:0.0443/0.356 
+   orig stiff 1 riding 0 off 1 flung 0 settled 1 touching 0 roll 1.0998893 touch [0, 1, 1, 1, 1, 1, 1, 1, 0]
+   sim  stiff 1 riding 0 off 1 flung 0 settled 1 touching 1 roll 1.0998893 touch [0, 1, 1, 1, 1, 1, 1, 1, 0] fade 0.6333698
+   orig force_time -0.013904519 hand_hold 0 holds [false, false, false, false] fade 0.6333698/1 | sim force_time -0.013904519 hand_hold 0 holds [false, false, false, false] fade 0.6333698/1
+row 412: worst bone 7 0.17086 ft (v 1.1159) | 0:0.0355/0.095 1:0.0422/0.342 2:0.0389/0.037 3:0.0819/0.503 4:0.0403/0.369 5:0.0659/0.405 6:0.0545/0.322 7:0.1709/1.116 8:0.0672/0.151 9:0.0652/0.160 10:0.0400/0.242 11:0.0853/0.345 12:0.0415/0.211 13:0.0445/0.197 
+   orig stiff 1 riding 0 off 1 flung 0 settled 1 touching 0 roll 1.1332192 touch [0, 1, 1, 1, 0, 1, 1, 1, 0]
+   sim  stiff 1 riding 0 off 1 flung 0 settled 1 touching 1 roll 1.1332192 touch [0, 1, 1, 1, 0, 1, 1, 1, 0] fade 0.6000398
+   orig force_time -0.013904519 hand_hold 0 holds [false, false, false, false] fade 0.6000398/1 | sim force_time -0.013904519 hand_hold 0 holds [false, false, false, false] fade 0.6000398/1
+row 413: worst bone 7 0.20754 ft (v 1.1364) | 0:0.0371/0.216 1:0.0381/0.110 2:0.0336/0.206 3:0.0710/0.584 4:0.0399/0.602 5:0.0580/0.352 6:0.0589/0.571 7:0.2075/1.136 8:0.0614/0.186 9:0.0574/0.222 10:0.0298/0.287 11:0.0758/0.363 12:0.0433/0.207 13:0.0459/0.105 
+   orig stiff 1 riding 0 off 1 flung 0 settled 1 touching 0 roll 1.1665492 touch [0, 1, 1, 1, 0, 1, 1, 1, 0]
+   sim  stiff 1 riding 0 off 1 flung 0 settled 1 touching 1 roll 1.1665492 touch [0, 1, 1, 1, 0, 1, 1, 1, 0] fade 0.56670976
+   orig force_time -0.013904519 hand_hold 0 holds [false, false, false, false] fade 0.56670976/1 | sim force_time -0.013904519 hand_hold 0 holds [false, false, false, false] fade 0.56670976/1
+row 414: worst bone 7 0.23852 ft (v 0.9803) | 0:0.0427/0.120 1:0.0359/0.182 2:0.0319/0.265 3:0.0636/0.229 4:0.0389/0.345 5:0.0440/0.466 6:0.0729/0.953 7:0.2385/0.980 8:0.0550/0.449 9:0.0510/0.406 10:0.0239/0.379 11:0.0666/0.320 12:0.0457/0.212 13:0.0503/0.049 
+   orig stiff 1 riding 0 off 1 flung 0 settled 1 touching 0 roll 1.1998792 touch [0, 1, 1, 1, 1, 1, 1, 1, 0]
+   sim  stiff 1 riding 0 off 1 flung 0 settled 1 touching 1 roll 1.1998792 touch [0, 1, 1, 1, 0, 1, 1, 1, 0] fade 0.53337973
+   orig force_time -0.013904519 hand_hold 0 holds [false, false, false, false] fade 0.53337973/1 | sim force_time -0.013904519 hand_hold 0 holds [false, false, false, false] fade 0.53337973/1
+row 415: worst bone 7 0.25694 ft (v 0.9673) | 0:0.0488/0.106 1:0.0305/0.152 2:0.0234/0.322 3:0.0596/0.245 4:0.0270/0.380 5:0.0350/0.913 6:0.0980/1.172 7:0.2569/0.967 8:0.0571/0.642 9:0.0521/0.525 10:0.0299/0.430 11:0.0625/0.335 12:0.0482/0.128 13:0.0479/0.210 
+   orig stiff 1 riding 0 off 1 flung 0 settled 1 touching 0 roll 1.2332091 touch [0, 1, 1, 1, 1, 0, 0, 1, 0]
+   sim  stiff 1 riding 0 off 1 flung 0 settled 1 touching 1 roll 1.2332091 touch [0, 1, 1, 1, 0, 0, 0, 1, 0] fade 0.5000497
+   orig force_time -0.013904519 hand_hold 0 holds [false, false, false, false] fade 0.5000497/1 | sim force_time -0.013904519 hand_hold 0 holds [false, false, false, false] fade 0.5000497/1
+row 416: worst bone 7 0.26333 ft (v 0.7503) | 0:0.0465/0.533 1:0.0299/0.556 2:0.0219/0.223 3:0.0621/0.374 4:0.0198/0.681 5:0.0479/0.968 6:0.1219/0.830 7:0.2633/0.750 8:0.0549/0.905 9:0.0509/0.813 10:0.0386/0.710 11:0.0663/0.497 12:0.0451/0.639 13:0.0494/0.323 
+   orig stiff 1 riding 0 off 1 flung 0 settled 1 touching 0 roll 1.2665391 touch [0, 1, 1, 1, 0, 0, 0, 1, 0]
+   sim  stiff 1 riding 0 off 1 flung 0 settled 1 touching 1 roll 1.2665391 touch [0, 1, 1, 1, 0, 0, 0, 1, 0] fade 0.46671972
+   orig force_time -0.013904519 hand_hold 0 holds [false, false, false, false] fade 0.46671972/1 | sim force_time -0.013904519 hand_hold 0 holds [false, false, false, false] fade 0.46671972/1
+row 417: worst bone 7 0.25600 ft (v 0.7930) | 0:0.0423/0.295 1:0.0475/0.727 2:0.0309/0.250 3:0.0440/0.681 4:0.0449/1.125 5:0.0717/0.979 6:0.1342/0.548 7:0.2560/0.793 8:0.0408/0.701 9:0.0515/0.737 10:0.0472/0.558 11:0.0725/0.267 12:0.0374/0.424 13:0.0513/0.072 
+   orig stiff 1 riding 0 off 1 flung 0 settled 1 touching 0 roll 1.2998691 touch [0, 1, 1, 1, 0, 0, 0, 1, 0]
+   sim  stiff 1 riding 0 off 1 flung 0 settled 1 touching 1 roll 1.2998691 touch [0, 1, 1, 1, 0, 0, 0, 1, 0] fade 0.43338972
+   orig force_time -0.013904519 hand_hold 0 holds [false, false, false, false] fade 0.43338972/1 | sim force_time -0.013904519 hand_hold 0 holds [false, false, false, false] fade 0.43338972/1
+row 418: worst bone 7 0.22788 ft (v 1.1643) | 0:0.0439/0.165 1:0.0605/0.349 2:0.0363/0.110 3:0.0120/0.888 4:0.0614/1.170 5:0.0822/0.773 6:0.1308/0.693 7:0.2279/1.164 8:0.0453/0.383 9:0.0647/0.686 10:0.0624/0.594 11:0.0810/0.325 12:0.0386/0.552 13:0.0534/0.160 
+   orig stiff 1 riding 0 off 1 flung 0 settled 1 touching 0 roll 1.333199 touch [0, 1, 1, 1, 0, 0, 0, 1, 0]
+   sim  stiff 1 riding 0 off 1 flung 0 settled 1 touching 1 roll 1.333199 touch [0, 1, 1, 1, 0, 0, 0, 1, 0] fade 0.40005973
+   orig force_time -0.013904519 hand_hold 0 holds [false, false, false, false] fade 0.40005973/1 | sim force_time -0.013904519 hand_hold 0 holds [false, false, false, false] fade 0.40005973/1
+row 419: worst bone 7 0.18766 ft (v 1.1889) | 0:0.0437/0.210 1:0.0507/0.568 2:0.0254/0.382 3:0.0314/1.152 4:0.0557/0.514 5:0.0753/0.670 6:0.1172/0.762 7:0.1877/1.189 8:0.0418/0.538 9:0.0737/0.616 10:0.0768/0.716 11:0.0964/0.379 12:0.0390/0.507 13:0.0562/0.364 
+   orig stiff 1 riding 0 off 1 flung 0 settled 1 touching 0 roll 1.366529 touch [0, 0, 1, 1, 0, 0, 0, 1, 0]
+   sim  stiff 1 riding 0 off 1 flung 0 settled 1 touching 1 roll 1.366529 touch [0, 0, 1, 1, 0, 0, 0, 1, 0] fade 0.36672974
+   orig force_time -0.013904519 hand_hold 0 holds [false, false, false, false] fade 0.36672974/1 | sim force_time -0.013904519 hand_hold 0 holds [false, false, false, false] fade 0.36672974/1
+row 420: worst bone 7 0.15289 ft (v 1.0066) | 0:0.0356/0.356 1:0.0290/0.944 2:0.0104/0.524 3:0.0673/1.578 4:0.0393/0.890 5:0.0528/0.638 6:0.0897/0.566 7:0.1529/1.007 8:0.0222/0.977 9:0.0685/0.824 10:0.0903/1.116 11:0.1137/0.663 12:0.0337/0.485 13:0.0575/0.221 
+   orig stiff 1 riding 0 off 1 flung 0 settled 1 touching 0 roll 1.399859 touch [1, 0, 1, 1, 0, 0, 0, 1, 0]
+   sim  stiff 1 riding 0 off 1 flung 0 settled 1 touching 1 roll 1.399859 touch [0, 0, 1, 1, 0, 0, 0, 1, 0] fade 0.33339974
+   orig force_time -0.013904519 hand_hold 0 holds [false, false, false, false] fade 0.33339974/1 | sim force_time -0.013904519 hand_hold 0 holds [false, false, false, false] fade 0.33339974/1
+row 421: worst bone 7 0.13056 ft (v 1.1140) | 0:0.0192/0.309 1:0.0108/0.884 2:0.0020/0.447 3:0.0874/1.120 4:0.0508/0.775 5:0.0343/0.670 6:0.0608/0.642 7:0.1306/1.114 8:0.0110/0.591 9:0.0542/0.582 10:0.1009/0.794 11:0.1225/0.889 12:0.0233/0.773 13:0.0541/0.928 
+   orig stiff 1 riding 0 off 1 flung 0 settled 1 touching 0 roll 1.4331889 touch [0, 1, 1, 1, 0, 0, 0, 1, 0]
+   sim  stiff 1 riding 0 off 1 flung 0 settled 1 touching 1 roll 1.4331889 touch [0, 0, 1, 1, 1, 0, 0, 1, 0] fade 0.30006975
+   orig force_time -0.013904519 hand_hold 0 holds [false, false, false, false] fade 0.30006975/1 | sim force_time -0.013904519 hand_hold 0 holds [false, false, false, false] fade 0.30006975/1
+row 422: worst bone 14 0.12401 ft (v 0.2746) | 0:0.0133/0.261 1:0.0125/0.326 2:0.0103/0.015 3:0.0889/0.665 4:0.0478/0.707 5:0.0242/0.678 6:0.0415/0.531 7:0.1114/0.895 8:0.0291/0.196 9:0.0292/0.687 10:0.0899/0.963 11:0.1101/1.915 12:0.0263/0.391 13:0.0535/0.806
+   orig stiff 1 riding 0 off 1 flung 0 settled 1 touching 0 roll 1.4665189 touch [0, 0, 1, 1, 0, 0, 0, 1, 0]
+   sim  stiff 1 riding 0 off 1 flung 0 settled 1 touching 1 roll 1.4665189 touch [0, 0, 1, 1, 0, 0, 0, 1, 0] fade 0.26673976
+   orig force_time -0.013904519 hand_hold 0 holds [false, false, false, false] fade 0.26673976/1 | sim force_time -0.013904519 hand_hold 0 holds [false, false, false, false] fade 0.26673976/1
+row 423: worst bone 14 0.12725 ft (v 0.7540) | 0:0.0131/0.472 1:0.0115/0.397 2:0.0127/0.340 3:0.0751/0.279 4:0.0410/0.433 5:0.0321/0.667 6:0.0430/0.902 7:0.0880/0.943 8:0.0453/0.404 9:0.0060/0.525 10:0.0676/1.088 11:0.1049/1.546 12:0.0179/0.983 13:0.0637/0.681
+   orig stiff 1 riding 0 off 1 flung 0 settled 1 touching 0 roll 1.4998488 touch [0, 0, 1, 1, 0, 0, 0, 1, 0]
+   sim  stiff 1 riding 0 off 1 flung 0 settled 1 touching 1 roll 1.4998488 touch [0, 0, 1, 1, 0, 0, 0, 1, 0] fade 0.23340976
+   orig force_time -0.013904519 hand_hold 0 holds [false, false, false, false] fade 0.23340976/1 | sim force_time -0.013904519 hand_hold 0 holds [false, false, false, false] fade 0.23340976/1
+row 424: worst bone 17 0.13129 ft (v 0.9450) | 0:0.0153/0.538 1:0.0169/0.438 2:0.0178/0.290 3:0.0618/0.583 4:0.0356/0.176 5:0.0499/0.357 6:0.0645/1.028 7:0.0669/1.025 8:0.0468/0.541 9:0.0236/0.379 10:0.0537/0.727 11:0.0977/1.128 12:0.0176/0.770 13:0.0657/0.889
+   orig stiff 1 riding 0 off 1 flung 0 settled 1 touching 0 roll 1.5331788 touch [0, 0, 1, 1, 0, 0, 0, 1, 0]
+   sim  stiff 1 riding 0 off 1 flung 0 settled 1 touching 1 roll 1.5331788 touch [0, 0, 1, 1, 0, 0, 0, 1, 0] fade 0.20007975
+   orig force_time -0.013904519 hand_hold 0 holds [false, false, false, false] fade 0.20007975/1 | sim force_time -0.013904519 hand_hold 0 holds [false, false, false, false] fade 0.20007975/1
+row 425: worst bone 17 0.14357 ft (v 0.9355) | 0:0.0305/0.246 1:0.0259/0.269 2:0.0214/0.101 3:0.0581/0.391 4:0.0481/0.812 5:0.0726/0.753 6:0.0848/0.486 7:0.0667/0.494 8:0.0442/0.283 9:0.0195/0.215 10:0.0471/0.328 11:0.1034/0.795 12:0.0329/0.602 13:0.0675/0.212
+   orig stiff 1 riding 0 off 1 flung 0 settled 1 touching 0 roll 1.5665088 touch [0, 0, 1, 1, 0, 0, 0, 1, 0]
+   sim  stiff 1 riding 0 off 1 flung 0 settled 1 touching 1 roll 1.5665088 touch [0, 0, 1, 1, 0, 0, 0, 1, 0] fade 0.16674975
+   orig force_time -0.013904519 hand_hold 0 holds [false, false, false, false] fade 0.16674975/1 | sim force_time -0.013904519 hand_hold 0 holds [false, false, false, false] fade 0.16674975/1
+row 426: worst bone 17 0.15698 ft (v 0.9198) | 0:0.0416/0.153 1:0.0265/0.104 2:0.0215/0.150 3:0.0618/0.177 4:0.0631/0.655 5:0.0798/0.489 6:0.0854/0.548 7:0.0719/0.388 8:0.0492/0.737 9:0.0192/0.320 10:0.0548/0.594 11:0.1131/0.671 12:0.0430/0.550 13:0.0713/0.156
+   orig stiff 1 riding 0 off 1 flung 0 settled 1 touching 0 roll 1.5998387 touch [0, 0, 1, 1, 0, 0, 0, 1, 0]
+   sim  stiff 1 riding 0 off 1 flung 0 settled 1 touching 1 roll 1.5998387 touch [0, 0, 1, 1, 0, 0, 0, 1, 0] fade 0.13341974
+   orig force_time -0.013904519 hand_hold 0 holds [false, false, false, false] fade 0.13341974/1 | sim force_time -0.013904519 hand_hold 0 holds [false, false, false, false] fade 0.13341974/1
+row 427: worst bone 17 0.17111 ft (v 0.9791) | 0:0.0440/0.044 1:0.0232/0.188 2:0.0176/0.183 3:0.0687/0.142 4:0.0561/0.209 5:0.0671/0.539 6:0.0690/0.659 7:0.0758/0.467 8:0.0522/0.735 9:0.0249/0.360 10:0.0710/0.772 11:0.1223/0.662 12:0.0469/0.357 13:0.0689/0.040
+   orig stiff 1 riding 0 off 1 flung 0 settled 1 touching 0 roll 1.6331687 touch [0, 0, 1, 1, 0, 0, 0, 1, 0]
+   sim  stiff 1 riding 0 off 1 flung 0 settled 1 touching 1 roll 1.6331687 touch [0, 0, 1, 1, 0, 0, 0, 1, 0] fade 0.10008974
+   orig force_time -0.013904519 hand_hold 0 holds [false, false, false, false] fade 0.10008974/1 | sim force_time -0.013904519 hand_hold 0 holds [false, false, false, false] fade 0.10008974/1
+row 428: worst bone 17 0.18424 ft (v 1.1982) | 0:0.0421/0.501 1:0.0181/0.260 2:0.0120/0.132 3:0.0708/0.208 4:0.0421/0.244 5:0.0567/0.249 6:0.0586/0.396 7:0.0707/0.458 8:0.0542/0.543 9:0.0409/1.336 10:0.0942/0.904 11:0.1222/1.141 12:0.0426/0.314 13:0.0602/0.150
+   orig stiff 1 riding 0 off 1 flung 0 settled 1 touching 0 roll 1.6664987 touch [0, 0, 1, 1, 0, 0, 0, 1, 0]
+   sim  stiff 1 riding 0 off 1 flung 0 settled 1 touching 1 roll 1.6664987 touch [0, 0, 1, 1, 0, 0, 0, 1, 0] fade 0.066759735
+   orig force_time -0.013904519 hand_hold 0 holds [false, false, false, false] fade 0.066759735/1 | sim force_time -0.013904519 hand_hold 0 holds [false, false, false, false] fade 0.066759735/1
+row 429: worst bone 17 0.19725 ft (v 1.3594) | 0:0.0287/0.563 1:0.0209/0.428 2:0.0104/0.110 3:0.0667/0.459 4:0.0331/0.210 5:0.0487/0.223 6:0.0514/0.305 7:0.0596/0.455 8:0.0453/0.738 9:0.0429/0.308 10:0.0965/0.346 11:0.1157/0.413 12:0.0294/0.798 13:0.0366/0.941
+   orig stiff 1 riding 0 off 1 flung 0 settled 1 touching 0 roll 1.6998286 touch [0, 0, 1, 1, 0, 0, 0, 1, 0]
+   sim  stiff 1 riding 0 off 1 flung 0 settled 1 touching 1 roll 1.6998286 touch [0, 0, 1, 1, 0, 0, 0, 1, 0] fade 0.033429734
+   orig force_time -0.013904519 hand_hold 0 holds [false, false, false, false] fade 0.033429734/1 | sim force_time -0.013904519 hand_hold 0 holds [false, false, false, false] fade 0.033429734/1
+row 430: worst bone 17 0.21298 ft (v 1.8886) | 0:0.0190/0.287 1:0.0226/0.445 2:0.0142/0.224 3:0.0517/0.525 4:0.0323/0.559 5:0.0428/0.221 6:0.0417/0.407 7:0.0502/0.369 8:0.0272/1.045 9:0.0439/0.434 10:0.0909/0.644 11:0.1155/0.743 12:0.0247/0.633 13:0.0270/1.260
+   orig stiff 1 riding 0 off 1 flung 0 settled 1 touching 0 roll 1.7331586 touch [0, 0, 1, 1, 0, 0, 0, 1, 0]
+   sim  stiff 1 riding 0 off 1 flung 0 settled 1 touching 1 roll 1.7331586 touch [0, 0, 1, 1, 0, 0, 0, 1, 0] fade 9.973347e-5
+   orig force_time -0.013904519 hand_hold 0 holds [false, false, false, false] fade 0.00009973347/1 | sim force_time -0.013904519 hand_hold 0 holds [false, false, false, false] fade 0.00009973347/1
+row 431: worst bone 17 0.24326 ft (v 2.1191) | 0:0.0263/0.014 1:0.0184/0.256 2:0.0110/0.082 3:0.0351/0.391 4:0.0377/0.739 5:0.0339/0.410 6:0.0273/0.418 7:0.0460/0.129 8:0.0312/0.272 9:0.0531/0.464 10:0.0873/0.300 11:0.1110/0.199 12:0.0399/0.386 13:0.0617/0.253
+   orig stiff 1 riding 0 off 1 flung 0 settled 1 touching 0 roll 1.7664886 touch [0, 0, 1, 1, 0, 0, 0, 1, 0]
+   sim  stiff 1 riding 0 off 1 flung 0 settled 1 touching 1 roll 1.7664886 touch [0, 0, 1, 1, 0, 0, 0, 1, 0] fade -0.033230267
+   orig force_time -0.013904519 hand_hold 0 holds [false, false, false, false] fade -0.033230267/1 | sim force_time -0.013904519 hand_hold 0 holds [false, false, false, false] fade -0.033230267/1
+row 432: worst bone 17 0.27997 ft (v 1.6888) | 0:0.0183/0.210 1:0.0173/0.329 2:0.0119/0.112 3:0.0218/0.326 4:0.0354/0.573 5:0.0236/0.430 6:0.0206/0.255 7:0.0417/0.307 8:0.0357/0.213 9:0.0614/0.380 10:0.0879/0.366 11:0.1012/0.399 12:0.0378/0.307 13:0.0519/0.414
+   orig stiff 1 riding 0 off 1 flung 0 settled 1 touching 0 roll 1.7998185 touch [0, 0, 1, 1, 0, 0, 0, 1, 0]
+   sim  stiff 1 riding 0 off 1 flung 0 settled 1 touching 1 roll 1.7998185 touch [0, 0, 1, 1, 0, 0, 0, 1, 0] fade -0.033230267
+   orig force_time -0.013904519 hand_hold 0 holds [false, false, false, false] fade -0.033230267/1 | sim force_time -0.013904519 hand_hold 0 holds [false, false, false, false] fade -0.033230267/1
+row 433: worst bone 17 0.31390 ft (v 1.9548) | 0:0.0188/0.272 1:0.0133/0.148 2:0.0078/0.150 3:0.0152/0.130 4:0.0369/0.804 5:0.0282/0.248 6:0.0304/0.518 7:0.0399/0.547 8:0.0265/0.897 9:0.0645/0.386 10:0.0949/0.921 11:0.0978/1.005 12:0.0314/0.458 13:0.0455/0.358
+   orig stiff 1 riding 0 off 1 flung 0 settled 1 touching 0 roll 1.8331485 touch [0, 0, 1, 1, 0, 0, 0, 1, 0]
+   sim  stiff 1 riding 0 off 1 flung 0 settled 1 touching 1 roll 1.8331485 touch [0, 1, 1, 1, 0, 0, 0, 1, 0] fade -0.033230267
+   orig force_time -0.013904519 hand_hold 0 holds [false, false, false, false] fade -0.033230267/1 | sim force_time -0.013904519 hand_hold 0 holds [false, false, false, false] fade -0.033230267/1
