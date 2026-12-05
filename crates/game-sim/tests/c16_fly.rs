@@ -2451,7 +2451,8 @@ const R53_P2: u32 = 0x0091_1c90;
 /// P2's rider body actor, its ragdoll's (the vehicle 0x01600c70 less 0x400, as S273's).
 const R53_P2_BODY: u32 = 0x0160_0870;
 /// The last tick [`r53_ride`] starts with P2's bones on the original's (its end is row 371). From
-/// there on the original's pose alone ([`r53_doll::rests`]) keeps them on: they strike the truck late
+/// there on the original's pose alone ([`r53_doll::rests`], input from the original as the hold is:
+/// the Sim's own pose is not checked here) keeps them on: they strike the truck late
 /// on row 385 as the original's (S510c). Held to 369 or less, the Sim's truck moves on 386 where the
 /// original's does not (B74).
 const R53_HELD: u32 = 370;
@@ -2808,7 +2809,7 @@ fn r53_rows_beside_the_sim() {
 #[ignore]
 fn r53_bones_beside_the_original() {
     let held = std::env::var("R53_BONES_HELD").ok().and_then(|s| s.parse().ok()).unwrap_or(R53_HELD);
-    let to = std::env::var("R53_BONES_TO").ok().and_then(|s| s.parse().ok()).unwrap_or(R53_FROM + 70);
+    let to = std::env::var("R53_BONES_TO").ok().and_then(|s| s.parse().ok()).unwrap_or(R53_FROM + 85);
     let rig_rests: Vec<Vf> = {
         let Ok(mut disc) = Disc::open_configured() else { return };
         r53_doll::kit(&mut disc).expect("the kit").rig.parts.iter().map(|p| p.rest).collect()
