@@ -370,10 +370,12 @@ fn the_shells_presampled_paths_drive_as_the_originals() {
 /// ([`ride::contact_velocity`], [`ride::wheel_contact_velocity`]).
 #[test]
 fn the_carried_velocity_is_the_originals() {
-    let step = addr("wheel_contact_velocity").unwrap();
     let (mut wheels, mut carried) = (0, 0);
     for frame in IMAGES {
         let Some(mut ee) = image(frame) else { return };
+        // Looked up once the image is there: with no kit.toml (a fresh merge checkout) `image`
+        // skips, where an address lookup ahead of it would panic.
+        let step = addr("wheel_contact_velocity").unwrap();
         let v = p1(&ee);
         let chassis_at = ee.u32_at(v + CHASSIS);
         let inv_dt = F(ee.f32_at(app(&ee) + at::INV_DT));
