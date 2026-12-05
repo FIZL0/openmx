@@ -4,10 +4,13 @@ User 2026-12-05: 'poofing and teleporting should bail our tricks … points wise
 
 ## What the original does
 
-Not disassembled afresh. The port already records it (S79, the chord in `Rider::frame_among`):
-the original's reset request ends the rider's jump first, which is the score manager's wreck —
-the open combo is lost, nothing banked, whether or not the put-back follows. So the original's
-poof already bails; the port matched that for an **open** combo.
+Already on record, not disassembled again: P243's journal
+(`research/journal/2026-10-30-p243-crash-lockout/1-crash-lockout-FINAL.md`) read the SLUS
+`0x0027b6e0`, the card's wreck, called from both the wreck entry and the **reset request**: it
+fails the scoring node and closes an open combo unbanked, and never touches the total. S79's
+comment on the chord in `Rider::frame_among` says the same. So the original's poof already bails
+an open combo, and the port matched that. The original has no lockout, so a bank waiting out the
+lockout is the port's own case. It is treated as a crash treats it.
 
 ## What was wrong
 
@@ -39,7 +42,10 @@ the lockout drops the waiting bank.
 
 ## Not verified
 
-- The original's poof was not re-checked in the SLUS disassembly; I relied on S79's finding.
+- The original's poof was not disassembled again; I relied on P243's reading of `0x0027b6e0`.
+- No new test for the wreck reset's put-back, the wreck page's put-back or the machine switch
+  with a bank waiting. The wreck already clears it first. The switch mid-trick is covered by
+  `switch_trick.rs`.
 - Teleports were tested through the `Rider::teleport`/`teleport_to` calls the markers' Up makes,
   not through the d-pad marker UI.
 - Not tried in the running app or online.

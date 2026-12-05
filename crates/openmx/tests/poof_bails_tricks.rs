@@ -190,6 +190,8 @@ fn a_poof_inside_the_lockout_loses_the_waiting_bank() {
     r.tick(&chord());
     let s = &r.sim.rider.score;
     assert_eq!((s.total, s.pending, s.settling), (F::ZERO, F::ZERO, F::ZERO), "the poof took the bank: {s:?}");
+    let popup = r.hud.popup(r.now).expect("the pop-up plays out");
+    assert_eq!((popup.outcome, popup.colour), (Some(false), BAIL_COLOUR), "as a bail");
     for _ in 0..120 {
         r.tick(&Controls::default());
     }
