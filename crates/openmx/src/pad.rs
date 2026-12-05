@@ -43,25 +43,27 @@ use crate::window::key;
 /// Where the kernel puts its joystick devices, and where it says what each one is.
 const PAD_DIR: &str = "/dev/input";
 
-/// A joystick device as it is read: a `/dev/input/js*` node, or in the browser one of the page's
-/// gamepads put out as the same events (P196, [`crate::web_host::PadNode`]).
-#[cfg(not(any(target_arch = "wasm32", target_os = "ios", target_os = "android", windows, target_os = "macos")))]
-type Node = std::fs::File;
+/// A joystick device as it is read: on the desktops one of SDL3's pads put out as js events (B85,
+/// [`sdl_pad`]), or on Linux a `/dev/input/js*` node itself (a stand-in folder's, or `--pad`'s); in the
+/// browser one of the page's gamepads put out as the same events (P196, [`crate::web_host::PadNode`]).
+#[cfg(not(any(target_arch = "wasm32", target_os = "ios", target_os = "android")))]
+type Node = sdl_pad::Node;
+// A file of this one's own (pad.rs is mounted whole by many tests): the path keeps it found from both.
+#[cfg(not(any(target_arch = "wasm32", target_os = "ios", target_os = "android")))]
+#[path = "sdl_pad.rs"]
+mod sdl_pad;
 #[cfg(target_arch = "wasm32")]
 type Node = crate::web_host::PadNode;
 // The iPhone's GameController pads and its touch pad, put out as the same events (P200),
 // and the Android phone's (P308).
 #[cfg(any(target_os = "ios", target_os = "android"))]
 type Node = crate::phone::PadNode;
-// Windows' XInput pads through gilrs, put out as the same events (P192), and the Mac's (P352).
-#[cfg(any(windows, target_os = "macos"))]
-type Node = crate::win::PadNode;
 const PAD_SYS: &str = "/sys/class/input";
 
 /// `O_NONBLOCK`, so a frame with no pad event does not wait for one. The value is Linux's, and this
 /// is the one place the shell needs a number from a header rather than from std.
-// Android reads no js nodes (`android.rs`), nor the Mac (`win.rs`).
-#[cfg_attr(any(target_os = "android", target_os = "macos"), allow(dead_code))]
+// Android reads no js nodes (`android.rs`), nor Windows or the Mac (SDL's pads only, [`sdl_pad`]).
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
 const O_NONBLOCK: i32 = 0o4000;
 
 /// One joystick event: a millisecond stamp, a value, a type and which control it is.
@@ -1007,23 +1009,23 @@ impl WreckRumble {
 /// effect uploaded on the first ask and rewritten on each one after, then played once — the
 /// kernel times it, so a frame the shell spends loading does not stretch it.
 #[cfg(target_os = "linux")]
-struct Motor {
+struct EventMotor {
     device: evdev::Device,
     effect: Option<evdev::FFEffect>,
 }
 
 #[cfg(target_os = "linux")]
-impl Motor {
+impl EventMotor {
     /// The event node beside js node `node` (sysfs `<node>/device/eventN`), if it opens for writing
     /// and says it can rumble.
-    fn open(dir: &std::path::Path, sys: &std::path::Path, node: &str) -> Option<Motor> {
+    fn open(dir: &std::path::Path, sys: &std::path::Path, node: &str) -> Option<EventMotor> {
         let event = std::fs::read_dir(sys.join(node).join("device"))
             .ok()?
             .flatten()
             .filter_map(|e| e.file_name().into_string().ok())
             .find(|n| n.strip_prefix("event").is_some_and(|k| !k.is_empty() && k.bytes().all(|b| b.is_ascii_digit())))?;
         let device = evdev::Device::open(dir.join(event)).ok()?;
-        device.supported_ff()?.contains(evdev::FFEffectCode::FF_RUMBLE).then_some(Motor { device, effect: None })
+        device.supported_ff()?.contains(evdev::FFEffectCode::FF_RUMBLE).then_some(EventMotor { device, effect: None })
     }
 
     fn play(&mut self, r: Rumble) -> std::io::Result<()> {
@@ -1083,11 +1085,46 @@ impl Motor {
     }
 }
 
-/// No force feedback off Linux and the phones: the asks are kept and nothing turns.
-#[cfg(not(any(target_os = "linux", target_os = "ios", target_os = "android")))]
+/// A desktop pad's motors (B85): SDL's rumble for one of its pads, or on Linux a js node's event node.
+#[cfg(not(any(target_arch = "wasm32", target_os = "ios", target_os = "android")))]
+enum Motor {
+    Sdl(u32),
+    #[cfg(target_os = "linux")]
+    Event(EventMotor),
+}
+
+#[cfg(not(any(target_arch = "wasm32", target_os = "ios", target_os = "android")))]
+impl Motor {
+    /// The motors of device `path`: SDL's for one of its pads; on Linux a js node's event node
+    /// ([`EventMotor::open`]), if it rumbles.
+    #[cfg_attr(not(target_os = "linux"), allow(unused_variables))]
+    fn open_for(path: &std::path::Path, dir: &std::path::Path, sys: &std::path::Path, node: &str) -> Option<Motor> {
+        if let Some(id) = sdl_pad::id_of(path) {
+            return Some(Motor::Sdl(id));
+        }
+        #[cfg(target_os = "linux")]
+        return EventMotor::open(dir, sys, node).map(Motor::Event);
+        #[cfg(not(target_os = "linux"))]
+        None
+    }
+
+    fn play(&mut self, r: Rumble) -> std::io::Result<()> {
+        match self {
+            Motor::Sdl(id) => match sdl_pad::rumble(*id, r.magnitude(), r.millis()) {
+                true => Ok(()),
+                false => Err(std::io::Error::other("no motors")),
+            },
+            #[cfg(target_os = "linux")]
+            Motor::Event(m) => m.play(r),
+        }
+    }
+}
+
+/// No force feedback in the browser: the asks are kept and nothing turns.
+#[cfg(target_arch = "wasm32")]
 struct Motor;
 
-#[cfg(not(any(target_os = "linux", target_os = "ios", target_os = "android")))]
+#[cfg(target_arch = "wasm32")]
 impl Motor {
     fn open(_: &std::path::Path, _: &std::path::Path, _: &str) -> Option<Motor> {
         None
@@ -1673,8 +1710,9 @@ impl DeviceInfo {
         return DeviceInfo { name: crate::web_host::pad_name(node), ..DeviceInfo::default() };
         #[cfg(any(target_os = "ios", target_os = "android"))]
         return DeviceInfo { name: crate::phone::pad_name(node), ..DeviceInfo::default() };
+        // Off Linux every pad is SDL's, known by [`sdl_pad::info`] instead.
         #[cfg(any(windows, target_os = "macos"))]
-        return DeviceInfo { name: crate::win::pad_name(node), ..DeviceInfo::default() };
+        return DeviceInfo::default();
         let dir = sys.join(node).join("device");
         let text = |name: &str| {
             std::fs::read_to_string(dir.join(name)).map(|t| t.trim().to_string()).unwrap_or_default()
@@ -1758,6 +1796,15 @@ fn readable_under(info: &DeviceInfo, ignored: Option<&[(u16, u16)]>) -> bool {
         Some(list) => !list.contains(&id),
         None => id != (0x28de, 0x11ff),
     }
+}
+
+/// Whether the shell reads one of SDL's pads (B85). SDL has kept Steam's rules already (the ignore
+/// list under Steam Input, Steam's virtual pads skipped outside it), and a Steam virtual pad wears the
+/// ids of the pad it stands in for, so no id is checked here: only a program's own pad is skipped, as
+/// [`readable`] skips it (P46; joycond's Joy-Con pair read), and a motion sensor.
+#[cfg_attr(any(target_arch = "wasm32", target_os = "ios", target_os = "android"), allow(dead_code))]
+fn readable_through_sdl(info: &DeviceInfo) -> bool {
+    !info.motion && (!info.virtual_device || info.name == "Nintendo Switch Combined Joy-Cons")
 }
 
 /// `SDL_GAMECONTROLLER_IGNORE_DEVICES`' `0xVID/0xPID` pairs; malformed entries are dropped.
@@ -2878,10 +2925,12 @@ impl Seats {
         #[cfg(any(target_os = "ios", target_os = "android"))]
         let mut found = crate::phone::pads();
         #[cfg(any(windows, target_os = "macos"))]
-        let mut found = crate::win::pads();
+        let mut found = sdl_pad::pads();
         #[cfg(not(any(target_arch = "wasm32", target_os = "ios", target_os = "android", windows, target_os = "macos")))]
         let mut found: Vec<(u32, std::path::PathBuf)> = match &self.only {
             Some(path) => vec![(0, path.clone())],
+            // B85: the machine's own pads are SDL's; a stand-in folder's are js nodes, read as they are.
+            None if self.dir == std::path::Path::new(PAD_DIR) => sdl_pad::pads(),
             None => std::fs::read_dir(&self.dir)
                 .into_iter()
                 .flatten()
@@ -2900,23 +2949,24 @@ impl Seats {
                 continue;
             }
             let node = path.file_name().and_then(|n| n.to_str()).unwrap_or_default();
-            let info = DeviceInfo::read(&self.sys, node);
-            if self.only.is_none() && !readable(&info) {
+            #[cfg(not(any(target_arch = "wasm32", target_os = "ios", target_os = "android")))]
+            let sdl = sdl_pad::id_of(&path);
+            #[cfg(any(target_arch = "wasm32", target_os = "ios", target_os = "android"))]
+            let sdl: Option<u32> = None;
+            let info = match sdl {
+                #[cfg(not(any(target_arch = "wasm32", target_os = "ios", target_os = "android")))]
+                Some(id) => sdl_pad::info(id),
+                _ => DeviceInfo::read(&self.sys, node),
+            };
+            let wanted = if sdl.is_some() { readable_through_sdl(&info) } else { readable(&info) };
+            if self.only.is_none() && !wanted {
                 self.skipped.push(match info.name.as_str() {
                     "" => path.display().to_string(),
                     name => name.to_string(),
                 });
                 continue;
             }
-            #[cfg(not(any(target_arch = "wasm32", target_os = "ios", target_os = "android", windows, target_os = "macos")))]
-            use std::os::unix::fs::OpenOptionsExt;
-            #[cfg(not(any(target_arch = "wasm32", target_os = "ios", target_os = "android", windows, target_os = "macos")))]
-            let Ok(file) = std::fs::OpenOptions::new().read(true).custom_flags(O_NONBLOCK).open(&path)
-            else {
-                continue;
-            };
-            #[cfg(any(target_arch = "wasm32", target_os = "ios", target_os = "android", windows, target_os = "macos"))]
-            #[cfg_attr(any(target_os = "ios", target_os = "android", windows, target_os = "macos"), allow(unused_mut))]
+            #[cfg_attr(not(target_arch = "wasm32"), allow(unused_mut))]
             let Ok(mut file) = Node::open(&path) else { continue };
             #[cfg(target_arch = "wasm32")]
             let fresh = started;
@@ -2939,7 +2989,11 @@ impl Seats {
                 name => format!("{name} ({})", path.display()),
             });
             pads.device = Some(file);
-            pads.motor = Motor::open(&self.dir, &self.sys, node);
+            #[cfg(not(any(target_arch = "wasm32", target_os = "ios", target_os = "android")))]
+            let motor = Motor::open_for(&path, &self.dir, &self.sys, node);
+            #[cfg(any(target_arch = "wasm32", target_os = "ios", target_os = "android"))]
+            let motor = Motor::open(&self.dir, &self.sys, node);
+            pads.motor = motor;
             pads.map = info.map();
             pads.nintendo = info.nintendo();
             pads.fake_now = self.fake_now;
@@ -3017,7 +3071,9 @@ impl Seats {
             // Its node gone from the directory is the pad gone too (K47): udev takes `jsN` away as
             // the pad goes, and an open file can still read "nothing waiting" for a moment after.
             #[cfg(not(any(target_arch = "wasm32", target_os = "ios", target_os = "android", windows, target_os = "macos")))]
-            if std::fs::symlink_metadata(&j.path).is_err_and(|e| e.kind() == std::io::ErrorKind::NotFound) {
+            if sdl_pad::id_of(&j.path).is_none()
+                && std::fs::symlink_metadata(&j.path).is_err_and(|e| e.kind() == std::io::ErrorKind::NotFound)
+            {
                 j.pads.gone = true;
             }
         }
@@ -5232,6 +5288,65 @@ pub(crate) mod tests {
         std::fs::remove_dir_all(&root).unwrap();
     }
 
+    /// B85: the machine's own pads come through SDL, each one seat: two of the same kind and a 2026 Steam
+    /// Controller (its puck, 28de:1304, which the js reader gave no seat from a terminal, since its only kernel pad
+    /// is Steam's virtual one) take 1P, 2P and 3P; a press reaches its own seat; a pad pulled out leaves its seat
+    /// waiting, and back under a new SDL id it takes that seat again.
+    #[test]
+    fn sdl_pads_take_their_seats_the_steam_controller_too() {
+        use openmx_sdl::{Button as B, Event as E, Info, State};
+        let pad = |id: u32| {
+            let (name, vendor, product) = match id {
+                3 => ("Steam Controller", 0x28de, 0x1304),
+                _ => ("Xbox 360 Controller", 0x045e, 0x028e),
+            };
+            Some((Info { name: name.into(), vendor, product, ..Info::default() }, State::default()))
+        };
+        let press = |id, button| E::Button { id, button, down: true, ms: 1 };
+        sdl_pad::script(0, vec![E::Added { id: 1 }, E::Added { id: 2 }, E::Added { id: 3 }], &pad);
+        let mut seats =
+            Seats::in_dir(PAD_DIR.as_ref(), PAD_SYS.as_ref(), None, None, Wiring::default(), Bindings::default());
+        let now = frame(&mut seats, &nothing);
+        assert!(matches!(now[..3], [SeatInput::Playing(_), SeatInput::Playing(_), SeatInput::Playing(_)]));
+        assert_eq!(seats.name(2), Some("Steam Controller (sdl/3)"));
+
+        sdl_pad::script(1, vec![press(3, B::South)], &pad);
+        let now = frame(&mut seats, &nothing);
+        assert!(down(playing(now[2]), Control::Cross) && !down(playing(now[0]), Control::Cross));
+        assert!(!down(playing(now[1]), Control::Cross));
+
+        sdl_pad::script(2, vec![E::Removed { id: 1 }], &pad);
+        let now = frame(&mut seats, &nothing);
+        assert_eq!(now[0], SeatInput::Waiting);
+        assert!(down(playing(now[2]), Control::Cross));
+
+        sdl_pad::script(3, vec![E::Added { id: 4 }], &pad);
+        frame(&mut seats, &nothing);
+        sdl_pad::script(4, vec![press(4, B::North)], &pad);
+        let now = frame(&mut seats, &nothing);
+        assert!(down(playing(now[0]), Control::Triangle));
+        assert!(seats.said().iter().any(|l| l.starts_with("1P: Xbox 360 Controller") && l.ends_with("is back")));
+    }
+
+    /// B85: of SDL's pads, a program's own (P46) and a motion sensor are skipped, whatever ids they wear; joycond's
+    /// Joy-Con pair is read. No ids are checked: SDL has kept Steam's ignore list already, and Steam's virtual pad
+    /// under Steam Input wears the ids of the pad it stands in for, which that list names.
+    #[test]
+    fn sdl_skips_a_programs_pad_and_a_motion_sensor() {
+        let pad = |name: &str, virtual_device, motion| DeviceInfo {
+            name: name.into(),
+            vendor: 0x054c,
+            product: 0x0ce6,
+            virtual_device,
+            motion,
+            ..DeviceInfo::default()
+        };
+        assert!(readable_through_sdl(&pad("DualSense Wireless Controller", false, false)));
+        assert!(!readable_through_sdl(&pad("DualSense Wireless Controller", true, false)));
+        assert!(!readable_through_sdl(&pad("DualSense Wireless Controller Motion Sensors", false, true)));
+        assert!(readable_through_sdl(&pad("Nintendo Switch Combined Joy-Cons", true, false)));
+    }
+
     #[test]
     fn the_keyboard_is_a_seat() {
         let _fifos = FIFOS.lock().unwrap_or_else(|e| e.into_inner());
@@ -6121,7 +6236,7 @@ pub(crate) mod tests {
         // And a watchdog, since the loop below blocks on the device for as long as nobody writes.
         let asker = std::thread::spawn(move || {
             let mut motor = (0..40)
-                .find_map(|_| Motor::open(node.parent().unwrap(), &sys, "js9").or_else(|| {
+                .find_map(|_| EventMotor::open(node.parent().unwrap(), &sys, "js9").or_else(|| {
                     std::thread::sleep(std::time::Duration::from_millis(50));
                     None
                 }))

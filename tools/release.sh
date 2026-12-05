@@ -109,6 +109,11 @@ tools/build.sh android
 tools/build.sh macos
 mac=dist/macos/openmx-macos-arm64.dmg
 [ "$(tail -c 512 "$mac" 2>/dev/null | head -c 4)" = koly ] || { echo "$mac is missing or not a .dmg (tools/macos-app.sh)" >&2; exit 1; }
+# B85 (opentennis's B788): the desktops read pads through SDL3, built into each binary (sdl3-sys, statically): none may
+# ship without it
+for b in dist/linux/openmx dist/windows/openmx.exe "${CARGO_TARGET_DIR:-$PWD/target/macos}/aarch64-apple-darwin/release/openmx"; do
+    grep -qa SDL_GAMECONTROLLER_IGNORE_DEVICES "$b" || { echo "$b has no SDL3 built in (its pads would not work)" >&2; exit 1; }
+done
 cp "$mac" "$out/openmx-macos-arm64.dmg"
 cp dist/openmx.apk "$out/openmx-android.apk"
 # P201: the sideloading source, at a URL that always serves the latest release's copy (FIZL0/apps reads it there)
