@@ -2440,8 +2440,11 @@ const R53_CAPTURE: &str = "capture/r53/wreck-truck.csv";
 const R53_FROM: u32 = 348;
 /// The row the truck wakes on, in the original: the wreck body's collision object its one contact.
 const R53_WAKE: u32 = 358;
-/// The first row the Sim parts from the capture ([`r53_the_sim_parts_from_the_original_on_the_bounce`]).
-const R53_PARTS: u32 = 427;
+/// The first row the Sim parts from the capture ([`r53_the_sim_parts_from_the_original_on_the_bounce`]):
+/// P2's bones, a tenth of a foot off the original's by then, wake nothing on 410, where the
+/// original's truck is enabled and moves on 411 (B80). Were they held on, the next would be 427, which the original's
+/// own node update misses too ([`r53_the_originals_node_update_leaves_the_truck_asleep_on_427`]).
+const R53_PARTS: u32 = 411;
 /// The plane (the list's first entry, flown by P1), the truck (car vtable 0x0045edac at +0x88), P1's
 /// rider and P2's (the list's type-4 entries) in R53's boot.
 const R53_PLANE: u32 = 0x0060_4740;
@@ -2454,10 +2457,12 @@ const R53_P2_BODY: u32 = 0x0160_0870;
 /// is the original's wreck entry, which poses the bones from its live skeleton, so 349 starts them
 /// on the entered pose. From there on the original's pose ([`r53_doll::rests`]) and throw
 /// ([`R53_DRAWS`]), input from the original as the hold is, keep them near the original's: a tick
-/// started on the original's bones ends on them to an ulp (seen held each tick to 426 with
-/// `R53_BONES_HELD`), but the stiffening tick (row 355) is 0.0015 ft off, which grows unheld to
-/// 0.06 ft by 385 (B80). They strike the truck late on row 385 as the original's (S510c). Held to 348 only, the bones are 2.3 ft off the entered pose and the Sim's
-/// truck moves on 386 where the original's does not. B74 held to 370 with the Sim's own throw (B76).
+/// started on the original's bones (and its joints' limit marks, B80) ends on them to an ulp (seen
+/// held each tick to 426 with `R53_BONES_HELD`), the stiffening tick (row 355) too, and unheld they
+/// match through 358. Row 359 is 0.00024 ft off on bones 6 and 7 even held, which grows unheld to
+/// 0.06 ft by 382 and 0.14 ft by 410. They strike the truck late on row 385 as the original's
+/// (S510c). Held to 348 only, the bones are 2.3 ft off the entered pose and the Sim's truck moves
+/// on 386 where the original's does not. B74 held to 370 with the Sim's own throw (B76).
 const R53_HELD: u32 = 349;
 /// The draws tick 348 makes from the image's generator before P2's wreck entry draws its throw
 /// (B76): the 4 that give the original's force, which [`r53_ride`] asserts.
@@ -2695,13 +2700,16 @@ fn r53_the_wreck_bike_wakes_the_truck_on_the_originals_row() {
 /// bones woke late in the tick and that did not move matches either word: the capture reads 1 on 399
 /// and 0 on 401, where the original's node update ends both awake after the bones' strike.
 ///
-/// Through row 426 the Sim holds the capture (bit for bit on 359..=373): the bounce off the truck on
+/// Through row 410 the Sim holds the capture (bit for bit on 359..=373): the bounce off the truck on
 /// 359 (-2.31 ft/s), the truck awake to 363 and asleep from 364, and its second wake on 374. P2's
 /// bones (held on the original's to row 350, [`R53_HELD`], then posed and thrown as the original's)
 /// strike the truck late on 385, so 386's controls step runs driven with the brakes off: the truck's
-/// `z` speed -0.179 as the original's. On 427 the original's truck moves and the Sim's sleeps on: the
-/// bones end that tick on the original's to an ulp when held to 426 (`r53_bones_beside_the_original`,
-/// `R53_BONES_HELD=426`), yet the Sim's truck is not moved by them (B76, B80).
+/// `z` speed -0.179 as the original's. On 411 the original's truck moves and the Sim's sleeps on: the
+/// original's node update enables it on 410, its last enable; the Sim's bones, drifted from row
+/// 359, wake nothing there (B80). Held to 426
+/// (`r53_bones_beside_the_original`, `R53_BONES_HELD=426`) the bones end each tick on the
+/// original's to an ulp, and the Sim's truck sleeps through 427 as the original's own node update
+/// replayed alone does (B76, B80, R76).
 #[test]
 fn r53_the_sim_parts_from_the_original_on_the_bounce() {
     let Some(cap) = r53_capture() else { return };
@@ -2902,6 +2910,10 @@ fn r53_bones_beside_the_original() {
             for (i, j) in r.joints.iter().enumerate() {
                 let pin = joint_pin(i);
                 let (sp, da, cr, ma) = (quad(ee, pin + 0xd0), quad(ee, pin + 0xe0), quad(ee, pin + 0xf0), ee.f32_at(pin + 0xc4));
+                let (st, ss) = (quad(ee, pin + 0xb0), r.pins[4 + i].sticky);
+                if three(st) != three(ss) {
+                    println!("     joint {i} sticky: orig {:?} sim {:?}", st.0, ss.0);
+                }
                 if three(sp) != three(j.spring) || three(da) != three(j.damping) || three(cr) != three(j.critical) || ma != j.max_angle.0 || (ee.u32_at(pin + 0x70) != 0) != j.wrecked {
                     println!("     joint {i}: orig {:?} {:?} {:?} {ma} sim {:?} {:?} {:?} {}", sp.0, da.0, cr.0, j.spring.0, j.damping.0, j.critical.0, j.max_angle.0);
                 }
@@ -2909,4 +2921,61 @@ fn r53_bones_beside_the_original() {
         }
     };
     r53_ride_held(to, held, &mut look);
+}
+
+/// **The original's own node update leaves the truck asleep on row 427 too** (B80): replayed from
+/// `states/r53/r53-348.ram` as [`r53_the_originals_node_update_replays_the_bounce`] does, the
+/// wreck body's velocity stays on the capture's within 1e-3 ft/s on every row 389..=433, and the
+/// truck's through 426, yet nothing wakes the truck after row 410 (no enable `0x398c50`) and its
+/// velocity holds still 427..=433, where the capture's changes on 427, 429, 431 and 433. So the
+/// node update replayed alone does not move the truck there: either other code in the frame does,
+/// or the replay's P2 bones (the capture has no bone columns to check them by) are not the
+/// capture's by then (R76). The Sim sleeping there ([`R53_PARTS`]) follows this replay.
+#[test]
+fn r53_the_originals_node_update_leaves_the_truck_asleep_on_427() {
+    const NODE_UPDATE: u32 = 0x0026_f800;
+    const R53_NODE: u32 = 0x007a_7fd0;
+    const ENABLE: u32 = 0x0039_8c50;
+    let Some(cap) = r53_capture() else { return };
+    let Some(mut ee) = r53_image() else { return };
+    let woken = std::rc::Rc::new(std::cell::Cell::new(0u32));
+    let seen = woken.clone();
+    ee.hooks.insert(
+        ENABLE,
+        Box::new(move |ee: &mut Ee| {
+            let (args, ra, sp, stack) = ([ee.r(4), ee.r(5), ee.r(6)], ee.r(31), ee.r(29), ee.stack);
+            if args[0] as u32 == R53_TRUCK {
+                seen.set(seen.get() + 1);
+            }
+            ee.stack = (sp as u32 - 0x40) & !0xf;
+            ee.call(ENABLE, &args, &[], 100_000_000);
+            (ee.stack, ee.pc) = (stack, ENABLE);
+            ee.set(29, sp);
+            ee.set(31, ra);
+        }),
+    );
+    let (wreck, truck) = (ee.u32_at(ee.u32_at(R53_P2 + 0x7a8) + 0x110), ee.u32_at(R53_TRUCK + 0x160));
+    let near = |got: Vf, want: Vf| (0..3).all(|i| (got.0[i] - want.0[i]).abs() < 1e-3);
+    let mut stills = Vec::new();
+    for f in R53_FROM + 1..=433 {
+        woken.set(0);
+        let before = quad(&ee, truck + 0x70);
+        ee.call(NODE_UPDATE, &[u64::from(R53_NODE)], &[cap.f(f, "dt")], 2_000_000_000);
+        if f < 389 {
+            continue;
+        }
+        let got = quad(&ee, wreck + 0x70);
+        assert!(near(got, r53_row(&cap, f, "wreck_vel")), "row {f}: wreck_vel {:?} vs the capture's {:?}", got.0, r53_row(&cap, f, "wreck_vel").0);
+        let v = quad(&ee, truck + 0x70);
+        if f <= 426 {
+            assert!(near(v, r53_row(&cap, f, "truck_vel")), "row {f}: truck_vel {:?} vs the capture's {:?}", v.0, r53_row(&cap, f, "truck_vel").0);
+        }
+        if f > 410 {
+            assert_eq!(woken.get(), 0, "row {f}: the truck enabled");
+        }
+        if f >= 427 && three(v) == three(before) && three(r53_row(&cap, f, "truck_vel")) != three(r53_row(&cap, f - 1, "truck_vel")) {
+            stills.push(f);
+        }
+    }
+    assert_eq!(stills, [427, 429, 431, 433], "the replay's truck holds still where the capture's moves");
 }

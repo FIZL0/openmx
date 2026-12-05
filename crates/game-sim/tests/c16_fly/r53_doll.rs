@@ -40,6 +40,16 @@ pub fn put(ee: &Ee, a: u32, doll: &mut Down) {
         bone.inertia = quad(b + 0x110);
         bone.reference = quad(b + 0x160);
     }
+    // Each joint's pin's limit marks (`+0xa0` this step's, `+0xb0` kept until the joint torque
+    // reads them), from the actor's joint list (`+0x4c0`, `0x50` each, its pin at `+8`): a lane
+    // the Sim's own ticks before the hold marked would else free the stiffening tick's torque
+    // where the original's clamps it (B80).
+    let joints = ee.u32_at(a + 0x4c0);
+    for (i, pin) in doll.ragdoll.pins[4..].iter_mut().enumerate() {
+        let p = ee.u32_at(joints + 0x50 * i as u32 + 8);
+        pin.hit = quad(p + 0xa0);
+        pin.sticky = quad(p + 0xb0);
+    }
 }
 
 /// The original's generator (`rand`'s two words at `0x423b30`), as `tests/replay.rs`'s R24 ride reads
