@@ -48,6 +48,9 @@ use std::io::{Read, Seek, SeekFrom};
 use std::path::PathBuf;
 use std::sync::Arc;
 
+#[path = "c16_fly/r53_doll.rs"]
+mod r53_doll;
+
 /// The capture of the tape's playback (watch/c16-fly.toml).
 const CAPTURE: &str = "capture/c16/fly.csv";
 
@@ -2438,13 +2441,18 @@ const R53_FROM: u32 = 348;
 /// The row the truck wakes on, in the original: the wreck body's collision object its one contact.
 const R53_WAKE: u32 = 358;
 /// The first row the Sim parts from the capture ([`r53_the_sim_parts_from_the_original_on_the_bounce`]).
-const R53_PARTS: u32 = 386;
+const R53_PARTS: u32 = 413;
 /// The plane (the list's first entry, flown by P1), the truck (car vtable 0x0045edac at +0x88), P1's
 /// rider and P2's (the list's type-4 entries) in R53's boot.
 const R53_PLANE: u32 = 0x0060_4740;
 const R53_TRUCK: u32 = 0x0133_9fd0;
 const R53_P1: u32 = 0x0147_70e0;
 const R53_P2: u32 = 0x0091_1c90;
+/// P2's rider body actor, its ragdoll's (the vehicle 0x01600c70 less 0x400, as S273's).
+const R53_P2_BODY: u32 = 0x0160_0870;
+/// The last tick [`r53_ride`] starts with P2's bones on the original's: its end is row 385, where
+/// they strike the truck late in the tick (S510c).
+const R53_HELD: u32 = 384;
 
 fn r53_image() -> Option<Ee> {
     let path = ctx(&format!("states/r53/r53-{R53_FROM}.ram"))?;
@@ -2475,13 +2483,15 @@ struct R53Tick {
     plane: Vf,
     wreck: Vf,
     wreck_vel: Vf,
+    brakes: (f32, f32, bool),
 }
 
 /// **The Sim on R53's image**, ticks `R53_FROM..to` (each one's end is row `t + 1`'s state): P1 in
 /// the plane seeded off it ([`seeded_plane_at`]) on idle pads, P1's rider standing at its bike, P2
-/// down with reason 4 as the image has it ([`wrecked_p2`], its wreck clock the image's), free09's
-/// truck parked at its map spot and put as the image holds it ([`seat_truck`]), on the capture's
-/// frame times over the split free09.
+/// down with reason 4 as the image has it ([`wrecked_p2`], its wreck clock the image's) with its
+/// ragdoll, the bones put on the original's before each tick to [`R53_HELD`] ([`r53_doll::put`]),
+/// free09's truck parked at its map spot and put as the image holds it ([`seat_truck`]), on the
+/// capture's frame times over the split free09.
 fn r53_ride(to: u32) -> Option<Vec<R53Tick>> {
     use game_sim::car::{Car, CarModel, Kind, Parked};
     let ee = r53_image()?;
@@ -2513,6 +2523,8 @@ fn r53_ride(to: u32) -> Option<Vec<R53Tick>> {
         crash.holding = crash.clock < crash.throw.hand_hold_time;
         crash.landed = false;
     }
+    let kit = r53_doll::kit(&mut disc).expect("the ragdoll's kit on the disc");
+    other.carries_ragdoll(Arc::new(kit));
     let me = standing_at(&ee, R53_P1, &phy, &col);
     let mut sim = Sim::with_rider(0x5272, Arc::clone(&tables), phy.clone(), me);
     sim.add_player(phy, other);
@@ -2529,10 +2541,30 @@ fn r53_ride(to: u32) -> Option<Vec<R53Tick>> {
         assert!(!truck.awake(), "the truck settled and asleep");
         seat_truck(&ee, R53_TRUCK, &mut truck);
         sim.park_cars(vec![truck]);
+        {
+            // P2's bones (S510c), entered on the wreck: late in a tick they strike the truck.
+            let r = &mut sim.others[0].rider;
+            let crash = r.crash.as_ref().unwrap();
+            let (kit, wrecks) = (r.ragdoll_kit.clone().unwrap(), r.wreckage.as_ref().unwrap().wrecks.clone());
+            let doll = game_sim::ragdoll_ride::Down::enter(&kit, &r.ride.transform(), crash, crash.throw, 4, &wrecks, &mut game_sim::rng::Rng::default(), world);
+            r.ragdoll = Some(doll);
+        }
+        // The original beside the ride (its node update, as r53_the_originals_node_update_replays_the_bounce
+        // runs it): each tick to R53_HELD starts with P2's bones on the original's. What is held is the
+        // strike, not the tumble (S273's rule).
+        const NODE_UPDATE: u32 = 0x0026_f800;
+        const R53_NODE: u32 = 0x007a_7fd0;
+        let mut orig = r53_image()?;
         let dt = |t: u32| F(cap.f(t + 1, "dt"));
         sim.poll(dt(R53_FROM), &[Report::idle(), Report::missing()]);
         let mut out = Vec::new();
         for t in R53_FROM..to {
+            if t <= R53_HELD {
+                if t > R53_FROM {
+                    orig.call(NODE_UPDATE, &[u64::from(R53_NODE)], &[cap.f(t, "dt")], 2_000_000_000);
+                }
+                r53_doll::put(&orig, R53_P2_BODY, sim.others[0].rider.ragdoll.as_mut().expect("P2's bones"));
+            }
             let controls = sim.poll(dt(t), &[Report::idle(), Report::missing()]);
             sim.step(dt(t), &controls, world);
             let c = &sim.parked_cars[0];
@@ -2544,6 +2576,7 @@ fn r53_ride(to: u32) -> Option<Vec<R53Tick>> {
                 plane: sim.plane.as_ref().unwrap().body.position,
                 wreck: w.position,
                 wreck_vel: w.velocity,
+                brakes: (c.machine.controls.front_brake.0, c.machine.controls.rear_brake.0, c.machine.controls.driven),
             });
         }
         Some(out)
@@ -2616,28 +2649,37 @@ fn r53_the_wreck_bike_wakes_the_truck_on_the_originals_row() {
     assert!(at(R53_WAKE + 1).wreck_vel.z() < 0.0 && cap.f(R53_WAKE + 1, "wreck_vel.z") < 0.0, "the wreck bike bounces back on both");
 }
 
-/// **Where the Sim parts from R53's capture** (S506, S510): the first row from 350 (row 358, torn,
-/// left out) where the truck's awake word differs or the wreck body's or the truck's velocity is 0.01
-/// ft/s off. The capture reads the awake word before the tick's sleep test (see
+/// **Where the Sim parts from R53's capture** (S506, S510, S510c): the first row from 350 (row 358,
+/// torn, left out) where the truck's awake word differs or the wreck body's or the truck's velocity
+/// is 0.01 ft/s off. The capture reads the awake word inside the tick, before the sleep test (see
 /// [`r53_the_originals_node_update_replays_the_bounce`]), so a row's word is the truck awake at some
-/// time in its tick: the Sim's awake at the tick's start or end, or its truck moved in it.
+/// time in its tick: the Sim's awake at the tick's start, or its truck moved in it. A truck that P2's
+/// bones woke late in the tick and that did not move matches either word: the capture reads 1 on 399
+/// and 0 on 401, where the original's node update ends both awake after the bones' strike.
 ///
-/// Through row 385 the Sim holds the capture within 1e-4 ft/s (bit for bit on 359..=373): the bounce
+/// Through row 412 the Sim holds the capture within 1e-4 ft/s (bit for bit on 359..=373): the bounce
 /// off the truck on 359 (-2.31 ft/s), the truck awake to 363 and asleep from 364, and its second wake
-/// on 374. On row 386 the truck's `z` speed is 0.05 ft/s short of the original's (-0.125 against
-/// -0.179), the wreck body still within 2e-4.
+/// on 374. P2's bones (held on the original's to row 385, [`R53_HELD`]) strike the truck late on 385,
+/// so 386's controls step runs driven with the brakes off: the truck's `z` speed -0.179 as the
+/// original's. On 413 the Sim's truck moves where the original's sleeps: the Sim's bones still struck
+/// it on 412, the original's last on 410.
 #[test]
 fn r53_the_sim_parts_from_the_original_on_the_bounce() {
     let Some(cap) = r53_capture() else { return };
-    let Some(ticks) = r53_ride(R53_FROM + 40) else { return };
+    let Some(ticks) = r53_ride(R53_FROM + 70) else { return };
     let at = |f: u32| &ticks[(f - R53_FROM - 1) as usize];
     let off = |a: Vf, b: Vf| (0..3).any(|i| (a.0[i] - b.0[i]).abs() > 0.01);
-    let parts = (R53_FROM + 2..R53_FROM + 41).filter(|&f| f != R53_WAKE).find(|&f| {
+    let parts = (R53_FROM + 2..R53_FROM + 71).filter(|&f| f != R53_WAKE).find(|&f| {
         let (t, was) = (at(f), at(f - 1));
-        let awake = was.awake || t.awake || t.truck_vel != was.truck_vel;
-        awake != (cap.u(f, "truck_awake") == 1) || off(t.wreck_vel, r53_row(&cap, f, "wreck_vel")) || off(t.truck_vel, r53_row(&cap, f, "truck_vel"))
+        let moved = was.awake || t.truck_vel != was.truck_vel;
+        // Woken late in the tick and unmoved: the capture's word may be read on either side.
+        let late = t.awake && !moved;
+        !late && moved != (cap.u(f, "truck_awake") == 1) || off(t.wreck_vel, r53_row(&cap, f, "wreck_vel")) || off(t.truck_vel, r53_row(&cap, f, "truck_vel"))
     });
     assert_eq!(parts, Some(R53_PARTS), "the Sim parts from the capture on another row");
+    // P2's bones strike the truck late on row 385: driven through 386's controls step, its brakes off.
+    assert_eq!((at(385).brakes, at(386).brakes), ((1.0, 1.0, true), (0.0, 0.0, true)), "the truck driven by the bones' strike");
+    assert!((at(386).truck_vel.z() - r53_row(&cap, 386, "truck_vel").z()).abs() < 1e-4, "row 386: the truck's z speed {} vs the original's -0.179", at(386).truck_vel.z());
     // The bounce, the truck's sleep and its second wake, as S510 asked.
     assert!((at(R53_WAKE + 1).wreck_vel.z() - -2.307).abs() < 1e-3, "the wreck bike bounces back at {} ft/s", at(R53_WAKE + 1).wreck_vel.z());
     assert!((360..=363).all(|f| cap.u(f, "truck_awake") == 1) && cap.u(364, "truck_awake") == 0, "the original's truck awake to 363");
@@ -2685,15 +2727,61 @@ fn r53_the_originals_node_update_replays_the_bounce() {
     assert_eq!(asleep_at_end.get(..3), Some(&[360, 361, 363][..]), "the truck slept at the update's end where the capture reads it awake");
 }
 
+/// **The original's truck is driven by P2's bones late on row 385** (S510c): in the node update
+/// ([`r53_the_originals_node_update_replays_the_bounce`]) the truck's controls step runs undriven
+/// (both brakes, car `+0x3f4`/`+0x3f8`, at 1) and its preforce clears the driven word (car `+0x4ac`,
+/// pc `0x3e1934`); after that P2's rider update steps the bones (`0x30f6e0`), a bone strikes the
+/// truck and its struck listener (`0x15ad40`) calls the enable (`0x398c50`, from `0x15ad6c`), which
+/// sets the word. So row 386's controls step runs driven: both brakes at 0.
+#[test]
+fn r53_the_originals_bones_drive_the_truck_late_on_385() {
+    const NODE_UPDATE: u32 = 0x0026_f800;
+    const R53_NODE: u32 = 0x007a_7fd0;
+    const ENABLE: u32 = 0x0039_8c50;
+    let Some(cap) = r53_capture() else { return };
+    let Some(mut ee) = r53_image() else { return };
+    // Each enable's caller and the store count it came at.
+    let enables = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+    let seen = enables.clone();
+    ee.hooks.insert(
+        ENABLE,
+        Box::new(move |ee: &mut Ee| {
+            let (args, ra, sp, stack) = ([ee.r(4), ee.r(5), ee.r(6)], ee.r(31), ee.r(29), ee.stack);
+            seen.borrow_mut().push((args[0] as u32, ra as u32, ee.log.borrow().as_ref().map_or(0, |l| l.len())));
+            ee.stack = (sp as u32 - 0x40) & !0xf;
+            ee.call(ENABLE, &args, &[], 100_000_000);
+            (ee.stack, ee.pc) = (stack, ENABLE);
+            ee.set(29, sp);
+            ee.set(31, ra);
+        }),
+    );
+    let driven = R53_TRUCK + 0x4ac;
+    for f in R53_FROM + 1..=386 {
+        enables.borrow_mut().clear();
+        *ee.log.borrow_mut() = Some(vec![]);
+        ee.call(NODE_UPDATE, &[u64::from(R53_NODE)], &[cap.f(f, "dt")], 2_000_000_000);
+        let log = ee.log.borrow_mut().take().unwrap();
+        if f != 385 {
+            continue;
+        }
+        assert_eq!((ee.f32_at(R53_TRUCK + 0x3f4), ee.f32_at(R53_TRUCK + 0x3f8)), (1.0, 1.0), "row 385: the controls step ran undriven");
+        let cleared = log.iter().rposition(|&(pc, a, _)| pc == 0x003e_1934 && a == driven).expect("row 385: the preforce clears the driven word");
+        let late: Vec<_> = enables.borrow().iter().filter(|e| e.0 == R53_TRUCK && e.2 > cleared).map(|e| e.1).collect();
+        assert!(!late.is_empty() && late.iter().all(|&ra| ra == 0x0015_ad6c), "row 385: the struck listener's enables after the clear: {late:x?}");
+        assert_eq!(ee.u32_at(driven), 1, "row 385 ends driven");
+    }
+    assert_eq!((ee.f32_at(R53_TRUCK + 0x3f4), ee.f32_at(R53_TRUCK + 0x3f8)), (0.0, 0.0), "row 386: the controls step ran driven");
+}
+
 /// Prints the Sim beside R53's rows (`--ignored --nocapture`).
 #[test]
 #[ignore]
 fn r53_rows_beside_the_sim() {
     let Some(cap) = r53_capture() else { return };
-    let Some(ticks) = r53_ride(R53_FROM + 40) else { return };
+    let Some(ticks) = r53_ride(R53_FROM + 70) else { return };
     for (k, t) in ticks.iter().enumerate() {
         let f = R53_FROM + 1 + k as u32;
-        println!("after {f}: sim awake {} wreck {:?} v {:?} truck v {:?}", t.awake as u8, t.wreck.0, t.wreck_vel.0, t.truck_vel.0);
+        println!("after {f}: sim awake {} brakes {:?} wreck {:?} v {:?} truck v {:?}", t.awake as u8, t.brakes, t.wreck.0, t.wreck_vel.0, t.truck_vel.0);
         println!("   row {f}: cap awake {} wreck {:?} v {:?} truck v {:?}", cap.u(f, "truck_awake"), r53_row(&cap, f, "wreck_pos").0, r53_row(&cap, f, "wreck_vel").0, r53_row(&cap, f, "truck_vel").0);
     }
 }
