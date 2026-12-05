@@ -2919,3 +2919,312 @@ fn a_place_change_cheers_and_boos_as_the_original() {
     s.crowd(audio::CrowdCall::Boo);
     assert_eq!(mixer.lock().unwrap().voices(), 2, "the boo");
 }
+
+// --- B89: the sound comes back --------------------------------------------------------------------
+
+/// One device test at a time: cutting this process's streams off would cut the other's too.
+#[cfg(target_os = "linux")]
+static B89_DEVICE: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+/// The desktop's sound through the default device, or `None` (said) where this machine has none.
+#[cfg(target_os = "linux")]
+fn b89_device_sound(mixer: &Arc<std::sync::Mutex<Mixer>>) -> Option<audio::Output> {
+    match audio::Output::start(mixer.clone()) {
+        Ok(o) if o.player == "cpal" => Some(o),
+        Ok(o) => {
+            println!("skipped: the sound goes through {}, not a device stream", o.player);
+            None
+        }
+        Err(e) => {
+            println!("skipped: no sound device: {e}");
+            None
+        }
+    }
+}
+
+/// The mix's rendered samples, poisoned or not.
+fn b89_rendered(mixer: &std::sync::Mutex<Mixer>) -> u64 {
+    match mixer.lock() {
+        Ok(m) => m.rendered,
+        Err(p) => p.into_inner().rendered,
+    }
+}
+
+/// Whether the device pulls the mix on within `secs`: the rendered count moves past where it is.
+fn b89_mix_moves_on(mixer: &std::sync::Mutex<Mixer>, secs: u64) -> bool {
+    let from = b89_rendered(mixer);
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(secs);
+    while std::time::Instant::now() < deadline {
+        if b89_rendered(mixer) > from + audio::RATE as u64 / 10 {
+            return true;
+        }
+        std::thread::park_timeout(std::time::Duration::from_millis(20));
+    }
+    false
+}
+
+/// B89: a panic on another thread while it holds the mixer (a shell call into the sound) poisons
+/// it; the device's stream then mixes on rather than playing silence till the shell restarts.
+#[cfg(target_os = "linux")]
+#[test]
+fn b89_a_poisoned_mixer_sounds_again() {
+    let _one = B89_DEVICE.lock().unwrap_or_else(|p| p.into_inner());
+    let mixer = Arc::new(std::sync::Mutex::new(Mixer::new(Music::new(Vec::new(), 1))));
+    let Some(_out) = b89_device_sound(&mixer) else { return };
+    assert!(b89_mix_moves_on(&mixer, 10), "the device pulls the mix");
+    let held = mixer.clone();
+    let _ = std::thread::spawn(move || {
+        let _m = held.lock().unwrap();
+        panic!("B89: a panic with the mixer locked");
+    })
+    .join();
+    assert!(b89_mix_moves_on(&mixer, 10), "the mix goes on after the mixer was poisoned");
+    assert!(!mixer.is_poisoned(), "the poison is cleared");
+}
+
+/// This process's PipeWire clients, by id (none without PipeWire).
+#[cfg(target_os = "linux")]
+fn b89_our_pipewire_clients() -> Option<Vec<u64>> {
+    let dump = std::process::Command::new("pw-dump").output().ok()?;
+    let all: serde_json::Value = serde_json::from_slice(&dump.stdout).ok()?;
+    let pid = std::process::id() as u64;
+    let ours = all
+        .as_array()?
+        .iter()
+        .filter(|o| o["type"] == "PipeWire:Interface:Client")
+        .filter(|o| {
+            let p = &o["info"]["props"]["application.process.id"];
+            p.as_u64().or_else(|| p.as_str()?.parse().ok()) == Some(pid)
+        })
+        .filter_map(|o| o["id"].as_u64())
+        .collect();
+    Some(ours)
+}
+
+/// B89: the device's stream cut off under the shell (here PipeWire drops this process's
+/// connection, as a PipeWire restart or a device going away does) is opened again, and the mix
+/// plays on.
+#[cfg(target_os = "linux")]
+#[test]
+fn b89_a_stream_cut_off_opens_again() {
+    let _one = B89_DEVICE.lock().unwrap_or_else(|p| p.into_inner());
+    let mixer = Arc::new(std::sync::Mutex::new(Mixer::new(Music::new(Vec::new(), 1))));
+    let Some(_out) = b89_device_sound(&mixer) else { return };
+    assert!(b89_mix_moves_on(&mixer, 10), "the device pulls the mix");
+    let Some(clients) = b89_our_pipewire_clients().filter(|c| !c.is_empty()) else {
+        println!("skipped: the stream is not a PipeWire client here (no pw-dump, or ALSA straight to a card)");
+        return;
+    };
+    for id in &clients {
+        let cut = std::process::Command::new("pw-cli").args(["destroy", &id.to_string()]).output();
+        assert!(cut.is_ok_and(|o| o.status.success()), "pw-cli destroy {id}");
+    }
+    assert!(b89_mix_moves_on(&mixer, 15), "the mix plays on after the stream was cut off");
+}
+
+/// The loudest sample of a buffer.
+fn b89_peak(out: &[i16]) -> i32 {
+    out.iter().map(|s| (*s as i32).abs()).max().unwrap_or(0)
+}
+
+/// B89: the feed a device pulls mixes a poisoned mixer on, a tone sounding in it, and clears the
+/// poison so the shell's own calls into the sound work again.
+#[test]
+fn b89_the_feed_takes_a_poisoned_mixer_back() {
+    let mixer = Arc::new(std::sync::Mutex::new(Mixer::new(Music::new(Vec::new(), 1))));
+    mixer.lock().unwrap().play(tone(9000.0, 1.0), audio::Play { looping: true, ..Default::default() });
+    let held = mixer.clone();
+    let _ = std::thread::spawn(move || {
+        let _m = held.lock().unwrap();
+        panic!("B89: a panic with the mixer locked");
+    })
+    .join();
+    assert!(mixer.is_poisoned());
+    let mut feed = audio::feed(mixer.clone());
+    let mut out = vec![0i16; 1024];
+    feed(&mut out);
+    assert!(b89_peak(&out) > 1000, "the tone sounds: peak {}", b89_peak(&out));
+    assert!(!mixer.is_poisoned());
+    assert_eq!(mixer.lock().unwrap().voices(), 1, "the voice plays on");
+}
+
+/// B89: a mix that panics gives silence for that buffer, not a dead device thread; a second panic
+/// in a row starts the mix over, and the music after it plays.
+#[test]
+fn b89_a_panicking_mix_starts_over() {
+    let mut music = Music::new(vec![Arc::new(B89Songs) as Arc<dyn MusicSource>], 1);
+    music.wait = true;
+    music.set_pick(Pick::Order);
+    let mixer = Arc::new(std::sync::Mutex::new(Mixer::new(music)));
+    mixer.lock().unwrap().play(tone(9000.0, 1.0), audio::Play { looping: true, ..Default::default() });
+    let mut feed = audio::feed(mixer.clone());
+    let mut out = vec![1i16; 1024];
+    feed(&mut out);
+    assert_eq!(b89_peak(&out), 0, "the buffer that panicked is silent");
+    feed(&mut out);
+    assert!(!mixer.is_poisoned(), "the feed holds the mixer through the panic");
+    // the third buffer starts over: the voices gone, the next song playing
+    feed(&mut out);
+    assert_eq!(mixer.lock().unwrap().voices(), 0, "the voices were stopped");
+    assert_eq!(mixer.lock().unwrap().music.now(), Some("b89:good"));
+    assert!(b89_peak(&out) > 1000, "the music plays after the start over: peak {}", b89_peak(&out));
+}
+
+/// Two songs: `b89:bad`, whose stream panics as it is read, then `b89:good`, a loud hum.
+struct B89Songs;
+
+struct B89Song(bool);
+
+impl audio::Stream for B89Song {
+    fn rate(&self) -> u32 {
+        audio::RATE
+    }
+    fn read(&mut self, out: &mut [i16]) -> usize {
+        assert!(self.0, "B89: a song that panics as it is read");
+        out.fill(9000);
+        out.len() / 2
+    }
+}
+
+impl MusicSource for B89Songs {
+    fn name(&self) -> &str {
+        "b89"
+    }
+    fn tracks(&self) -> Vec<audio::Track> {
+        ["bad", "good"].map(|s| audio::Track { id: format!("b89:{s}"), title: s.into(), artist: String::new() }).to_vec()
+    }
+    fn open(&self, id: &str) -> Result<Box<dyn audio::Stream>, String> {
+        Ok(Box::new(B89Song(id == "b89:good")))
+    }
+}
+
+/// A stream as [`audio::KeptOpen`] sees it, failed or stalled by the test.
+struct B89Fake {
+    failed: bool,
+    pulled: Arc<std::sync::atomic::AtomicU64>,
+}
+
+impl audio::Opened for B89Fake {
+    fn broken(&self) -> bool {
+        self.failed
+    }
+    fn pulled(&self) -> u64 {
+        self.pulled.load(std::sync::atomic::Ordering::Relaxed)
+    }
+}
+
+/// B89: a stream that failed is opened again; an open that fails is tried again a second on; a
+/// stream that pulls nothing for two seconds is taken for dead, but not while standing still.
+#[test]
+fn b89_a_failed_or_stalled_stream_is_opened_again() {
+    let pulled = Arc::new(std::sync::atomic::AtomicU64::new(0));
+    let fake = |failed| B89Fake { failed, pulled: pulled.clone() };
+    let pull = || pulled.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let mut kept = audio::KeptOpen::new(fake(false));
+    let mut opens = 0;
+    // healthy and pulling: left alone
+    for _ in 0..100 {
+        pull();
+        assert!(!kept.tend(false, || unreachable!("a healthy stream is not opened again")));
+    }
+    // standing still on purpose: no stall
+    for _ in 0..100 {
+        assert!(!kept.tend(true, || unreachable!("a stream standing still is not a stall")));
+    }
+    // failed, and the device not there for a while: tried at once, then each second
+    kept.sound.as_mut().unwrap().failed = true;
+    let mut wakes = Vec::new();
+    for wake in 0..50 {
+        let back = kept.tend(false, || {
+            opens += 1;
+            wakes.push(wake);
+            if opens < 3 { Err("no sound device".to_string()) } else { Ok(fake(false)) }
+        });
+        if back {
+            break;
+        }
+    }
+    assert_eq!(wakes, [0, 20, 40], "opened at once, then a second apart");
+    assert!(kept.sound.as_ref().is_some_and(|s| !s.failed));
+    // stalled: pulling nothing for two seconds
+    let mut stalled_at = None;
+    for wake in 0..60 {
+        if kept.tend(false, || Ok(fake(false))) {
+            stalled_at = Some(wake);
+            break;
+        }
+    }
+    assert_eq!(stalled_at, Some(39), "taken for dead after 40 still wakes");
+}
+
+/// B89: the device's own stream, taken for failed, is closed and a new one pulls the mix.
+#[cfg(target_os = "linux")]
+#[test]
+fn b89_the_device_stream_opens_again() {
+    use audio::Opened;
+    let _one = B89_DEVICE.lock().unwrap_or_else(|p| p.into_inner());
+    let mixer = Arc::new(std::sync::Mutex::new(Mixer::new(Music::new(Vec::new(), 1))));
+    let open = || audio::DeviceSound::start(audio::RATE, Box::new(audio::feed(mixer.clone())));
+    let first = match open() {
+        Ok(s) => s,
+        Err(e) => return println!("skipped: no sound device: {e}"),
+    };
+    let mut kept = audio::KeptOpen::new(first);
+    assert!(b89_mix_moves_on(&mixer, 10), "the device pulls the mix");
+    kept.sound.as_ref().unwrap().fail();
+    assert!(kept.tend(false, open), "a failed stream is opened again");
+    assert!(!kept.sound.as_ref().unwrap().broken());
+    assert!(b89_mix_moves_on(&mixer, 10), "the new stream pulls the mix");
+}
+
+/// Two short songs, `b89s:one` and `b89s:two`, a tenth of a second of hum each.
+struct B89ShortSongs;
+
+struct B89Short(usize);
+
+impl audio::Stream for B89Short {
+    fn rate(&self) -> u32 {
+        44100
+    }
+    fn read(&mut self, out: &mut [i16]) -> usize {
+        let n = (out.len() / 2).min(self.0);
+        out[..n * 2].fill(9000);
+        self.0 -= n;
+        n
+    }
+}
+
+impl MusicSource for B89ShortSongs {
+    fn name(&self) -> &str {
+        "b89s"
+    }
+    fn tracks(&self) -> Vec<audio::Track> {
+        ["one", "two"].map(|s| audio::Track { id: format!("b89s:{s}"), title: s.into(), artist: String::new() }).to_vec()
+    }
+    fn open(&self, _id: &str) -> Result<Box<dyn audio::Stream>, String> {
+        Ok(Box::new(B89Short(4410)))
+    }
+}
+
+/// B89: through the device's feed the music plays on across song changes, a song ending inside a
+/// buffer and the next starting in it: every buffer sounds, and both songs are heard.
+#[test]
+fn b89_music_plays_across_a_song_change() {
+    let mut music = Music::new(vec![Arc::new(B89ShortSongs) as Arc<dyn MusicSource>], 1);
+    music.wait = true;
+    music.set_pick(Pick::Order);
+    let mixer = Arc::new(std::sync::Mutex::new(Mixer::new(music)));
+    let mut feed = audio::feed(mixer.clone());
+    let mut out = vec![0i16; 1000];
+    let mut heard = Vec::new();
+    for _ in 0..100 {
+        feed(&mut out);
+        assert!(b89_peak(&out) > 1000, "a buffer of silence after {heard:?}");
+        let now = mixer.lock().unwrap().music.now().map(str::to_string);
+        if heard.last() != now.as_ref() {
+            heard.extend(now);
+        }
+    }
+    assert!(heard.len() >= 4, "the songs change over and over: {heard:?}");
+    assert_eq!(&heard[..2], ["b89s:one", "b89s:two"]);
+}
