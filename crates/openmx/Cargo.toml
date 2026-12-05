@@ -103,19 +103,19 @@ evdev = "0.13"
 # the sound, pulled by the device (ALSA, PipeWire's) instead of piped to pw-cat
 cpal = "0.16"
 
-# The Windows build's pads and sound (WASAPI), P192. Pads through XInput, not gilrs' default Windows.Gaming.Input,
-# which Wine and Proton pass no pad to. A PlayStation pad, which has no XInput driver, read through
-# Windows.Gaming.Input's raw controllers on the side (the `windows` crate wgpu already pulls in).
+# B85: the desktops' pads (Windows, macOS, Linux) through SDL3's gamepad API, as opentennis's B788 reads them: SDL
+# built in statically (`crates/openmx-sdl`, which holds its unsafe calls), read by `src/sdl_pad.rs`. It replaced gilrs
+# (P192's XInput and Windows.Gaming.Input, P352's IOKit) and Linux's own js reader for the machine's pads.
+[target.'cfg(not(any(target_os = "ios", target_os = "android", target_arch = "wasm32")))'.dependencies]
+openmx-sdl = { path = "../openmx-sdl" }
+
+# The Windows build's sound (WASAPI), P192.
 [target.'cfg(windows)'.dependencies]
-gilrs = { version = "0.11", default-features = false, features = ["xinput"] }
-windows = { version = "0.62", features = ["Gaming_Input"] }
 cpal = "0.16"
 
 # The Mac app (P351): the sound through cpal's CoreAudio, and the log file a Finder launch writes (`src/mac_log.rs`).
-# Its pads (P352) through gilrs' default backend, IOKit's HID manager, read by `src/win.rs` as Windows' are.
 [target.'cfg(target_os = "macos")'.dependencies]
 cpal = "0.16"
-gilrs = "0.11"
 libc = "0.2"
 
 # The browser's build (N4), as opentennis's is: wasm-bindgen for the page's calls, and ggrs' clock and

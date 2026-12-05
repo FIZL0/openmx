@@ -1,0 +1,12 @@
+[package]
+name = "openmx-sdl"
+description = "The desktop's pads through SDL3's gamepad API (B85): its C calls behind a safe face, so the shell keeps forbidding unsafe code"
+edition.workspace = true
+version.workspace = true
+publish.workspace = true
+
+# B85, as opentennis's B788: SDL3 built from source and linked in statically, so no player build needs an SDL library
+# beside it. Only the gamepad half is built (no audio, video, GPU or render). The phones and the browser keep their own
+# pad input, and build nothing here.
+[target.'cfg(not(any(target_os = "ios", target_os = "android", target_arch = "wasm32")))'.dependencies]
+sdl3-sys = { version = "0.7", features = ["build-from-source-static", "no-sdl-audio", "no-sdl-video", "no-sdl-gpu", "no-sdl-render", "no-sdl-camera", "no-sdl-dialog", "no-sdl-tray", "sdl-unix-console-build"] }

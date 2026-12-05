@@ -1,0 +1,7 @@
+B85 before (main's code, a temporary test in pad.rs, `cargo test -p openmx --bin openmx b85_before`):
+
+---- pad::tests::b85_before stdout ----
+steam controller from a terminal read: false
+windows physical pad under steam input read (twice with steam's): true
+panicked: the Steam Controller from a terminal gets no seat
+test result: FAILED.
