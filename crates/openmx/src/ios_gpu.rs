@@ -301,7 +301,7 @@ pub struct GpuWindow {
     /// [`AWAY_REST`]: the frame's away stage, not its present.
     pub rested: Duration,
     /// The display's refresh in hertz, where it says: the rate the screen was asked for
-    /// ([`GpuWindow::screen_rate`]), else its top.
+    /// ([`GpuWindow::screen_rate`]) where the present keeps it, else its top (B73).
     pub refresh: Option<f32>,
     /// The screen's top rate.
     top: Option<f32>,
@@ -468,15 +468,17 @@ impl GpuWindow {
     }
 
     /// The screen asked to run at the frame limit where that divides its top rate (P248,
-    /// [`crate::pace::screen_rate`]), and [`GpuWindow::refresh`] the rate it then runs at: the
-    /// limit is then the present's to keep, not the loop's. Only a present that waits for the
-    /// refresh is paced by it; VSync off leaves the screen at its top.
+    /// [`crate::pace::screen_rate`]), and [`GpuWindow::refresh`] the rate it then runs at where the
+    /// present keeps it (a ride's 60): the limit is then the present's to keep, not the loop's. The
+    /// menus' resting 30 is only a hint iOS passes over (B73), so there `refresh` stays the top and
+    /// the loop's floor keeps the 30 ([`crate::pace::paced_refresh`]). Only a present that waits
+    /// for the refresh is paced by it; VSync off leaves the screen at its top.
     pub fn screen_rate(&mut self, limit: crate::menu::FrameLimit, vsync: bool) {
         let rate = self
             .top
             .and_then(|top| crate::pace::screen_rate(top, limit.fps(top)))
             .filter(|_| vsync && self.waits());
-        self.refresh = rate.or(self.top);
+        self.refresh = crate::pace::paced_refresh(self.top, rate);
         shared().rate = rate;
     }
 

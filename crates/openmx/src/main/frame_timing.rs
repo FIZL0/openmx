@@ -13,8 +13,9 @@ fn picture_moment(refreshes: &mut pace::Refreshes, end: Instant, refresh: Option
 /// frame limit (P90, [`pace::frame_floor`]). A display that does not say its refresh is taken as 60.
 fn picture_floor(window: &mut Screen, (vsync, limit): (bool, menu::FrameLimit)) -> Option<Duration> {
     window.set_vsync(vsync);
-    // A phone's screen runs at a limit that divides its refresh, which then reads as the refresh (P248);
-    // the Android one is asked for it as a hint, its refresh still the top (F98).
+    // A phone's screen runs at a limit that divides its refresh, which then reads as the refresh (P248)
+    // where the iPhone's present keeps it; the menus' resting 30 there (B73), and any rate on the
+    // Android one (F98), is a hint, its refresh still the top and the floor the loop's.
     #[cfg(any(target_os = "ios", target_os = "android"))]
     window.screen_rate(limit, vsync);
     let refresh = window.refresh().unwrap_or(60.0);

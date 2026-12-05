@@ -273,6 +273,19 @@ pub fn window_frame_rate(top: Option<f32>, limit: Option<f32>, paced: bool) -> f
     paced.then(|| screen_rate(top, limit)).flatten().unwrap_or(0.0)
 }
 
+/// The lowest rate the iPhone's present is seen to keep when its screen is asked for it (B73): a
+/// ride's 60 runs at 60, but the menus' resting 30 (P248's `preferredFrameRateRange` 30-30) is only
+/// a hint iOS passes over while the Metal layer presents Fifo, and the pictures go on at 60.
+pub const PRESENT_KEEPS: f32 = 60.0;
+
+/// The refresh an iPhone's loop paces against (B73, P248): the rate its screen was `asked` for
+/// ([`screen_rate`]) where the present keeps that ([`PRESENT_KEEPS`]), so the limit is the
+/// present's and the loop puts no sleep on top; else the screen's `top`, as the Android window
+/// (F98), so [`frame_floor`] keeps a limit below it with the loop's own sleep.
+pub fn paced_refresh(top: Option<f32>, asked: Option<f32>) -> Option<f32> {
+    asked.filter(|fps| *fps >= PRESENT_KEEPS).or(top)
+}
+
 /// Holds the pictures to a floor (P90): each frame ends no sooner than the floor after the last
 /// one's end was due, so a frame limit of 60 is sixty pictures a second on average, the sleep's own
 /// lateness not piling up. Behind, it starts again from now rather than hurrying to catch up.
@@ -758,6 +771,26 @@ mod tests {
         assert_eq!(window_frame_rate(Some(60.0), Some(30.0), false), 0.0);
         assert_eq!(window_frame_rate(None, Some(30.0), true), 30.0);
         assert_eq!(window_frame_rate(None, Some(60.0), true), 0.0);
+    }
+
+    /// B73: an iPhone asked for the menus' resting 30 under a 60 (or 120) refresh still sleeps to a
+    /// ~33 ms floor, since iOS does not keep that ask; a ride's 60 asked of a 120 screen is the
+    /// present's to keep, with no sleep on top; a screen asked nothing paces against its top.
+    #[test]
+    fn an_iphone_asked_for_30_still_gets_the_loops_floor() {
+        let ms = |d: Option<Duration>| d.map(|d| (d.as_secs_f64() * 1000.0 * 10.0).round() / 10.0);
+        let floor = |top: f32, limit: f32| {
+            let refresh = paced_refresh(Some(top), screen_rate(top, Some(limit))).unwrap();
+            frame_floor(true, Some(limit), refresh, true)
+        };
+        assert_eq!(ms(floor(60.0, 30.0)), Some(33.3));
+        assert_eq!(ms(floor(120.0, 30.0)), Some(33.3));
+        assert_eq!(floor(120.0, 60.0), None);
+        assert_eq!(floor(60.0, 60.0), None);
+        assert_eq!(paced_refresh(Some(120.0), Some(60.0)), Some(60.0));
+        assert_eq!(paced_refresh(Some(120.0), Some(30.0)), Some(120.0));
+        assert_eq!(paced_refresh(Some(60.0), None), Some(60.0));
+        assert_eq!(paced_refresh(None, None), None);
     }
 
     #[test]
