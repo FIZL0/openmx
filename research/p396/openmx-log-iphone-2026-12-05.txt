@@ -1,0 +1,12 @@
+openmx-log 2026-12-05T10:34:03.352Z Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/27.0.1 Mobile/15E148 Safari/604.1 ?fps
+157ms info: page: raf gap 155 ms
+260ms info: page: raf gap 103 ms
+43702ms worker log: gpu: adapter limits: 2D 16384, layers 2048, buffer 1073741824, sampled textures a stage 44, samplers a stage 22, bind groups 11, inter-stage variables 31
+46999ms worker log: gpu: apple (BrowserWebGpu) into a Bgra8Unorm canvas (webgpu)
+46999ms worker log: renderer: gpu, webgpu
+47127ms worker log: music: playing disc:lonelyday
+68284ms info: page: raf gap 222 ms
+120189ms worker log: pads: 1P: Touch controls (gamepad/16) — the menus and the first seat are its
+120354ms info: page: raf gap 114 ms
+171585ms worker log: pads: 1P: Touch controls (gamepad/16)
+171624ms worker log: music: playing disc:fromtheinside
