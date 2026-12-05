@@ -6,7 +6,8 @@ so the controller kept steering Big Picture. The user's workaround was the launc
 
 ## What I did
 
-- Ported opentennis B787 (commit 533fc8706, `steam_pads.rs` there; read only) into
+- Ported opentennis B787 (commit 533fc8706; the brief names `seats/steam_window.rs`, which is not in
+  opentennis's tree now: B787 put the code in `seats/steam_pads.rs`; read only) into
   `crates/openmx/src/steam_window.rs`: `steam_wants_x11` (the env predicate) and
   `x11_for_steam_input`, which removes `WAYLAND_DISPLAY` and `WAYLAND_SOCKET` and logs one line.
 - Rule: Linux, `SteamGameId` or `SteamAppId` set, `DISPLAY` set, `WAYLAND_DISPLAY` or
@@ -29,6 +30,9 @@ stops it. Steam's start was stood in for by setting `SteamAppId=1 SteamGameId=1`
 ## Not verified
 
 - A real launch from Steam Big Picture, and that Steam then applies the controller layout: Steam
-  and a controller are a person's; I only set Steam's variables by hand.
+  is not installed on this machine (`which steam` finds nothing); I only set Steam's variables by hand.
+
+Next: launch openmx from Big Picture on a Wayland desktop without the `WAYLAND_DISPLAY=` launch option
+and check `hyprctl clients -j` shows `xwayland: true` and the controller drives the game.
 - A `ship` build (`OPENMX_WAYLAND` read before `dev_env` strips it): checked by reading the order in
   `main`, not by building with `--features ship`.
