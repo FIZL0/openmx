@@ -321,6 +321,7 @@ impl std::io::Read for Node {
 
 impl Drop for Node {
     /// A node let go of its pad: it queues nothing more until a node opens it again.
+    #[cfg_attr(not(target_os = "linux"), allow(irrefutable_let_patterns))]
     fn drop(&mut self) {
         if let Node::Sdl(id) = self {
             with(|h| {
