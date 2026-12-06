@@ -278,8 +278,9 @@ fn a_straight_roost_leans_as_the_originals_file_says() {
     assert!(made.len() > 100, "{} roost particles", made.len());
     let mean = |f: &dyn Fn(&particles::Particle) -> f32| made.iter().map(|p| f(p)).sum::<f32>() / made.len() as f32;
     let side_speed = mean(&|p| local(place, p.at.add(p.vel)).x - local(place, p.at).x);
-    let side = mean(&|p| local(place, p.at).x);
-    eprintln!("{} roost particles: mean sideways {side_speed:.3} ft/s, {side:.3} ft off the bike's middle", made.len());
+    // Off the tire: the node's own x in the bike's frame.
+    let side = mean(&|p| local(place, p.at).x) - at.x;
+    eprintln!("{} roost particles: mean sideways {side_speed:.3} ft/s, {side:.3} ft off the tire", made.len());
     assert!((side_speed - (lo.x + hi.x) / 2.0).abs() < 0.25, "mean sideways speed {side_speed}");
     assert!(side > 0.1, "the roost is {side} ft to the side");
 }
