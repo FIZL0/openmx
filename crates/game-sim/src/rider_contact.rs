@@ -1370,7 +1370,7 @@ impl Sim {
         self.wreck_pushed_back(0);
         self.props_put_back_on(0, said.respawned);
         // The race manager walks after the bike (S291).
-        self.race_frame(dt, world);
+        said.respawned |= self.race_frame(dt, world).contains(&0);
         // Shared, the set goes back out before the props' step, which is the set's.
         if let Some((s, _)) = shared.as_mut() {
             s.back(self);

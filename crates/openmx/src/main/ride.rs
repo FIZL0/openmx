@@ -4031,6 +4031,8 @@ async fn ride(mut args: Args, shell: Option<&mut Shell>) -> Result<Leave, String
     let mut race_watch = race_start::Watch::default();
     // B86: the warning each player's card put up at the last look, by player, to say when it changes.
     let mut race_warned: Vec<(usize, Option<ride_hud::RaceWarning>)> = Vec::new();
+    // P403: each player's countdown and off-track clock as last said.
+    let mut race_off: Vec<(usize, Option<u8>, f32)> = Vec::new();
     // P335: whether seat 0's race gate stood open at the last look, for the race its drop counts.
     let mut race_gate_open: Option<bool> = None;
     let mut escape = held(window, key::ESCAPE);
@@ -5964,6 +5966,25 @@ async fn ride(mut args: Args, shell: Option<&mut Shell>) -> Result<Leave, String
                         None => println!("race: player {} warning gone at {:.2}s", e.player + 1, e.card.lap.race_time.0),
                     }
                 }
+                // P403: the off-track countdown as the HUD shows it, said as it steps; and the
+                // off-track clock set back to 0 off the track, which is the race telling the rider's
+                // bike it was off too long, with where the rider is after this frame's put-back.
+                let count = ride_hud::OffTrackShown::of(&e.card, laps.rules.lap.kind, [0.0, 1.0]).and_then(|o| o.count);
+                let off = e.card.lap.off_track.0;
+                let (was_count, was_off) = match race_off.iter_mut().find(|w| w.0 == e.player) {
+                    Some(w) => (std::mem::replace(&mut w.1, count), std::mem::replace(&mut w.2, off)),
+                    None => {
+                        race_off.push((e.player, count, off));
+                        (None, 0.0)
+                    }
+                };
+                if count != was_count && let Some(n) = count {
+                    println!("race: player {} off track countdown {n} at {:.2}s", e.player + 1, e.card.lap.race_time.0);
+                }
+                if e.card.lap.on_track == 0 && off < was_off && e.player < world.seats[0].sim.players() {
+                    let at = world.seats[0].sim.rider_of(e.player).ride.transform().0[3];
+                    println!("race: player {} off too long at {:.2}s, now at ({:.1}, {:.1}, {:.1})", e.player + 1, e.card.lap.race_time.0, at.x(), at.y(), at.z());
+                }
             }
             for change in race_watch.look(laps) {
                 match change {
@@ -7422,6 +7443,8 @@ async fn ride(mut args: Args, shell: Option<&mut Shell>) -> Result<Leave, String
             None => Vec::new(),
         };
         let join_buttons = front.as_deref().map(|f| f.menu.join_buttons()).unwrap_or_default();
+        // P403: the way each view looks along the ground, for the arrow back to the track.
+        let hud_looks: Vec<[f32; 2]> = cameras.iter().map(|c| [c.at.x - c.eye.x, c.at.z - c.eye.z]).collect();
         if gpu_on {
             // The overlay first: each view's HUD, and the pause over the whole frame.
             let draw_at = Instant::now();
@@ -7439,7 +7462,7 @@ async fn ride(mut args: Args, shell: Option<&mut Shell>) -> Result<Leave, String
                     let marker = shown_markers.get(v).and_then(Option::as_ref);
                     let view = [at.x as f32, at.y as f32, at.w as f32, at.h as f32];
                     let join = join_view == Some(v);
-                    let ctx = RideHud { ridden: &ridden, art: &hud_art, span: radar_span, maps: &map_names, wrap: hud_wrap, speedometer, names: &names, table: &table, simulated, join, buttons: &hud_buttons, join_buttons: &join_buttons, fps: show_fps, race: race_hud.as_ref(), race_laps, race_map: race_map.as_ref(), race_ai: &race_ai };
+                    let ctx = RideHud { ridden: &ridden, art: &hud_art, span: radar_span, maps: &map_names, wrap: hud_wrap, speedometer, names: &names, table: &table, simulated, join, buttons: &hud_buttons, join_buttons: &join_buttons, fps: show_fps, race: race_hud.as_ref(), race_laps, race_map: race_map.as_ref(), race_ai: &race_ai, looks: &hud_looks };
                     ctx.with(seat, rig, v, marker, |shown, tracker, now| {
                         // clear of the page's touch pad while it is up (P208)
                         let pad = menu::touch_room::Room::of((frame.width, frame.height));
@@ -8426,7 +8449,7 @@ async fn ride(mut args: Args, shell: Option<&mut Shell>) -> Result<Leave, String
             if overlay_mode == menu::Overlay::Hud && !view_alone {
                 let marker = shown_markers.get(v).and_then(Option::as_ref);
                 let join = join_view == Some(v);
-                let ctx = RideHud { ridden: &ridden, art: &hud_art, span: radar_span, maps: &map_names, wrap: hud_wrap, speedometer, names: &names, table: &table, simulated, join, buttons: &hud_buttons, join_buttons: &join_buttons, fps: show_fps, race: race_hud.as_ref(), race_laps, race_map: race_map.as_ref(), race_ai: &race_ai };
+                let ctx = RideHud { ridden: &ridden, art: &hud_art, span: radar_span, maps: &map_names, wrap: hud_wrap, speedometer, names: &names, table: &table, simulated, join, buttons: &hud_buttons, join_buttons: &join_buttons, fps: show_fps, race: race_hud.as_ref(), race_laps, race_map: race_map.as_ref(), race_ai: &race_ai, looks: &hud_looks };
                 ctx.with(seat, rig, v, marker, |shown, tracker, now| {
                     ride_hud::draw(target, shown, tracker, now);
                 });

@@ -79,3 +79,30 @@ fn a_backwards_race_ride_says_wrong_way_and_a_forward_one_does_not() {
     // Straight on the gas leaves the track at the first turn: the warnings were watched all along.
     assert!(said.iter().any(|l| l.contains("warned: Off Track")), "ridden ahead off the track, no off-track warning:\n{ahead}");
 }
+
+/// P403: ridden straight off the track, the player's HUD counts 5 down to 1 a second apart, and
+/// after the race's 5 s off the track (supercross's `off_limit`) the rider is put back on it: the
+/// off-track warning comes down at once, and the bike stands on the track where it was put.
+#[test]
+fn off_the_track_too_long_counts_down_and_puts_the_rider_back() {
+    let frames = WAIT + 420;
+    let Some(said) = ride(&tape("off-too-long", frames, 0, 0x7f), frames) else { return };
+    let lines: Vec<&str> = said.lines().filter(|l| l.starts_with("race: player 1 ")).collect();
+    let time = |l: &str| l.rsplit(" at ").next().and_then(|t| t.split('s').next()).and_then(|t| t.parse::<f32>().ok());
+    let off = lines.iter().position(|l| l.contains("warned: Off Track")).unwrap_or_else(|| panic!("never off the track:\n{said}"));
+    let left = time(lines[off]).unwrap();
+    let counts: Vec<(u8, f32)> = lines[off..]
+        .iter()
+        .take_while(|l| !l.contains("off too long"))
+        .filter_map(|l| Some((l.split("countdown ").nth(1)?.split(' ').next()?.parse().ok()?, time(l)?)))
+        .collect();
+    assert_eq!(counts.iter().map(|c| c.0).collect::<Vec<_>>(), [5, 4, 3, 2, 1], "the countdown:\n{lines:#?}");
+    for (k, &(_, t)) in counts.iter().enumerate().skip(1) {
+        assert!((t - left - k as f32).abs() < 0.1, "{} a second after the last: at {t} s, off at {left} s", counts[k].0);
+    }
+    let reset = lines.iter().position(|l| l.contains("off too long")).unwrap_or_else(|| panic!("never put back:\n{lines:#?}"));
+    let t = lines[reset].split(" at ").nth(1).and_then(|t| t.split('s').next()).and_then(|t| t.parse::<f32>().ok()).unwrap();
+    assert!((t - left - 5.0).abs() < 0.1, "put back 5 s after leaving the track ({left} s): at {t} s");
+    let gone = lines[reset..].iter().find(|l| l.contains("warning gone")).and_then(|l| time(l));
+    assert!(gone.is_some_and(|g| g - t < 0.2), "the warning comes down with the put-back at {t} s: {gone:?}\n{lines:#?}");
+}

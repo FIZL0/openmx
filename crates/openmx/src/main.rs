@@ -1371,6 +1371,9 @@ struct RideHud<'a> {
     /// B88: the race's map, where its track has one, and where its AI riders are (`x`, `z`).
     race_map: Option<&'a race_map::RaceMap>,
     race_ai: &'a [[f32; 2]],
+    /// P403: the way each view's camera looks along the ground (`x`, `z`), which the arrow back to
+    /// the track turns against.
+    looks: &'a [[f32; 2]],
 }
 
 impl RideHud<'_> {
@@ -1436,7 +1439,13 @@ impl RideHud<'_> {
                 let (lap, place) = card.map_or((None, None), |c| race_start::shown(c, r.laps));
                 let run = card.map_or(0, |c| c.laps.max(0) as u32);
                 let warning = card.and_then(ride_hud::RaceWarning::of);
-                ride_hud::RaceShown { lap, laps: r.laps, place, riders: r.riders, run, board: seat.sim.race.as_deref().and_then(race_start::board_up), warning }
+                let look = self.looks.get(v).copied().unwrap_or([me.target.forward.x(), me.target.forward.z()]);
+                let off = self.race_laps.and_then(|(l, players)| {
+                    let p = race_player(v, players);
+                    let e = l.cards.iter().find(|e| e.player == p)?;
+                    ride_hud::OffTrackShown::of(&e.card, l.rules.lap.kind, look)
+                });
+                ride_hud::RaceShown { lap, laps: r.laps, place, riders: r.riders, run, board: seat.sim.race.as_deref().and_then(race_start::board_up), warning, off }
             }),
             // Every human in seat order, the way each faces, and the AI riders (B88).
             race_map: self.race.and(self.race_map).map(|map| race_map::Shown {
