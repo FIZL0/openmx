@@ -7,7 +7,8 @@ Context: `journal/2026-12-05-B87a-supercross-stands/`.
 ## Summary
 
 - The port drew the dirt pages with the scene's light. The original draws them unlit.
-- Fix: `crates/game-render/src/gpu.rs` `ground_pages_wgsl`. A texel from a page is drawn at light 1.
+- Fix: the renderer's `pages_unlit` switch (`crates/game-render/src/gpu.rs`, off by default). The shell turns it on only for supercross stadiums.
+- Only supercross stadiums (track names starting `sx`) draw their pages unlit. Nationals, mod tracks and the MX World draw as before.
 - After the fix the dirt matches the original to within about 2 levels per channel on flat patches.
 
 ## Numbers before the fix
@@ -45,9 +46,13 @@ Context: `journal/2026-12-05-B87a-supercross-stands/`.
 
 ## Fix
 
-- `crates/game-render/src/gpu.rs` `ground_pages_wgsl`:
-  - A texel from a page is drawn with light 1.
-  - The bare dirt colour, where no page reaches, still takes the light.
+- First applied in `crates/game-render/src/gpu.rs` `ground_pages_wgsl` to every track's terrain pages. A texel from a page was drawn at light 1.
+- That broke a mod map. `crates/openmx/tests/world_texture.rs`, test `a_mod_map_in_a_world_is_drawn_as_sharp_as_alone`, failed: the mod map alone went unlit, while the same map inside an MX World stayed lit (61.7% of pixels differed).
+- Now the unlit drawing is only for supercross stadiums:
+  - `crates/game-render/src/gpu.rs`: the `pages_unlit` switch, off by default.
+  - `crates/openmx/src/ground.rs` `stadium`: marks a track whose name starts with `sx`.
+  - `crates/openmx/src/main/ride.rs`: sets the switch before the ground is painted. Not in an MX World.
+- The bare dirt colour, where no page reaches, still takes the light.
 
 ## After the fix
 
@@ -60,9 +65,13 @@ Context: `journal/2026-12-05-B87a-supercross-stands/`.
 ## Test
 
 - `crates/game-render/tests/page_light.rs`, test `supercross_dirt_pages_take_no_sun_or_ambient`.
-- It checks that sx01's pages over a flat chunk give the same mean under sx24's light and under a dim light. It also checks that the bare dirt still changes.
+- It turns the `pages_unlit` switch on. It uses sx24's own pages (it used sx01's before).
+- It checks that sx24's pages over a flat chunk give the same mean under sx24's light and under a dim light. It also checks that the bare dirt still changes.
 - On main: fails (58,46,38 against 22,17,12).
 - With the fix: passes (78,62,45 both).
+- Re-shot sx24 after the change: same dirt numbers (`dirt_mid_l` 87,64,46 against the original's 86,63,44).
+- The gate's `world_texture.rs` mod-map test passes with the stadium-only change.
+- The gate ran past its 1-hour limit twice under machine load. The full suite passed nothing slow on its own. `crates/openmx/tests/web.rs` takes 77 s alone.
 
 ## Pictures
 
@@ -79,8 +88,8 @@ Full-size shots: `/home/rycs/repos/openmx/context/shots/b93/`.
 
 ## Not verified
 
-- Nationals use the same page shader, so their ground is now unlit too. Not compared with the original, since no national shot was taken. Filed as R80.
-- The MX World's tiles (world shader) and the software renderer still light the pages. Filed as B96.
+- Nationals now stay lit. Whether the original lights them is R80.
+- The world shader is unchanged. B96 is now only about the software renderer for stadiums. It may be moot for worlds.
 - Slopes facing away from the sun were not measured on their own. Only flat dirt patches were. By eye the jumps look alike.
 - Only sx24 was shot in the original.
 - Next: compare a national (nat01) with the original at one pose.
