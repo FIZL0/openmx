@@ -19,6 +19,16 @@ export CC_aarch64_apple_darwin=clang CXX_aarch64_apple_darwin=clang++
 export CFLAGS_aarch64_apple_darwin="-target arm64-apple-macos$min -isysroot $sdk"
 export CXXFLAGS_aarch64_apple_darwin=$CFLAGS_aarch64_apple_darwin
 export CARGO_TARGET_AARCH64_APPLE_DARWIN_LINKER=clang
+# V151: sdl3-sys (B85) builds SDL with CMake, whose compiler check links a test program: without this it reaches
+# the system's ELF ld ("unrecognised emulation mode: llvm"). CMake seeds its linker flags from LDFLAGS, and its
+# Objective-C flags (SDL's Mac parts) from OBJCFLAGS, which the cmake crate leaves without the Mac target
+export LDFLAGS="-fuse-ld=lld --ld-path=$lld"
+export OBJCFLAGS=$CFLAGS_aarch64_apple_darwin OBJCXXFLAGS=$CFLAGS_aarch64_apple_darwin
+# and no pkg-config for the Mac target: it found this machine's Linux libusb ("is not a .dylib"); host build scripts
+# keep theirs
+export PKG_CONFIG=false PKG_CONFIG_x86_64_unknown_linux_gnu=pkg-config
+# and CMake's own library search kept inside the SDK
+export CMAKE_TOOLCHAIN_FILE_aarch64_apple_darwin=$(realpath "$(dirname "$0")")/macos-toolchain.cmake
 export CARGO_TARGET_AARCH64_APPLE_DARWIN_RUSTFLAGS="-C link-arg=-target -C link-arg=arm64-apple-macos$min -C link-arg=-isysroot -C link-arg=$sdk -C link-arg=-fuse-ld=lld -C link-arg=--ld-path=$lld"
 [ $# -gt 0 ] || set -- build --release -p openmx --bin openmx
 exec cargo "$1" --target $t "${@:2}"
