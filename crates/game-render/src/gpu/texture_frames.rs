@@ -17,6 +17,11 @@ pub(super) struct Animated {
 }
 
 impl Renderer {
+    /// How many materials play frames now (B87a: for tests that a dropped one keeps none).
+    pub fn animated_materials(&self) -> usize {
+        self.animated.len()
+    }
+
     /// Show each animated texture's frame due `seconds` into the ride.
     pub fn set_texture_clock(&mut self, seconds: f32) {
         for a in &mut self.animated {
