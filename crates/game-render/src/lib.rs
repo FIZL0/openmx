@@ -71,6 +71,7 @@ pub mod sun_flare;
 pub mod tally;
 pub mod terrain;
 pub mod texhash;
+pub mod texture_anim;
 pub mod toy;
 pub mod vehicle;
 pub mod world;

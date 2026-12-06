@@ -77,6 +77,7 @@ pub use sprites::Sprite as Particle;
 
 mod glows;
 mod shadows;
+mod texture_frames;
 
 /// The format of the depth buffer.
 const DEPTH: wgpu::TextureFormat = wgpu::TextureFormat::Depth32Float;
@@ -1215,6 +1216,8 @@ pub struct Renderer {
     textures: HashMap<(usize, u8), wgpu::TextureView>,
     materials: Vec<GpuMaterial>,
     material_ids: HashMap<MaterialKey, usize>,
+    /// The materials whose texture is animated (B87, [`texture_frames`]).
+    animated: Vec<texture_frames::Animated>,
     models: Vec<GpuModel>,
     model_ids: HashMap<String, Option<usize>>,
     /// The bind poses, as uploaded, one matrix after another; entry 0 is the identity.
@@ -2938,6 +2941,7 @@ impl Renderer {
             textures: HashMap::new(),
             materials: Vec::new(),
             material_ids: HashMap::new(),
+            animated: Vec::new(),
             models: Vec::new(),
             model_ids: HashMap::new(),
             // Entry 0 is the identity: what places a vertex whose node a pose does not reach, as
@@ -3119,6 +3123,7 @@ impl Renderer {
             // A bind group holds its texture; one painted plain white in its place lets it go.
             let blank = self.blank_material();
             for (key, id) in gone {
+                self.animated.retain(|a| a.id != id);
                 self.material_ids.remove(&key);
                 self.materials[id].bind = blank.clone();
                 self.materials[id].rest = None;
@@ -3195,6 +3200,7 @@ impl Renderer {
                 s.anisotropy = anisotropy;
             }
         }
+        self.rebind_frames();
         if let Some(g) = &self.ground {
             let views = g.paged.as_ref().map_or_else(|| g.textures.clone(), |p| p.warm_views(&g.textures));
             let bind = self.ground_bind(&g.layout, &g.shadow, &views);
@@ -4287,6 +4293,7 @@ impl Renderer {
         self.materials.push(made);
         let id = self.materials.len() - 1;
         self.material_ids.insert(key, id);
+        self.animate_material(assets, id, texture, surface);
         id
     }
 
@@ -4308,7 +4315,9 @@ impl Renderer {
         for (id, t) in redo {
             let surface = self.materials[id].surface;
             self.materials[id] = self.make_material(assets, Some(t), &surface);
+            self.animate_material(assets, id, Some(t), &surface);
         }
+        self.reload_frames(assets, at);
     }
 
     /// A material's bind groups and pipelines, its texture uploaded if it is not yet.

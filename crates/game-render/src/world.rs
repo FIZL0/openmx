@@ -197,6 +197,12 @@ pub fn read_member(archives: &[Res], map: usize, file: &str) -> Option<Vec<u8>> 
         .or_else(|| order().find_map(|a| a.read_suffix(file).ok()))
 }
 
+/// [`read_member`] by the whole name alone, never a bare ending (B87).
+pub fn read_member_whole(archives: &[Res], map: usize, file: &str) -> Option<Vec<u8>> {
+    let (map, own) = archives.split_at(map.min(archives.len()));
+    own.iter().chain(map).find_map(|a| a.read_whole(file).ok())
+}
+
 /// Every model, material and texture a scene needs, loaded from the archives it is spread across.
 #[derive(Default)]
 pub struct Assets {
@@ -220,6 +226,9 @@ pub struct Assets {
     /// (`mxvatv_fliers:`): its materials and textures are remembered apart from the disc's of the
     /// same names. Empty the rest of the time.
     scope: String,
+    /// The animated textures' frames (B87, [`crate::texture_anim`]), by the first frame's index: the
+    /// rest follow it in `textures`. The software renderer draws the first alone.
+    animations: HashMap<usize, crate::texture_anim::Animation>,
 }
 
 /// The key a pack's model is loaded under ([`Assets::load_key`]): the pack's id, a colon, the
@@ -395,13 +404,32 @@ impl Assets {
     /// material is drawn.
     fn texture_of(&mut self, archives: &[Res], material: &str) -> (Option<usize>, Surface) {
         let map = self.map;
-        self.resolve(&|file: &str| read_member(archives, map, file), material)
+        self.resolve_whole_first(
+            &|file: &str| read_member_whole(archives, map, file),
+            &|file: &str| read_member(archives, map, file),
+            material,
+        )
     }
 
     /// [`Assets::texture_of`] against any reader of archive members, so it can be tried on bytes
     /// made up for a test.
     pub fn resolve(
         &mut self,
+        read: &dyn Fn(&str) -> Option<Vec<u8>>,
+        material: &str,
+    ) -> (Option<usize>, Surface) {
+        self.resolve_whole_first(read, read, material)
+    }
+
+    /// [`Assets::resolve`], with every one of the material's texture files tried by its whole name
+    /// (`whole`) before any by a bare ending (`read`, which may also match whole). B87: a stadium's
+    /// `seats_red` has no `seats_red.pst`, only `seats_red.atm`, and `seats_red.pst` ended
+    /// `amateur_seats_red.pst`, so every supercross crowd was painted as its sparse top rows: opaque
+    /// red chairs with a few people, where the original draws the full crowd over see-through seats
+    /// (likewise `seats_blue` and `seats_gray`, which `empty_seats_gray.pst` ends).
+    pub fn resolve_whole_first(
+        &mut self,
+        whole: &dyn Fn(&str) -> Option<Vec<u8>>,
         read: &dyn Fn(&str) -> Option<Vec<u8>>,
         material: &str,
     ) -> (Option<usize>, Surface) {
@@ -429,25 +457,61 @@ impl Assets {
         if let Some(&i) = self.by_name.get(&asked_key) {
             return (Some(i), surface);
         }
-        for file in texture_files(material, &m) {
-            if let Some(&i) = self.by_name.get(&self.answer_key(&file)) {
+        let files = texture_files(material, &m);
+        for reader in [whole, read] {
+            for file in &files {
+                if let Some(&i) = self.by_name.get(&self.answer_key(file)) {
+                    self.by_name.insert(asked_key, i);
+                    return (Some(i), surface);
+                }
+                let made = self.made.get(&file.to_ascii_lowercase()).cloned();
+                let bytes = if made.is_none() { reader(file) } else { None };
+                let Some((texture, key)) = made.map(|t| (t, None)).or_else(|| bytes.as_deref().and_then(|b| decode_texture_keyed(file, b))) else {
+                    continue;
+                };
+                let i = self.textures.len();
+                self.textures.push(texture);
+                if let Some(key) = key {
+                    self.keys.insert(i, key);
+                }
+                if let Some(bytes) = bytes.filter(|_| file.to_ascii_lowercase().ends_with(".atm")) {
+                    self.take_frames(i, &bytes, &psm);
+                }
+                self.by_name.insert(self.answer_key(file), i);
                 self.by_name.insert(asked_key, i);
                 return (Some(i), surface);
             }
-            let made = self.made.get(&file.to_ascii_lowercase()).cloned();
-            let Some((texture, key)) = made.map(|t| (t, None)).or_else(|| read(&file).and_then(|b| decode_texture_keyed(&file, &b))) else {
-                continue;
-            };
+        }
+        (None, surface)
+    }
+
+    /// An `.atm`'s frames after its first (texture `first`), pushed behind it, when its material has a
+    /// `TextureFrame` animator (B87). All of them or none: a frame that does not decode leaves the
+    /// texture still.
+    fn take_frames(&mut self, first: usize, atm: &[u8], psm: &[u8]) {
+        let Some(animator) = crate::texture_anim::Animator::of(&crate::ini::text_of(psm)) else { return };
+        let Some(more) = crate::texture_anim::frames(atm).iter().skip(1).map(|f| Texture::parse(f).ok()).collect::<Option<Vec<_>>>() else {
+            return;
+        };
+        if more.is_empty() {
+            return;
+        }
+        let mut frames = vec![first];
+        for texture in more {
+            let (texture, key) = crate::replace::swap_keyed(texture);
             let i = self.textures.len();
             self.textures.push(texture);
             if let Some(key) = key {
                 self.keys.insert(i, key);
             }
-            self.by_name.insert(self.answer_key(&file), i);
-            self.by_name.insert(asked_key, i);
-            return (Some(i), surface);
+            frames.push(i);
         }
-        (None, surface)
+        self.animations.insert(first, crate::texture_anim::Animation { frames, animator });
+    }
+
+    /// Texture `first`'s frames and how they play, if it is animated (B87).
+    pub fn animation(&self, first: usize) -> Option<&crate::texture_anim::Animation> {
+        self.animations.get(&first)
     }
 
     /// What could not be found, for a report at the end of a draw.
@@ -462,6 +526,10 @@ impl Assets {
         let first = self.textures.len();
         self.textures.extend(other.textures);
         self.keys.extend(other.keys.into_iter().map(|(i, k)| (i + first, k)));
+        for (i, mut a) in other.animations {
+            a.frames.iter_mut().for_each(|f| *f += first);
+            self.animations.insert(i + first, a);
+        }
         let mut names = Vec::with_capacity(other.models.len());
         for (name, mut loaded) in other.models {
             for t in loaded.textures.iter_mut().flatten() {
@@ -483,6 +551,7 @@ impl Assets {
         }
         for t in taken.textures.clone() {
             self.keys.remove(&t);
+            self.animations.remove(&t);
             if let Some(t) = self.textures.get_mut(t) {
                 *t = Texture { width: 0, height: 0, rgba: Vec::new() };
             }

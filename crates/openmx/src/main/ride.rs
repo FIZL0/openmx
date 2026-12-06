@@ -7830,6 +7830,8 @@ async fn ride(mut args: Args, shell: Option<&mut Shell>) -> Result<Leave, String
                     let t = texture.take().filter(|t| (t.width(), t.height()) == (fw, fh)).unwrap_or_else(|| r.offscreen(fw, fh));
                     let view = t.create_view(&Default::default());
                     r.set_graphics(graphics);
+                    // B87: the crowd's and the flags' frames, by the ride's simulated time.
+                    r.set_texture_clock(engine.sim_ms as f32 / 1000.0);
                     set_plane_sprites(r, &mut fx_sheet, &sprites);
                     set_glows(r, &mut glow_textures, &glows);
                     let d = r.render(&offscreen_target(&view, fw, fh), &assets, &scene);
@@ -7854,6 +7856,7 @@ async fn ride(mut args: Args, shell: Option<&mut Shell>) -> Result<Leave, String
                         w.renderer.parts_off = Default::default();
                     }
                     w.renderer.set_graphics(graphics);
+                    w.renderer.set_texture_clock(engine.sim_ms as f32 / 1000.0);
                     set_plane_sprites(&mut w.renderer, &mut fx_sheet, &sprites);
                     set_glows(&mut w.renderer, &mut glow_textures, &glows);
                     let spent = Instant::now();
