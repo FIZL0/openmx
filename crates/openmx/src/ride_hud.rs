@@ -914,7 +914,7 @@ pub fn sprites_clear_of(out: &mut Vec<Sprite>, base: usize, view: [f32; 4], pad:
     speedometer(&mut pen, shown, &mut drawn);
     (pen.view, pen.s) = (view, s);
     prompts(&mut pen, shown, &mut drawn);
-    top_right(&mut pen, shown, tracker, now, below, &mut drawn);
+    top_right(&mut pen, shown, tracker, now, below, pad, &mut drawn);
     if let Some(e) = &shown.event {
         event(&mut pen, e, tracker, now, &mut drawn);
     }
@@ -1778,9 +1778,22 @@ fn act_pill(pen: &mut Pen, buttons: &Buttons, x: f32, mid: f32, words: &str, hol
     pen.text(Face::Words, Weight::Heavy, words, (tx, mid + Pen::cap(Face::Words, act) / 2.0), act, ink::SLANT, WHITE);
 }
 
+/// How far left, in frame pixels, what draws at frame box `drawn` (left, top, right, bottom) moves
+/// to stand clear of the touch pad's face diamond (B82): nothing when it ends over △'s top, else its
+/// right edge left of △, or of □ once it reaches down that far.
+fn left_of_the_faces(room: Room, drawn: Option<[f32; 4]>) -> f32 {
+    let Some(b) = drawn else { return 0.0 };
+    if b[3] <= room.over_the_faces() {
+        return 0.0;
+    }
+    (b[2] - (room.frame.0 - room.left_of_the_faces(b[3]))).max(0.0)
+}
+
 /// The top right: the marker menu while it is up, and under it the camera toast.
-/// `below`, a frame y the column starts under: the meters', moved up here for the touch pad (P304).
-fn top_right(pen: &mut Pen, shown: &Shown, tracker: &Tracker, now: Instant, below: Option<f32>, drawn: &mut Drawn) {
+/// `below`, a frame y the column starts under: the meters', moved up here for the touch pad (P304);
+/// `pad`, the touch pad over the frame while it is up, which the marker menu stands left of (B82).
+#[allow(clippy::too_many_arguments)]
+fn top_right(pen: &mut Pen, shown: &Shown, tracker: &Tracker, now: Instant, below: Option<f32>, pad: Option<Room>, drawn: &mut Drawn) {
     pen.corner = Corner::TopRight;
     let (right, mut top) = TOP_RIGHT;
     if let Some(y) = below {
@@ -1789,6 +1802,11 @@ fn top_right(pen: &mut Pen, shown: &Shown, tracker: &Tracker, now: Instant, belo
     if let Some(p) = &shown.markers {
         // Never nearer than an EM to the score bar's right (P139), in this corner's layout x.
         let least = overlay::LAYOUT.0 - pen.view[2] / pen.s + SCORE_BAR[0] + SCORE_BAR[2] + EM;
+        // Left of the touch pad's face diamond while it is up (B82): it stood over △.
+        let right = match pad {
+            Some(room) => right - left_of_the_faces(room, extent(pen, |pen, _| drop(panel(pen, p, right, top, least)))) / pen.s,
+            None => right,
+        };
         let d = panel(pen, p, right, top, least);
         top = d.rect_layout_bottom + 0.7 * EM;
         drawn.markers = Some(d.drawn);
