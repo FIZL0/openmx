@@ -66,7 +66,10 @@ Picture: `stands-original-port640x448-port941.jpg` (left original, middle port 6
 ## Not checked
 
 - Free ride on sx24 in the original. It will not load there, so there is no free ride to free ride compare.
-- Why the original's crowd is flatter. Not found. Maybe PCSX2 or PS2 filtering. Follow-up, if it matters. Nothing filed yet.
+- Why the original's crowd is flatter. Not found. Maybe PCSX2 or PS2 filtering. Filed as B93. So the brightness check passes only on the mean of one lower-tier patch. The upper tier was not measured, and the spread does not match.
 - Memory on a real device after a world tile goes. The test runs on a headless GPU. Real use was not measured.
 - Brightness across the whole screen. Only one stands patch was measured.
-- Separate from this task: the port's dirt is darker overall (65,48,38 against 87,64,45 in the original). Not looked at here.
+- Separate from this task: the port's dirt is darker overall (65,48,38 against 87,64,45 in the original). Not looked at here. Filed as B94.
+- Free ride box against the original: the box is gone only in a race. Free ride could not be compared, because the original's sx24 free ride will not load.
+- The 640x448 port panel is framed a little differently (the banner sits higher), so the "matched" patch may not be exactly the same seats.
+- The GPU half of `animated_let_go.rs` prints SKIPPED and passes when there is no GPU. Here it ran.
