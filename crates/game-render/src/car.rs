@@ -191,7 +191,8 @@ pub fn mxvatv_steer_clip(machine: game_sim::car::MxvatvMachine) -> Option<&'stat
 /// buggy, the monster truck, the baja and the sandrail, whose drivers' bones in SLUS-21104's images
 /// are [`mxvatv_own_steer`] there to 0.005 ft. Not the golf cart: SLUS-21104 holds its driver's
 /// hands and feet to the cart's `Dummy_Hand_*` and `Dummy_Foot_*` nodes and sits its pelvis at the
-/// bottom of the pelvis box, a rule not traced yet, so it keeps the held path.
+/// bottom of the pelvis box. F104b traced that rule: SLUS-21104 settles the riding body there
+/// ([`GolfDriver`], proved to 0.006 ft); until the game drives the cart with it, it keeps the held path.
 pub fn mxvatv_steer_unheld(machine: game_sim::car::MxvatvMachine) -> bool {
     machine != game_sim::car::MxvatvMachine::GolfCart
 }
@@ -694,6 +695,198 @@ fn arms(model: &Model, local: &mut [M4], bind: &[M4], tires: &[Tire; 4]) {
             aim(local, u, &now, bind, origin(now[l]), origin(bind[l]), None);
             aim(local, l, &now, bind, origin(now[u]), origin(bind[u]), None);
         }
+    }
+}
+
+// ---------------------------------------------------------------------------------------------------
+// the golf cart's driver (F104b)
+// ---------------------------------------------------------------------------------------------------
+
+/// The feet's offsets from the golf cart's request's foot points, in the cart's frame, left then
+/// right: SLUS-21104's rider actor's own (MD39a golf.ee.bin, actor `+0x400`, `+0x410`), not MX
+/// Unleashed's (`game_sim::ragdoll_riding`'s).
+pub const GOLF_FOOT_POINTS: [ps2_float::Vf; 2] = [
+    ps2_float::Vf([f32::from_bits(0xbccb_48d0), f32::from_bits(0xbdf1_7ce3), f32::from_bits(0xbe24_9eed), 1.0]),
+    ps2_float::Vf([f32::from_bits(0x3d16_9a09), f32::from_bits(0xbdf1_7ce3), f32::from_bits(0xbe24_9eed), 1.0]),
+];
+
+/// Each of the rider's 18 parts' centre of mass in its node's frame, in `mrider.phy`'s order, as
+/// SLUS-21104's part records hold them (MD39a golf.ee.bin, each part's body `+0x1a0`): the file's `CG`
+/// for a `DefaultCG = F` part, and SLUS-21104's own rider model's bounding centre for the rest, which
+/// MX Unleashed's thq1 model has otherwise (the head, the shoulders, the arms, the hands and the feet
+/// by up to 0.37 ft).
+pub const MXVATV_RIDER_COFG: [[u32; 3]; 18] = [
+    [0x0000_0000, 0x390f_a400, 0x392d_8c00],
+    [0x0000_0000, 0x3e32_8d87, 0x3e1c_4956],
+    [0x0000_0000, 0x3e99_9999, 0x0000_0000],
+    [0x0000_0000, 0x3e99_9999, 0x0000_0000],
+    [0x3f1a_7a7d, 0xbe84_5308, 0xbbc3_1160],
+    [0x3f10_d784, 0xbe0c_968a, 0x3b5e_b940],
+    [0x3ecc_cccc, 0x0000_0000, 0x0000_0000],
+    [0x3e87_f79c, 0xbd51_5cea, 0x3d62_2680],
+    [0xbf1a_753f, 0xbe84_5308, 0xbbc3_1160],
+    [0xbf10_e8d1, 0xbe1b_cf2d, 0x3b5e_b940],
+    [0xbecc_cccc, 0x0000_0000, 0x0000_0000],
+    [0xbe7a_4010, 0xbd0c_2a46, 0x3d62_2680],
+    [0x0000_0000, 0xbf00_0000, 0x0000_0000],
+    [0x0000_0000, 0xbf00_0000, 0x0000_0000],
+    [0xbbfb_c1a0, 0xbe30_24b4, 0x3e80_a277],
+    [0x0000_0000, 0xbf00_0000, 0x0000_0000],
+    [0x0000_0000, 0xbf00_0000, 0x0000_0000],
+    [0x3bfb_c1a0, 0xbe30_24b4, 0x3e80_a277],
+];
+
+/// `rig` (the thq1 body's, [`crate::rider::Body::ragdoll_rig`]) with SLUS-21104's centres of mass
+/// ([`MXVATV_RIDER_COFG`]): the riding skeleton SLUS-21104's ride kit is built over.
+pub fn mxvatv_rider_rig(mut rig: game_sim::ragdoll_ride::Rig) -> game_sim::ragdoll_ride::Rig {
+    for (p, c) in rig.parts.iter_mut().zip(MXVATV_RIDER_COFG) {
+        p.cofg = ps2_float::Vf::new(f32::from_bits(c[0]), f32::from_bits(c[1]), f32::from_bits(c[2]), 1.0);
+    }
+    rig
+}
+
+/// SLUS-21104's riding world: three passes, at least 27 substeps a second (MD39a golf.ee.bin's world,
+/// the golf actor's `+0x27c`), where MX Unleashed's runs 25 (`game_sim::ragdoll::RIDE_WORLD`).
+pub const GOLF_RIDE_WORLD: game_sim::biplane::World = game_sim::biplane::World { iterations: 3, rate: ps2_float::F(27.0) };
+
+/// **The golf cart's driver's skeleton for the spring** (F104b): SLUS-21104's own `Golf_steer`
+/// (`clip`, bound with [`bind_mxvatv_steer`]) posed at `phase`, as the riding body reads it
+/// ([`crate::rider::Body::ragdoll_posed`]). It hangs at the cart's request's frame itself, with no
+/// seat offset: SLUS-21104 places a ridden request's skeleton at the request's base (`+0x1b0`, zero
+/// on the cart), not at the pelvis box, which misses the image's bones by up to 1 ft. The body's own
+/// pose is put back. `None` without the clip.
+pub fn golf_driver_posed(
+    body: &mut crate::rider::Body,
+    doll: &crate::rider::Ragdolled,
+    clip: &str,
+    phase: f32,
+) -> Option<game_sim::ragdoll_ride::Posed> {
+    use game_sim::motion::Animations;
+    let set = &mut body.rig.set;
+    set.load(clip);
+    let id = set.id(clip)?;
+    let pose = set.pose.clone();
+    {
+        let b = &set.clips[id.0 as usize];
+        b.clip.pose(phase.clamp(0.0, 1.0) * b.clip.duration(), &b.joints, &mut set.pose);
+    }
+    let posed = body.ragdoll_posed(doll);
+    body.rig.set.pose = pose;
+    Some(posed)
+}
+
+/// **The golf cart's driver's node matrices off its riding body** (F104b): each part's node at its
+/// body (`nodes`, `GolfDriver::riding`'s `Riding::nodes`, in the world), every other node under its
+/// parent as `clip` at `phase` has it, in the space of `at`. The body's own pose is put back. `None`
+/// without the clip.
+pub fn golf_driver_palette(
+    body: &mut crate::rider::Body,
+    doll: &crate::rider::Ragdolled,
+    clip: &str,
+    phase: f32,
+    nodes: &[game_sim::math::Mat4],
+    at: M4,
+) -> Option<Vec<M4>> {
+    use game_sim::motion::Animations;
+    let set = &mut body.rig.set;
+    set.load(clip);
+    let id = set.id(clip)?;
+    let pose = set.pose.clone();
+    {
+        let b = &set.clips[id.0 as usize];
+        b.clip.pose(phase.clamp(0.0, 1.0) * b.clip.duration(), &b.joints, &mut set.pose);
+    }
+    let palette = body.ragdoll_palette(doll, nodes, at);
+    body.rig.set.pose = pose;
+    Some(palette)
+}
+
+/// **The golf cart's driver as SLUS-21104 holds it** (F104b): MX Unleashed's riding body
+/// (`game_sim::ragdoll_riding::Riding`) with SLUS-21104's foot offsets ([`GOLF_FOOT_POINTS`]) and
+/// riding world ([`GOLF_RIDE_WORLD`]), and five box constraints where MX Unleashed has one: the cart's
+/// request's pelvis, head, upper torso and shoulder boxes, each on its part
+/// (`game_sim::ragdoll::GOLF_BOX_PARTS`), all in the request's frame and carried by the hold velocity.
+pub struct GolfDriver {
+    pub riding: game_sim::ragdoll_riding::Riding,
+}
+
+impl GolfDriver {
+    pub fn new(kit: &game_sim::ragdoll_ride::Kit) -> GolfDriver {
+        let mut riding = game_sim::ragdoll_riding::Riding::new(kit);
+        riding.actor.foot_points = GOLF_FOOT_POINTS;
+        GolfDriver { riding }
+    }
+
+    /// **One tick**: the first poses the bones where `posed` has them under the request's frame and
+    /// runs the riding entry (`Riding::step`, the pelvis box its one box); every one after runs the
+    /// actor's mode machine and steps the world with the five `boxes` (centre and half-size each, in
+    /// the request's order), the spring pulling each bone to `posed`.
+    pub fn step(
+        &mut self,
+        kit: &game_sim::ragdoll_ride::Kit,
+        posed: &game_sim::ragdoll_ride::Posed,
+        r: &game_sim::ragdoll_body::Request,
+        boxes: &[(ps2_float::Vf, ps2_float::Vf); 5],
+        dt: ps2_float::F,
+        world: &mut dyn game_sim::world::World,
+    ) {
+        use game_sim::ragdoll::{Among, Carrier, Drive, GOLF_BOX_PARTS, MAIN, PARTS, PartBox};
+        use game_sim::ragdoll_contact::{BikeBox, Open};
+        use ps2_float::{F, Vf};
+        const UNIT_W: Vf = Vf([0.0, 0.0, 0.0, 1.0]);
+        if !self.riding.placed() {
+            let first = game_sim::ragdoll_body::Request { bike_box: Some(boxes[0]), ..*r };
+            self.riding.step(kit, Some(posed), &first, 0, dt, world);
+            self.riding.actor.ragdoll.world = GOLF_RIDE_WORLD;
+            return;
+        }
+        let now = game_sim::ragdoll_ride::nodes(kit, Some(posed), &r.frame);
+        let mut points = [UNIT_W; PARTS];
+        for ((p, b), part) in points.iter_mut().zip(&now).zip(&kit.rig.parts) {
+            let (mut drawn, mut start) = (game_sim::math::Mat4([Vf::ZERO; 4]), game_sim::ragdoll_pose::Start::default());
+            game_sim::ragdoll_pose::pose(b, part.cofg, &mut drawn, &mut start, None, &kit.tables.acos, &kit.tables.curve);
+            *p = start.position;
+        }
+        let mut rests = [UNIT_W; PARTS];
+        for (i, rest) in rests.iter_mut().enumerate() {
+            *rest = posed.rests.get(i).or(kit.rig.parts.get(i).map(|p| &p.rest)).copied().unwrap_or(UNIT_W);
+        }
+        let skeleton = game_sim::ragdoll_body::Skeleton { points, rests, main_rest: rests[MAIN] };
+        self.riding.stepped(kit, |actor| {
+            let mut rng = game_sim::rng::Rng::new();
+            actor.mode(dt, r, &skeleton, &kit.wrecks, &mut *world, &mut rng, &mut game_sim::ragdoll_body::Nothing);
+            if !(actor.placed && actor.active && !actor.repose) {
+                return;
+            }
+            let drive = Drive {
+                bike: Carrier { rows: r.rows, spin: F(r.rates.z()), velocity: r.velocity, centre: r.centre, quat: r.quat },
+                points: skeleton.points,
+                rests: skeleton.rests,
+                hold_targets: actor.hold_targets,
+                hold_velocity: actor.hold_velocity,
+                gravity_scale: actor.gravity_scale,
+                pose_spring: actor.pose_spring,
+                pose_damping: actor.pose_damping,
+                torques: actor.torques,
+                mode: actor.mode as i32,
+                fade_length: actor.fade.length,
+                fade_left: actor.fade.left,
+            };
+            let five: [PartBox; 5] = std::array::from_fn(|k| PartBox {
+                part: GOLF_BOX_PARTS[k],
+                hold: BikeBox { frame: r.frame, centre: boxes[k].0, half: boxes[k].1, carried: Some(actor.hold_velocity) },
+            });
+            let far = (Vf([-1.0e30, -1.0e30, -1.0e30, 1.0]), Vf([1.0e30, 1.0e30, 1.0e30, 1.0]));
+            actor.ragdoll.step_among(
+                dt,
+                &drive,
+                &kit.tables,
+                Among { spheres: &kit.spheres, contacts: &mut actor.contacts, terrain: Some((world, far.0, far.1)), scene: &mut Open, bike_box: Some(&five) },
+            );
+            for b in &mut actor.ragdoll.bones {
+                b.body.quat = game_sim::ragdoll_ride::node_of(b.body.position, b.body.quat, UNIT_W).1;
+            }
+        });
     }
 }
 

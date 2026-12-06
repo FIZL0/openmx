@@ -30,6 +30,13 @@
 //!
 //! F104 found that body is MX Unleashed's riding body with five box constraints where MXU has one,
 //! and that the image holds it settled (`mxvatv_golf_driver_is_the_riding_body_with_five_boxes_...`).
+//!
+//! F104b proves the golf cart's 22 bones (`mxvatv_golf_driver_settles_in_the_cart_...`): the riding
+//! body (`game_render::car::GolfDriver`), its kit built from SLUS-21104's `mrider.phy` over the thq1
+//! body with SLUS-21104's centres of mass (`game_render::car::mxvatv_rider_rig`), its foot offsets
+//! and world read off the golf actor, held by the cart's request in the five boxes, its spring
+//! pulling to `Golf_steer` at the phase hung at the request's frame (not at the pelvis box), settles
+//! within 0.006 ft of the image's bones.
 
 use game_render::car;
 use game_render::disc::{Disc, Res};
@@ -369,5 +376,99 @@ fn mxvatv_cars_driver_leans_with_the_steer_as_slus_21104_does() {
             assert_eq!(lean.weights().0.0, port.clamp(0.0, 1.0), "{}: steer {steer}: the held lean", case.image);
         }
         println!("{}: the request's phase is 0.5 * (1 + steer) at seven steers", case.image);
+    }
+}
+
+/// A quadword of the image as the port's vector.
+fn vf_at(ram: &[u8], a: usize) -> ps2_float::Vf {
+    ps2_float::Vf::from_bits(std::array::from_fn(|i| u32_at(ram, a + 4 * i)))
+}
+
+/// F104b: SLUS-21104's mrider.phy, as MD37a copied it off the disc.
+const MXVATV_RIDER_FILE: &str = "mxvatv-ps2/md37a/mrider.phy";
+
+#[test]
+fn mxvatv_golf_driver_settles_in_the_cart_to_slus_21104s_bones() {
+    let kit = match Kit::load() {
+        Ok(k) => k,
+        Err(why) => return skip(&why),
+    };
+    let images = kit.ctx("mxvatv-ps2/md39a");
+    let phys = kit.ctx("mxvatv-ps2/md39/phy");
+    let rider_path = kit.ctx(MXVATV_RIDER_FILE);
+    let clip_path = images.join("rider").join("Golf_steer.mot");
+    let path = images.join(format!("golf.ee{}", ".bin"));
+    for p in [&path, &phys.join("golfcart.phy"), &rider_path, &clip_path] {
+        if !p.exists() {
+            return skip(&format!("{} is not there", p.display()));
+        }
+    }
+    let mut disc = match Disc::open_configured() {
+        Ok(d) => d,
+        Err(why) => return skip(&why),
+    };
+    let mut body = body(&mut disc);
+    let thq1 = res(&mut disc, "thq1.res");
+    let model = game_render::psg::Model::parse(&thq1.read_suffix(&format!("{}.psg", body.geometry())).expect("the body's model")).expect("the model parses");
+    let rider_file = std::fs::read(&rider_path).unwrap();
+    let doll = body.ragdoll_rig(&model, &rider_file).expect("every part names a node");
+    let ride_kit = game_sim::ragdoll_ride::Kit::new(&rider_file, game_render::car::mxvatv_rider_rig(doll.rig.clone()));
+    let clip = game_render::skin::Clip::parse(&std::fs::read(&clip_path).unwrap()).expect("Golf_steer parses");
+    let name = car::bind_mxvatv_steer(&mut body, MxvatvMachine::GolfCart, &clip);
+
+    let ram = std::fs::read(&path).unwrap();
+    let golf = CASES.iter().find(|c| c.machine == MxvatvMachine::GolfCart).unwrap();
+    let q = golf.car + 0x730;
+    let text = String::from_utf8_lossy(&std::fs::read(phys.join("golfcart.phy")).unwrap()).into_owned();
+    let boxes: [(ps2_float::Vf, ps2_float::Vf); 5] = std::array::from_fn(|k| {
+        let v = |side: &str| {
+            let p = phy_v3(&text, &format!("{}{side}", GOLF_BOXES[k]));
+            ps2_float::Vf::new(p.x, p.y, p.z, 1.0)
+        };
+        (v("Position"), v("Size"))
+    });
+    let frame = game_sim::math::Mat4(std::array::from_fn(|i| vf_at(&ram, q + 0x60 + 0x10 * i)));
+    let r = game_sim::ragdoll_body::Request {
+        rows: std::array::from_fn(|i| vf_at(&ram, q + 0x20 + 0x10 * i)),
+        frame,
+        velocity: vf_at(&ram, q + 0xa0),
+        rates: vf_at(&ram, q + 0xb0),
+        hands: [vf_at(&ram, q + 0xc0), vf_at(&ram, q + 0xd0)],
+        feet: [vf_at(&ram, q + 0xe0), vf_at(&ram, q + 0xf0)],
+        looking: true,
+        hit_velocity: vf_at(&ram, q + 0xa0),
+        pitch: ps2_float::F(f32_at(&ram, q + 0x1a0)),
+        speed: ps2_float::F(f32_at(&ram, q + 0x1a8)),
+        centre: vf_at(&ram, q + 0x50),
+        quat: vf_at(&ram, q + 0x1c0),
+        ..Default::default()
+    };
+    let phase = f32_at(&ram, golf.car + at::PHASE);
+    let dt = ps2_float::F(f32::from_bits(0x3d08_850a));
+    // The image's 22 bone matrices (world), the translation row of each.
+    let bones = 0x0076_be40;
+    // No ground near: the cart's floor is the boxes' business, not the terrain's.
+    let mut flat = game_sim::world::Flat { y: ps2_float::F(-1.0e4), ..Default::default() };
+    let posed = car::golf_driver_posed(&mut body, &doll, &name, phase).expect("the clip is bound");
+    let mut driver = car::GolfDriver::new(&ride_kit);
+    let mut worst_seen = Vec::new();
+    for t in 1..=240 {
+        driver.step(&ride_kit, &posed, &r, &boxes, dt, &mut flat);
+        if t % 60 != 0 {
+            continue;
+        }
+        let nodes = driver.riding.nodes(&ride_kit);
+        let palette = car::golf_driver_palette(&mut body, &doll, &name, phase, &nodes, game_render::mat::M4::IDENTITY).unwrap();
+        let (k, w) = (0..22)
+            .map(|k| {
+                let m = palette[k].0[3];
+                (k, v3_at(&ram, bones + 0x40 * k + 0x30).sub(game_render::v3(m[0], m[1], m[2])).len())
+            })
+            .fold((0, 0.0f32), |a, b| if b.1 > a.1 { b } else { a });
+        println!("golf cart driver: tick {t}: worst bone {k} at {w:.4} ft");
+        worst_seen.push((t, k, w));
+    }
+    for (t, k, w) in worst_seen {
+        assert!(w < 0.01, "golf cart driver: tick {t}: bone {k} is {w:.4} ft off SLUS-21104's");
     }
 }
