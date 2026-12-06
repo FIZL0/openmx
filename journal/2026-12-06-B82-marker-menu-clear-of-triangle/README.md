@@ -27,19 +27,19 @@ With the touch pad up (iPhone and browser), the session marker menu in the top r
 - `touch_room.rs` did not need changes.
 - The camera toast and the join cue under the menu are not moved. That was not part of the task.
 - Tests: the new test passes. The whole `ride_hud` test file passes, 101 tests.
-- Pictures, made with a throwaway probe test that was removed. The probe rastered the HUD with the pad's controls drawn as plain boxes, with no labels.
-  - `research/b82/touch-hud-iphone.png`: the iPhone's inset frame, 734x393.
-  - `research/b82/touch-hud-browser.png`: 844x390.
+- Pictures, made with a throwaway probe test in `touch_pad.rs` that was removed. It rastered the HUD and the iPhone pad's own sprites together, in window pixels.
+  - `research/b82/touch-hud-iphone.png`: 2556x1179, kept insets.
+  - `research/b82/touch-hud-browser.png`: 1688x780.
   - The menu now sits between PAUSE and the face buttons.
 
 ## What failed
 
-- None worth noting.
+- The first pictures drew the pad's controls as plain boxes from the test file. The spec review asked for the real pad, so they were redrawn with the pad's own art.
 
 ## Not verified
 
 - Not tried on a real iPhone or in a phone browser. The person asked not to test on the iPhone 15 unless needed. Only the test and the rastered pictures were used.
-- The pictures draw the controls as plain boxes, not the pad's own art.
+- The browser picture uses the iPhone pad's art laid out as touch.js; the page's own pad was not shot.
 - The camera toast and the join cue under the menu were not checked against the pad.
 
 Next: look at the marker menu on the iPhone next time it is in hand.
