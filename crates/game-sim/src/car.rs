@@ -3446,11 +3446,14 @@ impl Parked {
     }
 
     /// **One frame of a woken parked car** (S485): [`Machine::step_struck`] with nobody in it. Asleep,
-    /// nothing. True when it stepped and is at rest ([`Machine::at_rest`]): the object listener puts
+    /// only its preforce ([`Parked::preforce_asleep`], B97a: free09's node update runs the sleeping
+    /// truck's `car_preforce` every frame on the ground too, its force and post not). True when it
+    /// stepped and is at rest ([`Machine::at_rest`]): the object listener puts
     /// it to sleep after the riders' frames ([`Parked::sleep`]), so a wreck bike that strikes it in
     /// the same frame does not keep it awake (S486).
     pub fn frame(&mut self, world: &mut dyn crate::world::World, dt: F, acos: &AcosTable, curve: &CurveTable) -> bool {
         if !self.awake() {
+            self.preforce_asleep(world, dt, curve);
             return false;
         }
         let Parked { car, machine, collision, .. } = self;
@@ -3477,9 +3480,14 @@ impl Parked {
     /// with it, though its body takes no substep. The tick it falls asleep (363) is the first such:
     /// the probe from where its last step left it moves the probe normal (tire +0x1d0), which the
     /// first probe after it wakes (373) turns into the normal as the car sees it (+0x130).
+    ///
+    /// On the ground too (B97a, [`Parked::frame`]): free09's node update runs the sleeping truck's
+    /// whole `car_preforce` every frame (its controls, cofg travel, the tires' clear, the contact
+    /// sort 0x00397120 and the four probes) and neither its force nor its post
+    /// (tests/asleep_car_preforce.rs). So the tires' contact sort runs here as an awake car's does.
     pub fn preforce_asleep(&mut self, world: &mut dyn crate::world::World, dt: F, curve: &CurveTable) {
-        let Parked { car, machine, .. } = self;
-        machine.preforce(car, &mut Through(world), dt, curve);
+        let Parked { car, machine, collision, .. } = self;
+        machine.preforce_with(car, &mut Through(world), dt, curve, |m, world| m.sort_contacts(car, collision, world));
     }
 
     /// Its hull as the riders' bikes meet it, awake or asleep ([`Machine::hull`]), for seat `seat`.
