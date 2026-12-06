@@ -27,11 +27,13 @@ Released openMX 0.25.0 with `tools/release.sh`, the same way B75 released 0.24.0
 ## Result
 
 - The second run published v0.25.0. `gh release view v0.25.0`: not a draft, 11 assets. It started FIZL0/apps' source rebuild and emptied RELEASE_NOTES.md.
-- There is no release workflow here: `gh run list` shows pages.yml's `release` run for v0.25.0, still in progress when I finished.
+- The tag v0.25.0 points at 3541e1cae, the commit with the Mac build fix. The second run found the version already at 0.25.0, so it made no new commit.
+- There is no release workflow here. `gh run list` shows pages.yml's `release` run for v0.25.0: completed, success.
+- Version rule: openMX bumps the minor version for each release with player-facing changes (0.22.0, 0.23.0, 0.24.0 did too).
 
 ## Not verified
 
 - The Mac app was not run on a Mac (there is none here). It only links and packs.
-- The website deploy to openmx.dev. pages.yml's release run was still in progress, and the runner checks it after the merge.
+- The review noted that `LDFLAGS` and `OBJCFLAGS` in `tools/macos-build.sh` would also reach a CMake build for this Linux machine in the same cargo run. No such build is in openmx today (only sdl3-sys uses CMake, and only for the target), so I left them as they are.
 
 Next: none.
