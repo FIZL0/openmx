@@ -56,8 +56,7 @@ With the Markers switch on, the d-pad works the markers. The helicopter flies on
 
 ## Not verified
 
-- None. No code changed, so there is nothing to run beyond the test gate.
-- The rule is checked by F107's tests once it is built.
+- That the rule plays well in the game: nothing builds it yet. F107's tests check it once it is built.
 
 ## Next
 
