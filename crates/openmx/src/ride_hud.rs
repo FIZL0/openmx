@@ -1930,7 +1930,8 @@ fn left_of_the_faces(room: Room, drawn: Option<[f32; 4]>) -> f32 {
 
 /// The top right: the marker menu while it is up, and under it the camera toast.
 /// `below`, a frame y the column starts under: the meters', moved up here for the touch pad (P304);
-/// `pad`, the touch pad over the frame while it is up, which the marker menu stands left of (B82).
+/// `pad`, the touch pad over the frame while it is up, which the marker menu (B82), the camera
+/// toast and the join cue (B95) stand left of.
 #[allow(clippy::too_many_arguments)]
 fn top_right(pen: &mut Pen, shown: &Shown, tracker: &Tracker, now: Instant, below: Option<f32>, pad: Option<Room>, drawn: &mut Drawn) {
     pen.corner = Corner::TopRight;
@@ -1950,20 +1951,34 @@ fn top_right(pen: &mut Pen, shown: &Shown, tracker: &Tracker, now: Instant, belo
         top = d.rect_layout_bottom + 0.7 * EM;
         drawn.markers = Some(d.drawn);
     }
+    // Each piece under the menu stands left of the face diamond too while the pad is up (B95).
+    let clear = |pen: &Pen, part: &dyn Fn(&mut Pen, f32)| match pad {
+        Some(room) => right - left_of_the_faces(room, extent(pen, |pen, _| part(pen, right))) / pen.s,
+        None => right,
+    };
     if let Some((name, alpha)) = tracker.toast(now) {
-        let size = 1.1 * EM;
-        let w = Pen::measure(Face::Words, Weight::Heavy, name, size) + 1.35 * EM;
-        let h = size * 1.2 + 0.7 * EM;
+        let right = clear(pen, &|pen, right| drop(camera_toast(pen, name, right, top)));
         pen.alpha = alpha;
-        pen.round([right - w, top, w, h], h / 2.0, shade(128), shade(128));
-        let r = pen.text(Face::Words, Weight::Heavy, name, (right - w + 0.9 * EM, top + h / 2.0 + Pen::cap(Face::Words, size) / 2.0), size, ink::SLANT, GREY);
+        let (line, h) = camera_toast(pen, name, right, top);
         pen.alpha = 1.0;
-        drawn.camera = Some(Line { text: name.to_string(), rect: r, colour: GREY });
+        drawn.camera = Some(line);
         top += h + 0.5 * EM;
     }
     if shown.join {
+        let right = clear(pen, &|pen, right| drop(join_cue(pen, &shown.join_buttons, right, top)));
         drawn.join = Some(join_cue(pen, &shown.join_buttons, right, top));
     }
+}
+
+/// The camera toast naming preset `name`, its right edge at `right` and its top at `top`, in the
+/// pen's alpha: its line and its height.
+fn camera_toast(pen: &mut Pen, name: &str, right: f32, top: f32) -> (Line, f32) {
+    let size = 1.1 * EM;
+    let w = Pen::measure(Face::Words, Weight::Heavy, name, size) + 1.35 * EM;
+    let h = size * 1.2 + 0.7 * EM;
+    pen.round([right - w, top, w, h], h / 2.0, shade(128), shade(128));
+    let r = pen.text(Face::Words, Weight::Heavy, name, (right - w + 0.9 * EM, top + h / 2.0 + Pen::cap(Face::Words, size) / 2.0), size, ink::SLANT, GREY);
+    (Line { text: name.to_string(), rect: r, colour: GREY }, h)
 }
 
 /// What the join cue says after its Cross (P171).

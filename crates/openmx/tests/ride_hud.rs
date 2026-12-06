@@ -479,6 +479,76 @@ fn with_the_touch_pad_up_the_marker_menu_is_under_no_control() {
     }
 }
 
+/// B95: with the touch pad up, no sprite of the camera toast or the join cue is under any of the
+/// pad's controls (they stood over △ as the marker menu did before B82), on the same windows as
+/// B82's test, alone, together and under the marker menu, the fps line on and off; with no pad the
+/// HUD is drawn as it always was.
+#[test]
+fn with_the_touch_pad_up_the_toast_and_join_cue_are_under_no_control() {
+    use menu::pads::{Buttons, Style};
+    let now = Instant::now();
+    let cases = [
+        ((2556.0, 1179.0), [177.0, 0.0, 177.0, 0.0], 3.0),
+        ((844.0, 390.0), [0.0; 4], 1.0),
+        ((1688.0, 780.0), [0.0; 4], 2.0),
+        ((667.0, 375.0), [0.0; 4], 1.0),
+        ((932.0, 430.0), [0.0; 4], 1.0),
+        ((2560.0, 1080.0), [0.0; 4], 1.0),
+        ((1280.0, 800.0), [0.0; 4], 1.0),
+    ];
+    let mut toasting = Tracker::default();
+    toasting.note_camera(now, "Chase");
+    toasting.note_camera(now, "Original Far");
+    let quiet = Tracker::default();
+    for ((ww, wh), safe, k) in cases {
+        let room = (ww - safe[0] - safe[2], wh - safe[1] - safe[3]);
+        let (w, h) = (room.0 / k, room.1 / k);
+        let controls: Vec<[f32; 4]> =
+            every_touch_control((ww, wh), safe).into_iter().map(|c| [(c[0] - safe[0]) / k, (c[1] - safe[1]) / k, (c[2] - safe[0]) / k, (c[3] - safe[1]) / k]).collect();
+        let pad = menu::touch_room::Room { window: room, frame: (w, h) };
+        let view = [0.0, 0.0, w, h];
+        for (toast, join, markers, fps, style) in [
+            (true, false, false, false, Speedometer::Digital),
+            (false, true, false, true, Speedometer::Analog),
+            (true, true, false, true, Speedometer::Digital),
+            (true, true, true, false, Speedometer::Analog),
+        ] {
+            let at = format!("{ww}x{wh} toast {toast} join {join} markers {markers} fps {fps}");
+            let g = gauges(style);
+            let mut sh = shown(&g, &[], &[], markers.then(|| panel(Pick::Slot(1), vec![], 0)));
+            (sh.offer, sh.fps, sh.join) = (None, fps, join);
+            sh.join_buttons = Buttons::of(Style::PlayStation);
+            let t = if toast { &toasting } else { &quiet };
+            let plain = ride_hud::sprites(&mut Vec::new(), 0, view, &sh, t, now);
+            let none = ride_hud::sprites_clear_of(&mut Vec::new(), 0, view, None, &sh, t, now);
+            assert_eq!(format!("{plain:?}"), format!("{none:?}"), "{at}: no pad moved the HUD");
+            // their own sprites: those drawn with them shown, beyond those drawn without them
+            let mut bare = sh.clone();
+            bare.join = false;
+            let mut without = Vec::new();
+            ride_hud::sprites_clear_of(&mut without, 0, view, Some(pad), &bare, &quiet, now);
+            let mut with = Vec::new();
+            let d = ride_hud::sprites_clear_of(&mut with, 0, view, Some(pad), &sh, t, now);
+            assert_eq!(d.camera.is_some(), toast, "{at}: the toast");
+            assert_eq!(d.join.is_some(), join, "{at}: the join cue");
+            let theirs: Vec<&Sprite> = with.iter().filter(|s| without.iter().all(|o| o.corners != s.corners)).collect();
+            assert!(!theirs.is_empty(), "{at}: nothing drawn");
+            for s in &theirs {
+                let b = bounds(std::iter::once(*s));
+                assert!(b[0] >= -0.5 && b[1] >= -0.5 && b[2] <= w + 0.5 && b[3] <= h + 0.5, "{at}: a sprite at {b:?} is off the {w}x{h} frame");
+                if let Some(c) = controls.iter().find(|c| b[0] < c[2] && c[0] < b[2] && b[1] < c[3] && c[1] < b[3]) {
+                    panic!("{at}: a toast or join cue sprite at {b:?} (toast {:?}, join {:?}) is under the pad's control at {c:?}", d.camera.as_ref().map(|l| l.rect), d.join.as_ref().map(|l| l.rect));
+                }
+            }
+            // right of the score bar, and in the top half unless stacked under the marker menu
+            for l in d.camera.iter().chain(d.join.iter()) {
+                let top_half = markers || l.rect[1] < h / 2.0;
+                assert!(l.rect[0] > d.score_bar[0] + d.score_bar[2] && top_half, "{at}: {:?} at {:?}, the score bar at {:?}", l.text, l.rect, d.score_bar);
+            }
+        }
+    }
+}
+
 /// How many of `frame`'s pixels in `r` are `colour`'s, near enough.
 fn count(frame: &Frame, r: [f32; 4], colour: [u8; 4]) -> usize {
     let (x0, y0) = (r[0].max(0.0) as usize, r[1].max(0.0) as usize);
