@@ -28,6 +28,7 @@ Prefixes: `D` disc · `R` decompilation · `C` the frame and captures · `F` ari
 
 ### Critical: flaky tests and breakages, side by side with the work below
 
+- [ ] **V152** (follow-up, critical) Release: bump the version where the project keeps it, per its versioning rules (agent-runner's: docs/SETUP.md#versions), move CHANGELOG.md's Unreleased entries under the new version heading, commit to main so the release workflow tags and publishes it. Check: the release workflow passed (gh run list) and gh release view shows the new tag
 ### Next: the buggy and monster truck fixes, side by side
 
 - [ ] **B98** The rear tire's dirt spray on the dirt bike isn't centred on the tire: it comes off to one side when riding straight (reported by eye). Find whether it's the emitter's place (RearTire_Particle01 node / EmitterOffset), the sideways throw (SideForceScale x the tire's side ratio, which may be non-zero or the wrong sign going straight), or the draw. Compare with the original: P74's capture (context/capture/p74) puts the emitter at x -0.001 in the bike's frame. Check: tests/roost_offset.rs and tests/bike_particles.rs pass, plus a new check that a straight ride's roost particles stay centred (mean x within a few hundredths of a foot of the tire), and a shot of a straight ride shows the spray centred behind the tire. | files: crates/openmx/src/particles.rs, crates/openmx/tests/roost_offset.rs, crates/openmx/tests/bike_particles.rs
