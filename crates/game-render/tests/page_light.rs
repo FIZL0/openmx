@@ -88,6 +88,7 @@ fn supercross_dirt_pages_take_no_sun_or_ambient() {
         let light = Lighting::of(scene);
         gpu.set_scene(scene);
         gpu.set_sky(None);
+        gpu.pages_unlit = true;
         gpu.set_ground_painted(&chunks, paint, [150.0, 118.0, 86.0]).unwrap();
         let texture = gpu.offscreen(w, h);
         let view = texture.create_view(&Default::default());
