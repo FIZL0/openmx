@@ -232,6 +232,16 @@ impl Riding {
         out
     }
 
+    /// [`Riding::stepped`] with the riding body's own random numbers handed to `tick` (F110): the
+    /// stream [`Riding::step`] draws from, so a body stepped by another hand after its riding entry
+    /// draws on where that entry left it.
+    pub fn stepped_with_rng<T>(&mut self, kit: &Kit, tick: impl FnOnce(&mut Actor, &mut Rng) -> T) -> T {
+        let was = self.history(kit);
+        let out = tick(&mut self.actor, &mut self.rng);
+        self.was = was;
+        out
+    }
+
     /// **The skeleton's drawn matrices a loaded body was left with** (S347b1), one per part in the
     /// file's order: what a held body's first step poses its bones at (the riding entry reads them),
     /// as the original's does from its parts' drawn matrices. A body seeded off an image has none

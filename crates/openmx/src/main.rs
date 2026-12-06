@@ -2550,7 +2550,7 @@ fn mxvatv_car_drivers(
 }
 
 /// **The MX vs. ATV golf cart's driver as SLUS-21104 holds it** (F110): the riding body
-/// ([`game_render::car::GolfDriver`], F104b) one a seat, stepped each tick off the live cart's
+/// ([`game_render::car::GolfDriver`], F104b) one per seat, stepped each tick off the live cart's
 /// request ([`game_render::car::golf_request`]) in the cart `.phy`'s five boxes, its spring pulling to
 /// `Golf_steer` at the driver's phase. On the shell's side, as the pilot's lean is: it reads the cart
 /// and writes nothing back, and the MX vs. ATV cars ride offline only, so nothing of it is rewound.
@@ -2566,8 +2566,8 @@ struct MxvatvGolf {
 
 /// The MX vs. ATV golf cart's riding driver (F110) for `car`, and a line saying what it rides on:
 /// its kit off SLUS-21104's `Rider\Anim\mrider.phy` where the car pack carries one, else MX
-/// Unleashed's (`archives`), over the riding skeleton (`ragdolled`) with SLUS-21104's centres of
-/// mass; its five boxes off the pack's `.phy`, its holds off the drawn model. `None`, with the line,
+/// Unleashed's (`archives`), over the riding skeleton (`ragdolled`) with the centres of mass
+/// F104b read off SLUS-21104's golf image ([`game_render::car::mxvatv_rider_rig`]); its five boxes off the pack's `.phy`, its holds off the drawn model. `None`, with the line,
 /// for any other car or with a piece missing: the driver keeps the plane's held clips.
 fn mxvatv_golf(
     args: &Args,
@@ -2629,15 +2629,12 @@ impl MxvatvGolf {
             if frame.0[3].w() == 0.0 {
                 continue;
             }
-            let cart = game_render::car::GolfCart {
-                frame,
-                velocity: ride.body.velocity,
-                rates: ride.body.rates,
-                phase: game_render::car::mxvatv_driver_phase(ride.state.steer_input),
-            };
+            // One phase for the request's pitch and the pose: the lean's, the phase the driver is
+            // drawn at (car +0x8d0, which SLUS-21104's request reads).
+            let (phase, _) = rig.pilot_lean.weights();
+            let cart = game_render::car::GolfCart { frame, velocity: ride.body.velocity, rates: ride.body.rates, phase: F(phase) };
             let r = game_render::car::golf_request(&cart, &self.holds);
             let name = game_render::car::bind_mxvatv_steer(body, car.machine, &self.clip);
-            let (phase, _) = rig.pilot_lean.weights();
             let Some(posed) = game_render::car::golf_driver_posed(body, doll, &name, phase) else { continue };
             let mut floor = game_sim::world::Flat { y: F(-1.0e4), ..Default::default() };
             let driver = slot.get_or_insert_with(|| game_render::car::GolfDriver::new(&self.kit));

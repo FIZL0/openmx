@@ -808,9 +808,6 @@ pub fn golf_driver_palette(
 /// (`game_sim::ragdoll::GOLF_BOX_PARTS`), all in the request's frame and carried by the hold velocity.
 pub struct GolfDriver {
     pub riding: game_sim::ragdoll_riding::Riding,
-    /// The body's own random numbers (F110), kept from tick to tick as the riding body's are
-    /// (`Riding`'s own is not reachable from here), not a fresh stream each tick.
-    rng: game_sim::rng::Rng,
     /// The main part's rest as the last tick's skeleton had it (B42, F110): what this tick's main
     /// bone is set with, as `Riding::step` sets it.
     main_rest: Option<ps2_float::Vf>,
@@ -820,7 +817,7 @@ impl GolfDriver {
     pub fn new(kit: &game_sim::ragdoll_ride::Kit) -> GolfDriver {
         let mut riding = game_sim::ragdoll_riding::Riding::new(kit);
         riding.actor.foot_points = GOLF_FOOT_POINTS;
-        GolfDriver { riding, rng: game_sim::rng::Rng::new(), main_rest: None }
+        GolfDriver { riding, main_rest: None }
     }
 
     /// **One tick**: the first poses the bones where `posed` has them under the request's frame and
@@ -861,16 +858,26 @@ impl GolfDriver {
             *p = start.position;
         }
         let skeleton = game_sim::ragdoll_body::Skeleton { points, rests, main_rest };
-        let rng = &mut self.rng;
-        self.riding.stepped(kit, |actor| {
-            actor.mode(dt, r, &skeleton, &kit.wrecks, &mut *world, rng, &mut game_sim::ragdoll_body::Nothing);
+        // As the actor's own update (`Actor::tick`, F110): the look clocks, the mode machine while the
+        // request is live, the physics, then the tail's impact. The riding body's own random numbers,
+        // where its riding entry left them. (The request carries no effect or fade.)
+        self.riding.stepped_with_rng(kit, |actor, rng| {
+            actor.look.tick(dt);
+            if r.live {
+                actor.mode(dt, r, &skeleton, &kit.wrecks, &mut *world, rng, &mut game_sim::ragdoll_body::Nothing);
+            } else {
+                actor.placed = false;
+            }
+            let tail = |actor: &mut game_sim::ragdoll_body::Actor| {
+                actor.impact = if actor.touching { game_sim::ragdoll_body::impact(&actor.contacts) } else { UNIT_W };
+            };
             // As the actor's own physics: a repose tick runs the outside pose (none here) and clears it.
             if actor.repose {
                 actor.repose = false;
-                return;
+                return tail(actor);
             }
             if !(actor.placed && actor.active) {
-                return;
+                return tail(actor);
             }
             // A riding re-entry puts back MX Unleashed's world: SLUS-21104's every tick.
             actor.ragdoll.world = GOLF_RIDE_WORLD;
@@ -902,6 +909,7 @@ impl GolfDriver {
             for b in &mut actor.ragdoll.bones {
                 b.body.quat = game_sim::ragdoll_ride::node_of(b.body.position, b.body.quat, UNIT_W).1;
             }
+            tail(actor);
         });
     }
 }

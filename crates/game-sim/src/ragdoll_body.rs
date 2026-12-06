@@ -195,7 +195,8 @@ pub struct Look {
 }
 
 impl Look {
-    fn tick(&mut self, dt: F) {
+    /// One tick of both clocks (public since F110: the golf cart's driver runs its own update).
+    pub fn tick(&mut self, dt: F) {
         let rate: [F; 2] = std::array::from_fn(|k| (if self.on[k] { self.fast[k] } else { self.slow[k] }) * dt);
         for (k, r) in rate.into_iter().enumerate() {
             let d = fpu::min(fpu::max(fpu::sub(self.target[k].0, self.at[k].0), fpu::neg(r.0)), r.0);

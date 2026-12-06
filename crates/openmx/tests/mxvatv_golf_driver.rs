@@ -176,6 +176,9 @@ fn mxvatv_golf_driver_stays_in_the_seat_on_a_moving_steering_cart() {
     let mut driver = car::GolfDriver::new(&ride_kit);
     let (mut at, mut yaw) = (start.frame.0[3], 0.0f32);
     let (mut worst_pelvis, mut worst_limb) = (0.0f32, 0.0f32);
+    // The wrists, then the ankles.
+    const LIMBS: [usize; 4] = [11, 15, 18, 21];
+    let mut own: Vec<usize> = Vec::new();
     for t in 0..360 {
         // At rest for two seconds, then off at 30 ft/s with the wheel swept a full turn each way
         // every four seconds, the cart yawing with it.
@@ -212,13 +215,26 @@ fn mxvatv_golf_driver_stays_in_the_seat_on_a_moving_steering_cart() {
         worst_pelvis = worst_pelvis.max(off);
         // The wrists and ankles (bones 11, 15, 18, 21) each near a hold, as the image has them
         // (0.12-0.33 ft at rest, `mxvatv_car_driver_seat.rs`).
-        for k in [11usize, 15, 18, 21] {
-            let near = holds.iter().map(|h| p(k).sub(game_render::v3(h.x(), h.y(), h.z())).len()).fold(f32::MAX, f32::min);
-            worst_limb = worst_limb.max(near);
+        // Each against its own hold: the first tick looked at picks it (the nearest), and the wrists
+        // must pick the two hand holds and the ankles the two foot holds, one each.
+        let hold = |i: usize| game_render::v3(holds[i].x(), holds[i].y(), holds[i].z());
+        if own.is_empty() {
+            for k in LIMBS {
+                let near = (0..4).min_by(|&a, &b| p(k).sub(hold(a)).len().total_cmp(&p(k).sub(hold(b)).len())).unwrap();
+                own.push(near);
+            }
+            println!("golf driver: bones {LIMBS:?} hold {:?}", own.iter().map(|&i| car::GOLF_HOLDS[i]).collect::<Vec<_>>());
+            let (mut hands, mut feet) = ([own[0], own[1]], [own[2], own[3]]);
+            hands.sort();
+            feet.sort();
+            assert_eq!((hands, feet), ([0, 1], [2, 3]), "the wrists on the hand holds and the ankles on the foot holds, one each");
+        }
+        for (&k, &i) in LIMBS.iter().zip(&own) {
+            worst_limb = worst_limb.max(p(k).sub(hold(i)).len());
         }
         assert!(off.is_finite() && worst_limb.is_finite(), "tick {t}: the driver blew up");
     }
-    println!("golf driver, moving and steering: the pelvis at most {worst_pelvis:.3} ft out of its box, a wrist or ankle at most {worst_limb:.3} ft off its hold");
+    println!("golf driver, moving and steering: the pelvis at most {worst_pelvis:.3} ft out of its box, a wrist or ankle at most {worst_limb:.3} ft off its own hold");
     // Measured: 0.001 ft and 0.371 ft; the image at rest has its wrists up to 0.33 ft off.
     assert!(worst_pelvis < 0.05, "the pelvis left its box by {worst_pelvis} ft");
     assert!(worst_limb < 0.45, "a wrist or ankle is {worst_limb} ft off its hold");

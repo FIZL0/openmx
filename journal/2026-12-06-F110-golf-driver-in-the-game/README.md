@@ -5,7 +5,10 @@ Result: done. In the game, the MX vs. ATV golf cart's driver now runs on SLUS-21
 ## What I did
 
 - `crates/game-render/src/car.rs`:
-  - `GolfDriver` keeps its own rng. Before, it made a fresh one each tick.
+  - `GolfDriver` no longer keeps its own rng. It draws on the riding body's rng through a new `Riding::stepped_with_rng` in game-sim's `ragdoll_riding.rs`, so after the riding entry it continues the same stream.
+  - `GolfDriver` runs the look clocks each tick (`Look::tick`, now public in `ragdoll_body.rs`).
+  - `GolfDriver` skips the mode machine when the request is not live (body unplaced), as `Actor::tick` does.
+  - `GolfDriver` sets the tail's impact each tick.
   - `GolfDriver` keeps the last tick's main rest. Before, it used this tick's (F104b review, B42).
   - New `GOLF_BOXES` and `golf_boxes(phy)`: reads the cart's five `[Animation]` boxes from its `.phy`.
   - New `GOLF_HOLDS` and `golf_holds(model)`: reads `Dummy_Hand_L`, `Dummy_Hand_R`, `Dummy_Foot_L` and `Dummy_Foot_R` off the cart model.
@@ -14,6 +17,7 @@ Result: done. In the game, the MX vs. ATV golf cart's driver now runs on SLUS-21
   - New `MxvatvGolf`: holds the kit, the `Golf_steer` clip, the five boxes, the holds and one `GolfDriver` per seat.
   - `mxvatv_golf()` builds it for the golf cart only. It prints which `mrider.phy` it rides on.
   - `MxvatvGolf::step` runs each simulated tick, after the pilot's lean.
+  - The request's pitch and pose use the pilot lean's phase (car `+0x8d0`), the phase the driver is drawn at. Before, the raw steer phase fed the request.
   - `mxvatv_car_drivers` draws the driver off the body's nodes once it is placed. Until then it keeps the held path.
   - One-time log line: "P1's driver is placed in the cart, drawn off the riding body".
 - `crates/openmx/src/main/ride.rs`: three hooks. Build, step each tick, and pass to the draw.
@@ -40,7 +44,8 @@ Result: done. In the game, the MX vs. ATV golf cart's driver now runs on SLUS-21
   - The five boxes match the cart's own copy at `+0x1640` within 1e-6.
 - Moving and steering cart (360 ticks, 30 ft/s, steer swinging, yaw rate 0.6 × steer):
   - Pelvis is at most 0.001 ft out of its box.
-  - Wrists and ankles are at most 0.371 ft off the nearest hold. The image at rest has them up to 0.33 ft off.
+  - Each limb is checked against its own hold. Bone 11 holds Dummy_Hand_L, bone 15 Dummy_Hand_R, bone 18 Dummy_Foot_L, bone 21 Dummy_Foot_R.
+  - Worst is still 0.371 ft. The image at rest has them up to 0.33 ft off.
   - Limits: 0.05 ft for the pelvis, 0.45 ft for the hands and feet.
 - `mxvatv_car_driver_seat.rs` stays green. F104b's settle is still 0.0054 ft worst (bone 7) at ticks 60–240, with the rng and main-rest change.
 - Headless shell shot:
@@ -54,12 +59,25 @@ Result: done. In the game, the MX vs. ATV golf cart's driver now runs on SLUS-21
 - First box check compared PelvisBox to the decimal literal 4.15 bit for bit. The `.phy` parse is one bit off the literal. The test now compares to the cart's own copy within 1e-6.
 - `--camera` with track preset names does not move the car's camera. I used `--shot-pose` instead.
 
-## Left as F104b had it
+## Still open
 
-- Look clocks are skipped. The request says `looking = true`.
-- `r.live` and the tail (touching, impact, main) are not run.
-- The first tick runs `Riding::step` with one box at rate 25.
-- The 18 centres of mass are read off the golf image, not SLUS-21104's rider model.
+- Look clocks, live and the tail now run.
+- Still left:
+  - The first tick runs `Riding::step` with the pelvis box alone. Filed as F112.
+  - The 18 centres of mass come off the golf image, not SLUS-21104's rider model. Filed as F112.
+  - SLUS-21104's `mrider.phy` in the pack is filed as F111.
+
+## Review
+
+- The spec review asked for the sim side (snapshot, MAGIC). I kept the driver on the draw side on purpose: cars are offline only, and the driver writes nothing back.
+- Fixed from review:
+  - The rng.
+  - The look clocks.
+  - `live`.
+  - The tail.
+  - One phase.
+  - The per-limb check.
+  - A doc line that wrongly said the centres of mass were SLUS-21104's.
 
 ## Not verified
 
