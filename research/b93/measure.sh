@@ -3,6 +3,9 @@
 # pose (research/b87/pose.py). The shot is first box-resized to the PS2's 640x448, so a PCSX2 shot at
 # display size and a port shot at any size are measured on the same grid. Patches are in 640x448 pixels.
 #
+# crowd_up_c reaches down into the upper tier's bright seat edge (rows 66-74), so its sd is mostly that
+# edge, not speckle (B100); crowd_up_in is the same width over the crowd alone.
+#
 # usage: research/b93/measure.sh SHOT.png
 img="$1"
 small="${img%.png}.640.png"
@@ -20,4 +23,5 @@ dirt_far 100 8 340 128
 crowd_low_l 100 10 10 92
 crowd_low_c 60 12 335 92
 crowd_up_c 140 12 250 60
+crowd_up_in 140 12 250 53
 EOF
