@@ -7800,6 +7800,16 @@ async fn ride(mut args: Args, shell: Option<&mut Shell>) -> Result<Leave, String
                             ghosts.extend(quad_draw::actors(look, &assets, &wheels, &ghost, at, MARKER_ALPHA, &mut gpu_poses));
                         }
                     }
+                    // The helicopter's are faint helicopters of its own livery (F107), rotor at its
+                    // kept angle.
+                    if let Some(heli) = seat.garage.heli_up()
+                        && let Some(drawn) = vehicle::own_flier(&kiowa_drawn, heli.flier)
+                    {
+                        for h in marks.clone().filter_map(|m| m.heli()) {
+                            let (at, rotor) = marked_heli_at(h);
+                            ghosts.extend(kiowa_draw::actors(drawn, &assets, &rotor, at, MARKER_ALPHA, &mut gpu_poses));
+                        }
+                    }
                     // MX vs. ATV's car's are faint cars of the machine up (F103a).
                     if let (Some(car), Some(drawn)) = (seat.garage.mxvatv_car_up(), mxvatv_car_model.as_ref()) {
                         for (machine, r) in marks.filter_map(|m| m.mxvatv_car()) {
@@ -8405,7 +8415,7 @@ async fn ride(mut args: Args, shell: Option<&mut Shell>) -> Result<Leave, String
             // draws them (P402): dissolved by the trees' pattern, the software path having no blend.
             tris += soft_car_ghosts(target, &world.seats[v], v, online.is_none() || v == 0, &car_models, &mut assets, camera, &light, soft_wrap);
             // And its quad's and MX vs. ATV car's markers (F103a), the same way.
-            let soft_looks = SoftLooks { quads: &quad_looks, mxvatv_car: mxvatv_car_model.as_ref() };
+            let soft_looks = SoftLooks { quads: &quad_looks, mxvatv_car: mxvatv_car_model.as_ref(), kiowas: &kiowa_drawn };
             tris += soft_machine_ghosts(target, &world.seats[v], v, online.is_none() || v == 0, soft_looks, &mut assets, camera, &light, soft_wrap);
             // The plane's particles (P62), after the models and before the overlay, as the GPU draws
             // them, two triangles a square in the count.
@@ -9012,15 +9022,24 @@ fn soft_car_ghosts(
     tris
 }
 
-/// The looks [`soft_machine_ghosts`] draws the quad's and MX vs. ATV car's markers in: the loaded
-/// quads, and the car model, if any.
+/// Where and how a helicopter's marker is drawn (F107, [`vehicle::marked_heli`]): its matrix as the
+/// draw's, and its rotor.
+fn marked_heli_at(mark: &game_sim::markers::Heli) -> (M4, Rotor) {
+    let (m, (angle, blades, wrecked)) = vehicle::marked_heli(mark);
+    let row = |r: Vf, w: f32| [r.x(), r.y(), r.z(), w];
+    (M4([row(m.0[0], 0.0), row(m.0[1], 0.0), row(m.0[2], 0.0), row(m.0[3], 1.0)]), Rotor { angle, blades, wrecked })
+}
+
+/// The looks [`soft_machine_ghosts`] draws the quad's, MX vs. ATV car's and the helicopter's
+/// markers in: the loaded quads, the car model, if any, and the helicopters.
 #[derive(Clone, Copy)]
 struct SoftLooks<'a> {
     quads: &'a [(String, quad_draw::Look)],
     mxvatv_car: Option<&'a game_render::car::Car>,
+    kiowas: &'a [Kiowa],
 }
 
-/// A view's own player's quad or MX vs. ATV car markers on the software path (F103a), as
+/// A view's own player's quad, MX vs. ATV car or helicopter (F107) markers on the software path (F103a), as
 /// [`soft_car_ghosts`] draws a car's: each a faint copy of the machine up where it was put down,
 /// dissolved by the trees' pattern. A marker of another of MX vs. ATV's five cars is not drawn,
 /// its model not loaded. The triangles drawn.
@@ -9060,6 +9079,16 @@ fn soft_machine_ghosts(
             let tires = mxvatv_car_draw::tires(&ghost);
             let (name, at) = car_draw::skinned(drawn, &copy, assets, &tires, at);
             parts.push((name.to_string(), at));
+        }
+    }
+    // The helicopter's (F107), each skinned by its kept rotor into a copy of its own.
+    if let Some(heli) = seat.garage.heli_up()
+        && let Some(drawn) = vehicle::own_flier(looks.kiowas, heli.flier)
+    {
+        for (k, h) in seat.sim.markers.slots.iter().flatten().filter_map(|m| m.heli()).enumerate() {
+            let (at, rotor) = marked_heli_at(h);
+            let copy = format!("kiowa_marker@seat{v}#{k}");
+            parts.extend(kiowa_draw::skinned(drawn, &copy, assets, &rotor, at).into_iter().map(|(n, at)| (n.to_string(), at)));
         }
     }
     let mut tris = 0;

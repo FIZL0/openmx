@@ -2443,3 +2443,111 @@ fn the_dpad_drives_no_quad_or_mxvatv_car_while_the_markers_are_on() {
         }
     }
 }
+
+// ---------------------------------------------------------------------------------------------------
+// F107: the helicopter's own markers, on the same d-pad, through the shell's pass.
+// ---------------------------------------------------------------------------------------------------
+
+/// The disc's Kiowa (`kiowa.phy` with `kiowam.col`'s rays), its bay `bay`, or `None` without a disc.
+fn the_kiowa(bay: Option<Spawn>) -> Option<vehicle::KiowaRide> {
+    let res = machines()?;
+    let phy = res.read_suffix(game_sim::kiowa::KIOWA_PHY).expect("kiowa.phy");
+    let col = res.read_suffix(game_sim::kiowa::KIOWA_RAYS).expect("kiowam.col");
+    Some(vehicle::KiowaRide::new(&phy, 0, bay).with_rays(&col))
+}
+
+/// [`on_the_bike`] with `heli` taken at `at` and up.
+fn in_the_kiowa(heli: &vehicle::KiowaRide, at: &Spot) -> (Sim, Garage) {
+    let (sim, mut garage) = on_the_bike();
+    let mut heli = heli.clone();
+    heli.take(at, &mut Flat::default()).expect("the floor under the helicopter");
+    garage.heli = Some(heli);
+    garage.up = Kind::Kiowa;
+    (sim, garage)
+}
+
+/// The flown helicopter's whole state as the snapshot codec writes it (its ray probe left out).
+fn heli_bytes(garage: &Garage) -> Vec<u8> {
+    game_sim::snapshot::heli_bytes(&garage.heli_up().and_then(|h| h.kept()).expect("the helicopter is out"))
+}
+
+/// F107: every d-pad press in the helicopter does what it does on the bike: the same script through
+/// the shell's pass fires the same things on the same passes, in the helicopter's own set.
+#[test]
+fn each_dpad_press_in_the_kiowa_does_what_it_does_on_the_bike() {
+    let Some(heli) = the_kiowa(None) else { return };
+    let (mut sim, mut garage) = on_the_bike();
+    let bike = the_script(&mut sim, &mut garage);
+    let (mut sim, mut garage) = in_the_kiowa(&heli, &start());
+    let got = the_script(&mut sim, &mut garage);
+    assert_eq!(fired(&got), fired(&bike), "not what the bike did, on the passes it did it");
+    assert_eq!(sim.markers.on, markers::Vehicle::Kiowa, "not its own set");
+    assert_eq!(vehicle::markers_of(Kind::Kiowa), markers::Vehicle::Kiowa);
+}
+
+/// F107: a helicopter's marker is the whole helicopter, in its own set. Down keeps it as the pass
+/// left it; flown on, Up puts it back bit for bit. The set goes to its own file and back. Up on the
+/// spawn stands a fresh one at rest in its bay.
+#[test]
+fn a_kiowa_marker_puts_the_helicopter_back_and_the_spawn_stands_it_in_its_bay() {
+    let bay = Spawn { at: Vf::new(60.0, 0.0, -40.0, 1.0), facing: Vf::new(1.0, 0.0, 0.0, 0.0) };
+    let Some(heli) = the_kiowa(Some(bay)) else { return };
+    let (mut sim, mut garage) = in_the_kiowa(&heli, &start());
+    assert!(garage.has_home(&sim, 0), "the bay is not its start");
+    let fresh = heli_bytes(&garage);
+    for _ in 0..30 {
+        pass(&mut sim, &mut garage, Report::from_buttons(GAS));
+    }
+    assert_eq!(hold_pass(&mut sim, &mut garage, GAS | Control::Down.mask()), Some(Did::Placed(0)));
+    let kept = heli_bytes(&garage);
+    assert_ne!(kept, fresh, "the helicopter never moved");
+    let mark = sim.markers.slots[0].as_deref().expect("a marker in slot 1");
+    assert_eq!(mark.vehicle(), markers::Vehicle::Kiowa);
+    assert!(mark.heli().map(game_sim::snapshot::heli_bytes) == Some(kept.clone()), "the marker is not the helicopter as the pass left it");
+    assert!(!sim.markers.any_on(markers::Vehicle::Bike), "its marker went in the bike's set");
+
+    // The file: its own, and back as it was.
+    let named = saved_markers::names("race125p").into_iter().find(|(v, _)| *v == markers::Vehicle::Kiowa).unwrap().1;
+    assert_eq!(named, markers::KIOWA);
+    let back = markers::Markers::from_file(&sim.markers.set_file(markers::Vehicle::Kiowa, named), named).expect("the file reads");
+    let read = back.slots_of(markers::Vehicle::Kiowa).and_then(|s| s[0].as_deref()).and_then(|m| m.heli()).map(game_sim::snapshot::heli_bytes);
+    assert!(read == Some(kept.clone()), "the file did not read back the marker");
+
+    for _ in 0..30 {
+        pass(&mut sim, &mut garage, Report::from_buttons(GAS));
+    }
+    assert!(heli_bytes(&garage) != kept, "it did not fly on");
+    assert_eq!(hold_pass(&mut sim, &mut garage, Control::Up.mask()), Some(Did::Teleported(Pick::Slot(0))));
+    assert!(heli_bytes(&garage) == kept, "Up did not put it back as it was kept");
+
+    // Left onto the spawn, Up: a fresh one in its bay, at rest.
+    pass(&mut sim, &mut garage, Report::from_buttons(Control::Left.mask()));
+    pass(&mut sim, &mut garage, Report::from_buttons(0));
+    assert_eq!(hold_pass(&mut sim, &mut garage, Control::Up.mask()), Some(Did::Teleported(Pick::Spawn)));
+    let (_, in_bay) = in_the_kiowa(&heli, &Spot::still(bay.at, bay.facing, Vf::new(0.0, 1.0, 0.0, 0.0)));
+    assert!(heli_bytes(&garage) == heli_bytes(&in_bay), "not the helicopter its bay stands");
+    let (at, _) = garage.heli_up().and_then(|h| h.place()).expect("a place");
+    assert!((at.x() - 60.0).abs() < 2.0 && (at.z() + 40.0).abs() < 2.0, "not in its bay: {at:?}");
+}
+
+/// F107: with the markers on, the d-pad flies nothing (the stick alone does); off, it flies the
+/// helicopter as the original's does.
+#[test]
+fn the_dpad_flies_no_kiowa_while_the_markers_are_on() {
+    let Some(heli) = the_kiowa(None) else { return };
+    let fly = |markers_on: bool, buttons: u16| {
+        let (mut sim, mut garage) = in_the_kiowa(&heli, &start());
+        let mut world = Flat::default();
+        for _ in 0..40 {
+            let spots = [garage.spot(&sim, &mut world)];
+            let controls = vehicle::hands(sim.poll(DT, &[Report::from_buttons(buttons), Report::missing()]), markers_on);
+            garage.pass_marked(&mut sim, DT, &controls, 0, &spots, &mut world, markers_on);
+        }
+        heli_bytes(&garage)
+    };
+    for side in [Control::Left, Control::Right, Control::Up, Control::Down] {
+        assert!(fly(true, GAS | side.mask()) == fly(true, GAS), "{side:?} flew the helicopter with the markers on");
+    }
+    let off = [Control::Left, Control::Right, Control::Up, Control::Down].into_iter().filter(|s| fly(false, GAS | s.mask()) != fly(false, GAS)).count();
+    assert!(off > 0, "markers off, the d-pad flew nothing");
+}
