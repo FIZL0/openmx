@@ -27,6 +27,9 @@
 //! its limbs on the Dummy nodes (`mxvatv_golf_cart_asks_for_a_held_driver_in_five_boxes_...`), which
 //! SLUS-21104's rider update (atv 0x004ef320) poses with its rider body, not a clip; with no port of
 //! that body yet, the golf cart's bones stay unproved.
+//!
+//! F104 found that body is MX Unleashed's riding body with five box constraints where MXU has one,
+//! and that the image holds it settled (`mxvatv_golf_driver_is_the_riding_body_with_five_boxes_...`).
 
 use game_render::car;
 use game_render::disc::{Disc, Res};
@@ -235,6 +238,89 @@ fn mxvatv_golf_cart_asks_for_a_held_driver_in_five_boxes_as_slus_21104_does() {
         assert!(near < 0.4, "golf: bone {k} is {near} ft from the nearest limb target");
     }
     println!("golf: mode 1 and five boxes, as SLUS-21104's request leaves them");
+}
+
+/// F104: the golf cart's driver, the rider body actor on MD39a's golf image (its update is atv
+/// 0x004f1790, MX Unleashed's boot 0x0024e640 with every field 0x110 lower).
+const GOLF_ACTOR: u32 = 0x0131_6370;
+
+/// The part each of the five boxes holds, in the request's order (pelvis, head, upper torso, right
+/// shoulder, left shoulder), as `mrider.phy`'s part numbers less one.
+const GOLF_BOX_PARTS: [u32; 5] = [0, 3, 2, 4, 8];
+
+#[test]
+fn mxvatv_golf_driver_is_the_riding_body_with_five_boxes_settled_in_the_image() {
+    // F104 checked what B77 left open. SLUS-21104's rider body is MX Unleashed's riding body:
+    //
+    // - its actor update (atv 0x004f1790) is MXU's (boot 0x0024e640) word for word but for field
+    //   offsets: the look clocks, then the mode machine (atv 0x004ef320, MXU 0x0024c7e0) only while
+    //   the request's word +8 is set, then the physics update (atv 0x00505d50, MXU 0x0030f6e0). So the
+    //   request's "mode word" (car +0x738, the request being car +0x730) is MXU's live word: the other
+    //   cars' drivers have no riding body at all, the golf cart's has one;
+    // - where MXU's actor builds one box constraint on the main bone (`ragdoll::BikeBox`), SLUS-21104's
+    //   (atv 0x004ecc70..0x004ece94) builds five of the same class (init atv 0x00499e00: frame +0x60,
+    //   centre +0x90, half-size +0x94, carried +0x98, body +0x9c), each on a part's body: Pelvis, Head,
+    //   UprTorso, ShoulderR, ShoulderL, the boxes the mode machine copies off the request each tick.
+    //
+    // And the image holds that body settled: SLUS-21104's own actor update, run 60 more ticks on it in
+    // the interpreter, moves no part's node more than a few thousandths of a foot. So a port's body
+    // settled in the golf cart is what the image's 22 bones are to be proved against.
+    let kit = match Kit::load() {
+        Ok(k) => k,
+        Err(why) => return skip(&why),
+    };
+    let images = kit.ctx("mxvatv-ps2/md39a");
+    let phys = kit.ctx("mxvatv-ps2/md39/phy");
+    let path = images.join(format!("golf.ee{}", ".bin"));
+    if !path.exists() || !phys.join("golfcart.phy").exists() {
+        return skip(&format!("no MD39a golf image in {} (or no .phy in {})", images.display(), phys.display()));
+    }
+    let mut ee = ps2_oracle::Ee::from_ram(&path).unwrap_or_else(|e| panic!("{e}"));
+    let golf = CASES.iter().find(|c| c.machine == MxvatvMachine::GolfCart).unwrap();
+    let (a, c) = (GOLF_ACTOR, golf.car as u32);
+    let request = ee.u32_at(a + 0x378);
+    assert_eq!(request, c + 0x730, "golf: the actor's request is the cart's");
+    assert_eq!(ee.u32_at(request + 8), 1, "golf: the request's live word is the mode word car +0x738");
+
+    let text = String::from_utf8_lossy(&std::fs::read(phys.join("golfcart.phy")).unwrap()).into_owned();
+    let parts = ee.u32_at(a + 0x2a4);
+    for (k, (key, part)) in GOLF_BOXES.iter().zip(GOLF_BOX_PARTS).enumerate() {
+        let k = k as u32;
+        let box_ = ee.u32_at(a + 0x578 + 4 * k);
+        let (centre, half) = (a + 0x430 + 0x20 * k, a + 0x440 + 0x20 * k);
+        assert_eq!([ee.u32_at(box_ + 0x90), ee.u32_at(box_ + 0x94)], [centre, half], "golf: box {k} ({key}) reads the actor's copy");
+        assert_eq!(ee.u32_at(box_ + 0x9c), ee.u32_at(parts + 0xb0 * part + 0xa4), "golf: box {k} ({key}) holds part {part}'s body");
+        for (at, side) in [(centre, "Position"), (half, "Size")] {
+            let got = game_render::v3(ee.f32_at(at), ee.f32_at(at + 4), ee.f32_at(at + 8));
+            let want = phy_v3(&text, &format!("{key}{side}"));
+            assert!(got.sub(want).len() < 1e-6, "golf: the actor's {key}{side} {got:?} is the .phy's {want:?}");
+        }
+    }
+
+    // Every syscall stub answers its first argument (thread id 1), as `mxvatv_bike_ride.rs` hooks them.
+    for at in (0x0010_0000..0x0054_0000u32).step_by(4) {
+        if ee.u32_at(at) >> 16 == 0x2403 && ee.u32_at(at + 4) == 0x0000_000c && ee.u32_at(at + 8) == 0x03e0_0008 {
+            let n = ee.u32_at(at) & 0xffff;
+            ee.hooks.insert(at, Box::new(move |ee: &mut ps2_oracle::Ee| {
+                let v = if n == 0x2f { 1 } else { ee.r(4) };
+                ee.set(2, v);
+            }));
+        }
+    }
+    let node = |ee: &ps2_oracle::Ee, k: u32| {
+        let n = ee.u32_at(parts + 0xb0 * k + 0xa0);
+        game_render::v3(ee.f32_at(n + 0x60), ee.f32_at(n + 0x64), ee.f32_at(n + 0x68))
+    };
+    let before: Vec<V3> = (0..18).map(|k| node(&ee, k)).collect();
+    let dt = f32::from_bits(0x3d08_850a);
+    let mut worst = 0.0f32;
+    for _ in 0..60 {
+        ee.call(0x004f_1790, &[u64::from(a)], &[dt], 50_000_000);
+        worst = (0..18).map(|k| node(&ee, k as u32).sub(before[k]).len()).fold(worst, f32::max);
+    }
+    println!("golf: SLUS-21104's own update moves the settled body's part nodes at most {worst:.5} ft in 60 ticks");
+    assert!(worst > 0.0, "golf: the body was stepped");
+    assert!(worst < 0.005, "golf: the image's body is settled (a part node moved {worst} ft)");
 }
 
 /// SLUS-21104's driver request for each car (its class's), which writes the phase.
