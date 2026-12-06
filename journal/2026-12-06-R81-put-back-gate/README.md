@@ -7,11 +7,13 @@ Result: fixed. Both questions are answered from the disassembly (SLUS-20767, boo
 - The object is the gate the rider just crossed: a checkpoint gate or the finish line.
 - Record `+0x90` = gate centre (gate `+0x40`).
 - Record `+0xa0` = gate forward direction (gate `+0x50`).
+- This record belongs to MachineRace. It is not shown to drive a motocross race's put-back (see below).
 - The lift `bike+0x13a0` is 0.0.
   - Only three accesses exist in the whole disassembly.
   - The bike constructor stores zero (`0x27a6f8`, `$f1` from `mtc1 $zero` at `0x27a634`).
   - Loads at `0x27db54` (message 4) and `0x27ebc4` (`FUN_0027e9d0`).
   - No address of `+0x13a0` is taken with `addiu`.
+  - This does not rule out a block copy or a write by computed offset.
 
 ## How it was read
 
@@ -29,7 +31,7 @@ Result: fixed. Both questions are answered from the disassembly (SLUS-20767, boo
   - `+0x60` width axis.
   - `+0x70` width.
   - `+0x74` height.
-- `FUN_003a4210` acts only when progress record `+8` has bit 4.
+- `FUN_003a4210` acts only when progress record `+8` has flag `0x4` set.
   - It writes the same gate spot and facing into every record in activity `+0x1c4` with `+0x6c` set.
   - It re-aims them at the next gate.
 
@@ -74,4 +76,4 @@ Result: fixed. Both questions are answered from the disassembly (SLUS-20767, boo
 - Who reads the record spot in MachineRace, whose mode word is 1.
 - `FUN_003a7f80` (called by `FUN_0027b9f0`) was only glanced at. It did not appear to write the saved pose.
 
-Next: F109 should match `FUN_0027e9d0`'s saved pose. Then compare with PCSX2 by riding off sx01 and reading `bike+0x3b0`.
+Next: F109 should match `FUN_0027e9d0`'s saved pose. Then compare with PCSX2 by riding off sx01 and reading `bike+0x3b0` and the lift `bike+0x13a0`.
