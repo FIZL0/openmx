@@ -327,6 +327,9 @@ impl<'a> Ground<'a> {
                         lit[k] = match (&self.paint, baked) {
                             (Some(_), true) => 1.0,
                             (Some(_), false) => sunlit,
+                            // A supercross stadium's pages unlit, as the original draws them
+                            // and the GPU does ([`Ground::stadium`], B94, B96).
+                            (None, _) if paged && self.stadium => 1.0,
                             (None, _) if paged => sunlit,
                             (None, _) => sunlit * DIRT[k] / 255.0,
                         };

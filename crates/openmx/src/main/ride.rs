@@ -218,7 +218,9 @@ async fn ride(mut args: Args, shell: Option<&mut Shell>) -> Result<Leave, String
     let ground = Ground::new(track::Terrain::parse(&terrain_bytes).map_err(|e| format!("{}: {e}", place.terrain_file))?, &place.terrain);
     // Its splat, or with none its terrain's own pages, as MX vs. ATV draws its maps (MD4): a mod
     // track's, and the disc's supercross stadiums' and nationals' (P337).
-    let ground = ground.dressed(&archives, &stem, &ini::text(&scn_bytes));
+    let mut ground = ground.dressed(&archives, &stem, &ini::text(&scn_bytes));
+    // A world's tiles keep their light on both renderers (B94, B96).
+    ground.stadium &= world_mod.is_none();
     if let Some(p) = &ground.pages {
         let paged = p.page_of.iter().filter(|p| p.is_some()).count();
         let detail = if p.detail.is_some() { "with" } else { "without" };
