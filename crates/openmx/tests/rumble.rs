@@ -173,10 +173,9 @@ fn a_held_wreck_asks_once_not_every_frame() {
 /// userspace or Bluetooth one may) does not time the effect's replay length, is told to play the
 /// wreck's rumble and, at the first read of the pad past its second, to stop; not at a read before.
 /// Before B83 the stop came only when the pad was let go. Needs `/dev/uinput` writable and the new
-/// node's event device readable; run by hand: `--ignored a_wreck_rumble_stops_on_a_uinput_pad`.
+/// node's event device readable: without them it says so and passes.
 #[cfg(target_os = "linux")]
 #[test]
-#[ignore]
 fn a_wreck_rumble_stops_on_a_uinput_pad() {
     use evdev::uinput::VirtualDevice;
     use evdev::{AbsInfo, AbsoluteAxisCode, AttributeSet, EventSummary, FFEffectCode, KeyCode, UInputCode, UinputAbsSetup};
@@ -188,8 +187,11 @@ fn a_wreck_rumble_stops_on_a_uinput_pad() {
     keys.insert(KeyCode::BTN_EAST);
     // a stick as well, or udev does not call it a joystick and the node is root's alone
     let stick = |code| UinputAbsSetup::new(code, AbsInfo::new(0, -32768, 32767, 0, 0, 0));
-    let mut pad = VirtualDevice::builder()
-        .unwrap()
+    let Ok(builder) = VirtualDevice::builder() else {
+        eprintln!("skipped: /dev/uinput is not writable here");
+        return;
+    };
+    let mut pad = builder
         .name("openmx rumble stop test")
         .with_keys(&keys)
         .unwrap()
@@ -207,62 +209,69 @@ fn a_wreck_rumble_stops_on_a_uinput_pad() {
     // the js node's sysfs entry, as the shell finds the event node beside it
     let sys = std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("rumble-stop-{}", std::process::id()));
     std::fs::create_dir_all(sys.join("js9").join("device").join(&name)).unwrap();
-    let (read_early, early) = std::sync::mpsc::channel();
     // The shell's side: the wreck's ask at 0 s on its clock, a read at 0.5 s, a read at 1 s, and
     // the pad let go a while after (its erase ends the watch below).
+    // udev makes the node and its permissions a moment after the device: five seconds' tries.
     let shell = std::thread::spawn(move || {
-        let mut pads = (0..40)
-            .find_map(|_| {
-                pad::Pads::motor_only(node.parent().unwrap(), &sys, "js9").or_else(|| {
-                    std::thread::sleep(Duration::from_millis(50));
-                    None
-                })
+        let mut pads = (0..100).find_map(|_| {
+            pad::Pads::motor_only(node.parent().unwrap(), &sys, "js9").or_else(|| {
+                std::thread::sleep(Duration::from_millis(50));
+                None
             })
-            .expect("a motor");
+        })?;
         let none = |_: u8| false;
+        // each step's time since the ask, as the pad's events are timed from its play
         pads.at(0);
         pads.rumble(Rumble::WRECK);
+        let asked = Instant::now();
         std::thread::sleep(Duration::from_millis(300));
         pads.at(500_000);
         pads.report(&none);
         let early_rumbling = pads.rumbling();
-        read_early.send(Instant::now()).unwrap();
+        let early = asked.elapsed();
         std::thread::sleep(Duration::from_millis(300));
         pads.at(1_000_000);
         pads.report(&none);
         let late_rumbling = pads.rumbling();
-        std::thread::sleep(Duration::from_millis(1500));
+        std::thread::sleep(Duration::from_millis(500));
+        let let_go = asked.elapsed();
         drop(pads);
-        (early_rumbling, late_rumbling)
+        Some((early_rumbling, late_rumbling, early, let_go))
     });
-    std::thread::spawn(|| {
-        std::thread::sleep(Duration::from_secs(10));
-        eprintln!("no erase in 10 s");
-        std::process::exit(1);
-    });
-    let mut plays = Vec::new();
-    'watch: loop {
-        for e in pad.fetch_events().unwrap().collect::<Vec<_>>() {
-            match e.destructure() {
-                EventSummary::UInput(ev, UInputCode::UI_FF_UPLOAD, ..) => {
-                    let mut up = pad.process_ff_upload(ev).unwrap();
-                    up.set_retval(0);
+    // The pad's side, on a thread of its own: its read blocks until the shell writes, and a shell
+    // that found no motor never does (the thread is left blocked, and the test passes as skipped).
+    let (seen, plays_rx) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let mut plays = Vec::new();
+        'watch: loop {
+            for e in pad.fetch_events().unwrap().collect::<Vec<_>>() {
+                match e.destructure() {
+                    EventSummary::UInput(ev, UInputCode::UI_FF_UPLOAD, ..) => {
+                        let mut up = pad.process_ff_upload(ev).unwrap();
+                        up.set_retval(0);
+                    }
+                    EventSummary::UInput(ev, UInputCode::UI_FF_ERASE, ..) => {
+                        pad.process_ff_erase(ev).unwrap();
+                        break 'watch;
+                    }
+                    EventSummary::ForceFeedback(_, _, value) => plays.push((value, e.timestamp())),
+                    _ => {}
                 }
-                EventSummary::UInput(ev, UInputCode::UI_FF_ERASE, ..) => {
-                    pad.process_ff_erase(ev).unwrap();
-                    break 'watch;
-                }
-                EventSummary::ForceFeedback(_, _, value) => plays.push((value, Instant::now())),
-                _ => {}
             }
         }
-    }
-    let (early_rumbling, late_rumbling) = shell.join().unwrap();
-    let early_read = early.recv().unwrap();
+        let _ = seen.send(plays);
+    });
+    let Some((early_rumbling, late_rumbling, early, let_go)) = shell.join().unwrap() else {
+        eprintln!("skipped: the uinput pad's event node did not open for reading");
+        return;
+    };
+    let plays = plays_rx.recv_timeout(Duration::from_secs(30)).expect("the pad let go is erased");
     let values: Vec<i32> = plays.iter().map(|p| p.0).collect();
     // the pad let go stops it again (the kernel's erase), at the end
     assert_eq!(values[..2], [1, 0], "played, then stopped: {values:?}");
-    assert!(plays[1].1 > early_read, "the stop came after the read at 0.5 s");
-    assert!(plays[1].1 < early_read + Duration::from_millis(1000), "the stop came at the read at 1 s, not as the pad was let go");
+    // the stop's time after the play, on the kernel's own clock for both
+    let stopped = plays[1].1.duration_since(plays[0].1).unwrap();
+    assert!(stopped > early, "the stop came after the read at 0.5 s: {stopped:?} vs {early:?}");
+    assert!(stopped < let_go, "the stop came at the read at 1 s, not as the pad was let go: {stopped:?} vs {let_go:?}");
     assert_eq!((early_rumbling, late_rumbling), (true, false));
 }

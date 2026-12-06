@@ -8623,6 +8623,11 @@ async fn ride(mut args: Args, shell: Option<&mut Shell>) -> Result<Leave, String
         perf.begin();
     }
 
+    // B83: the ride over, no pad rumbles on into the menus or the next load.
+    if let Some(seats) = pad_seats.as_mut() {
+        seats.stop_rumbles();
+    }
+
     // A tick still on the sim thread when the ride ended (N23a) is the world's last.
     if let Some(mut ran) = flight.take() {
         if ran.step.is_none() {
