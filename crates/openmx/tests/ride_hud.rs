@@ -416,6 +416,69 @@ fn with_the_touch_pad_up_the_meters_sit_top_right_clear_of_its_buttons() {
     }
 }
 
+/// B82: with the touch pad up, no sprite of the marker menu is under any of the pad's controls (it
+/// stood over △ since P398), on the iPhone's inset frame and the browser's phone, small phone and
+/// desk windows, with the fps line on and off, few slots and many with other players' pills; and
+/// with no pad it stands where it always did, top right.
+#[test]
+fn with_the_touch_pad_up_the_marker_menu_is_under_no_control() {
+    let t = Tracker::default();
+    let now = Instant::now();
+    // (window, kept insets, frame pixels a window pixel is): the iPhone 15 Pro, the browser's
+    // phone canvas (1688x780 at 2 to one), a small phone, a big phone and two desk windows
+    let cases = [
+        ((2556.0, 1179.0), [177.0, 0.0, 177.0, 0.0], 3.0),
+        ((844.0, 390.0), [0.0; 4], 1.0),
+        ((1688.0, 780.0), [0.0; 4], 2.0),
+        ((667.0, 375.0), [0.0; 4], 1.0),
+        ((932.0, 430.0), [0.0; 4], 1.0),
+        ((2560.0, 1080.0), [0.0; 4], 1.0),
+        ((1280.0, 800.0), [0.0; 4], 1.0),
+    ];
+    let many = Panel { filled: vec![true; 9], ..panel(Pick::Slot(7), vec![(1, Some("Ann".into())), (2, None)], 0) };
+    for ((ww, wh), safe, k) in cases {
+        let room = (ww - safe[0] - safe[2], wh - safe[1] - safe[3]);
+        let (w, h) = (room.0 / k, room.1 / k);
+        let controls: Vec<[f32; 4]> =
+            every_touch_control((ww, wh), safe).into_iter().map(|c| [(c[0] - safe[0]) / k, (c[1] - safe[1]) / k, (c[2] - safe[0]) / k, (c[3] - safe[1]) / k]).collect();
+        let pad = menu::touch_room::Room { window: room, frame: (w, h) };
+        let view = [0.0, 0.0, w, h];
+        for (p, fps, style) in [
+            (panel(Pick::Slot(1), vec![], 0), false, Speedometer::Digital),
+            (panel(Pick::Spawn, vec![], 0), true, Speedometer::Analog),
+            (many.clone(), true, Speedometer::Digital),
+        ] {
+            let at = format!("{ww}x{wh} fps {fps} {:?}", p.pick);
+            let g = gauges(style);
+            let mut sh = shown(&g, &[], &[], Some(p));
+            (sh.offer, sh.fps) = (None, fps);
+            let plain = ride_hud::sprites(&mut Vec::new(), 0, view, &sh, &t, now);
+            let none = ride_hud::sprites_clear_of(&mut Vec::new(), 0, view, None, &sh, &t, now);
+            assert_eq!(format!("{plain:?}"), format!("{none:?}"), "{at}: no pad moved the HUD");
+            // the menu's own sprites: those drawn with it shown, beyond those drawn without it
+            let mut bare = sh.clone();
+            bare.markers = None;
+            let mut without = Vec::new();
+            ride_hud::sprites_clear_of(&mut without, 0, view, Some(pad), &bare, &t, now);
+            let mut with = Vec::new();
+            let d = ride_hud::sprites_clear_of(&mut with, 0, view, Some(pad), &sh, &t, now);
+            let r = d.markers.as_ref().unwrap().rect;
+            let theirs: Vec<&Sprite> = with.iter().filter(|s| without.iter().all(|o| o.corners != s.corners)).collect();
+            assert!(!theirs.is_empty(), "{at}: the menu drew nothing");
+            for s in &theirs {
+                let b = bounds(std::iter::once(*s));
+                assert!(b[0] >= -0.5 && b[1] >= -0.5 && b[2] <= w + 0.5 && b[3] <= h + 0.5, "{at}: a menu sprite at {b:?} is off the {w}x{h} frame");
+                if let Some(c) = controls.iter().find(|c| b[0] < c[2] && c[0] < b[2] && b[1] < c[3] && c[1] < b[3]) {
+                    panic!("{at}: a marker menu sprite at {b:?} (menu {r:?}) is under the pad's control at {c:?}");
+                }
+            }
+            // still up in the top right, clear of the score bar
+            let score = d.score_bar;
+            assert!(r[0] > score[0] + score[2] && r[1] < h / 2.0, "{at}: the menu at {r:?}, the score bar at {score:?}");
+        }
+    }
+}
+
 /// How many of `frame`'s pixels in `r` are `colour`'s, near enough.
 fn count(frame: &Frame, r: [f32; 4], colour: [u8; 4]) -> usize {
     let (x0, y0) = (r[0].max(0.0) as usize, r[1].max(0.0) as usize);
