@@ -289,6 +289,7 @@ fn mxvatv_golf_driver_is_the_riding_body_with_five_boxes_settled_in_the_image() 
         let box_ = ee.u32_at(a + 0x578 + 4 * k);
         let (centre, half) = (a + 0x430 + 0x20 * k, a + 0x440 + 0x20 * k);
         assert_eq!([ee.u32_at(box_ + 0x90), ee.u32_at(box_ + 0x94)], [centre, half], "golf: box {k} ({key}) reads the actor's copy");
+        assert_eq!(ee.u32_at(box_ + 0x98), a + 0x420, "golf: box {k} ({key}) is carried by the actor's velocity");
         assert_eq!(ee.u32_at(box_ + 0x9c), ee.u32_at(parts + 0xb0 * part + 0xa4), "golf: box {k} ({key}) holds part {part}'s body");
         for (at, side) in [(centre, "Position"), (half, "Size")] {
             let got = game_render::v3(ee.f32_at(at), ee.f32_at(at + 4), ee.f32_at(at + 8));
@@ -311,12 +312,15 @@ fn mxvatv_golf_driver_is_the_riding_body_with_five_boxes_settled_in_the_image() 
         let n = ee.u32_at(parts + 0xb0 * k + 0xa0);
         game_render::v3(ee.f32_at(n + 0x60), ee.f32_at(n + 0x64), ee.f32_at(n + 0x68))
     };
-    let before: Vec<V3> = (0..18).map(|k| node(&ee, k)).collect();
+    // mrider.phy's 18 parts (`NumberOfParts`), MXU's count too.
+    let count = game_sim::ragdoll::PARTS;
+    assert_eq!(ee.u32_at(a + 0x290), count as u32, "golf: the body's part count");
+    let before: Vec<V3> = (0..count as u32).map(|k| node(&ee, k)).collect();
     let dt = f32::from_bits(0x3d08_850a);
     let mut worst = 0.0f32;
     for _ in 0..60 {
         ee.call(0x004f_1790, &[u64::from(a)], &[dt], 50_000_000);
-        worst = (0..18).map(|k| node(&ee, k as u32).sub(before[k]).len()).fold(worst, f32::max);
+        worst = (0..count).map(|k| node(&ee, k as u32).sub(before[k]).len()).fold(worst, f32::max);
     }
     println!("golf: SLUS-21104's own update moves the settled body's part nodes at most {worst:.5} ft in 60 ticks");
     assert!(worst > 0.0, "golf: the body was stepped");
