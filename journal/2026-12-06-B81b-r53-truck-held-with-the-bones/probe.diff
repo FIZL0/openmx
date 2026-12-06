@@ -1,0 +1,34 @@
+diff --git i/crates/game-sim/tests/c16_fly.rs w/crates/game-sim/tests/c16_fly.rs
+index c5ba8f0f0..2ff0f7105 100644
+--- i/crates/game-sim/tests/c16_fly.rs
++++ w/crates/game-sim/tests/c16_fly.rs
+@@ -2599,6 +2599,9 @@ fn r53_ride_held(to: u32, held: u32, look: &mut dyn FnMut(u32, &Ee, &game_sim::r
+         for t in R53_FROM..to {
+             if t <= held {
+                 r53_doll::put(&orig, R53_P2_BODY, sim.others[0].rider.ragdoll.as_mut().expect("P2's bones"));
++                if std::env::var("B81_SEAT").is_ok() {
++                    seat_truck(&orig, R53_TRUCK, &mut sim.parked_cars[0]);
++                }
+             }
+             orig.call(NODE_UPDATE, &[u64::from(R53_NODE)], &[cap.f(t + 1, "dt")], 2_000_000_000);
+             // The pose the bones' joints pull to (B74): the shell poses it each tick from the rider's
+@@ -2609,6 +2612,19 @@ fn r53_ride_held(to: u32, held: u32, look: &mut dyn FnMut(u32, &Ee, &game_sim::r
+             sim.others[0].rider.skeleton = Some(Arc::new(game_sim::ragdoll_ride::Posed { bones: vec![], rests }));
+             let controls = sim.poll(dt(t), &[Report::idle(), Report::missing()]);
+             sim.step(dt(t), &controls, world);
++            if std::env::var("B81_TRUCK").is_ok() {
++                let b = orig.u32_at(R53_TRUCK + 0x160);
++                let s = &sim.parked_cars[0].machine.body;
++                let o = |k: u32| quad(&orig, b + k).0;
++                let same = [(s.position, 0x60), (s.velocity, 0x70), (s.quat, 0x170), (s.rates, 0x1b0)].map(|(v, k)| v.0 == o(k));
++                println!("B81 truck same after {t}: {same:?}");
++                let wb = orig.u32_at(orig.u32_at(R53_P2 + 0x7a8) + 0x110);
++                let w = &sim.others[0].rider.crash.as_ref().unwrap().bike.body;
++                let ow = |k: u32| quad(&orig, wb + k).0;
++                let wsame = [(w.position, 0x60), (w.velocity, 0x70), (w.quat, 0x170), (w.rates, 0x1b0)].map(|(v, k)| v.0 == ow(k));
++                println!("B81 wreck same after {t}: {wsame:?} v {:?}/{:?} w {:?}/{:?}", w.velocity.0, ow(0x70), w.rates.0, ow(0x1b0));
++                println!("B81 truck after {t}: p {:?}/{:?} v {:?}/{:?} q {:?}/{:?} w {:?}/{:?}", s.position.0, o(0x60), s.velocity.0, o(0x70), s.quat.0, o(0x170), s.rates.0, o(0x1b0));
++            }
+             if let Some(doll) = sim.others[0].rider.ragdoll.as_ref() {
+                 look(t + 1, &orig, doll);
+             }
