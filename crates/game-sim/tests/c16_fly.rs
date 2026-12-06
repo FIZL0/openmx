@@ -2616,7 +2616,7 @@ fn r53_ride_held(to: u32, held: u32, look: &mut dyn FnMut(u32, &Ee, &game_sim::r
                 // original's by an ulp at their second touch (tick 373, row 374), and bones held past
                 // it would meet a truck that is not the original's (0.0005 ft on row 387, bone 16).
                 // The wreck bike is left the Sim's: with the truck seated every held row to 427 is 0.
-                seat_truck(&orig, R53_TRUCK, &mut sim.parked_cars[0]);
+                seat_truck(&orig, R53_TRUCK, &mut sim.parked_cars[0], false);
             }
             orig.call(NODE_UPDATE, &[u64::from(R53_NODE)], &[cap.f(t + 1, "dt")], 2_000_000_000);
             // The pose the bones' joints pull to (B74): the shell poses it each tick from the rider's

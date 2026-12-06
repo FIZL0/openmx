@@ -43,6 +43,14 @@
 - `seat_truck` still takes R53's inertia off the image (`own_inertia` false).
 - A follow-up task is filed for R53's inertia.
 
+## Retry on 12-06
+
+- The two earlier merges failed only because the merge worktree had no kit.toml (fixed 12-03).
+- Cherry-picked the three code commits onto B81b's merge. All applied cleanly.
+- B81b added a second `seat_truck` call (R53's held ride seats the truck each held tick). It now
+  passes `own_inertia` false, as R53's first seat does.
+- car_spawn, c16_fly, car_drive, car_props, replay and ai all pass.
+
 ## Next
 
 - Follow-up task for R53's inverse inertia.
