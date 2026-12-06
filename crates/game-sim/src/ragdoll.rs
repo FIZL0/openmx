@@ -315,7 +315,8 @@ pub struct Ragdoll {
     /// The four pins that hold the rider to the bike: the two hands, then two more. The wreck takes
     /// the last two off at once. The reason decides the hands.
     pub holds: [bool; 4],
-    /// The box the riding body is kept inside, round the bike's seat.
+    /// The box the riding body is kept inside, round the bike's seat: the switch for every box
+    /// constraint in [`Among::bike_box`].
     pub bike_box: bool,
     /// The throw's force is being pushed.
     pub throwing: bool,
@@ -1144,7 +1145,38 @@ pub struct Among<'a, 'w> {
     /// The ground query and the terrain's box (`min`, `max`).
     pub terrain: Option<(&'a mut (dyn crate::world::World + 'w), Vf, Vf)>,
     pub scene: &'a mut dyn Scene,
-    pub bike_box: Option<BikeBox>,
+    /// The box constraints, in the world's order, each on its part (F104a): MX Unleashed's riding
+    /// body has one, the bike box on the main bone ([`PartBox::main`]); SLUS-21104's golf driver
+    /// has five ([`GOLF_BOX_PARTS`]). They sit last in the constraint list, after the bone
+    /// collisions, and [`Ragdoll::bike_box`] turns them all on and off. `None` keeps the one place
+    /// MX Unleashed's box has, doing nothing.
+    pub bike_box: Option<&'a [PartBox]>,
+}
+
+/// **A box constraint on a part** (F104a): the box `part`'s body is held in while riding.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct PartBox {
+    pub part: usize,
+    pub hold: BikeBox,
+}
+
+impl PartBox {
+    /// MX Unleashed's one box: the bike box, on the main bone.
+    pub fn main(hold: BikeBox) -> PartBox {
+        PartBox { part: MAIN, hold }
+    }
+}
+
+/// The parts SLUS-21104's golf-cart driver is held by its five boxes, in its world's constraint
+/// order (and the cart's request's box order): Pelvis, Head, UprTorso, ShoulderR, ShoulderL. Its
+/// actor builds the five at atv `0x004ecc70..0x004ece94` (the box class's init atv `0x00499e00`,
+/// MX Unleashed's box); MD39a golf.ee.bin's world (actor `0x01316370` +0x27c) lists them as its
+/// constraints 30 to 34, after the nine bone collisions, where MX Unleashed's one box sits.
+pub const GOLF_BOX_PARTS: [usize; 5] = [0, 3, 2, 4, 8];
+
+/// How many box places the world's list holds: MX Unleashed's one when there is no list.
+fn box_count(among: Option<&Among<'_, '_>>) -> usize {
+    among.and_then(|a| a.bike_box).map_or(1, <[PartBox]>::len)
 }
 
 /// The constraint at `i` is which bone collision: the first two sit in front of the joints, the
@@ -1164,7 +1196,7 @@ impl Dynamics for Stepper<'_, '_, '_> {
         match list {
             List::Bodies => self.ragdoll.bones.len() as i32,
             List::Force => 2,
-            List::Constraints => (4 + self.ragdoll.collisions.len() + self.ragdoll.joints.len() + 1) as i32,
+            List::Constraints => (4 + self.ragdoll.collisions.len() + self.ragdoll.joints.len() + box_count(self.among.as_ref())) as i32,
             List::Preforce | List::Post => 0,
         }
     }
@@ -1201,9 +1233,9 @@ impl Dynamics for Stepper<'_, '_, '_> {
             let terrain = among.terrain.as_mut().map(|(world, min, max)| Terrain { world: &mut **world, min: *min, max: *max });
             c.solve(r.collisions[k].enabled, s, &mut r.bones[s.bone].body, terrain, &mut *among.scene, &self.tables.curve);
             r.collisions[k].touching = c.touched;
-        } else if i == BEFORE_JOINTS + joints + collisions - FIRST_COLLISIONS {
-            if let Some(b) = among.bike_box {
-                b.hold(r.bike_box, &mut r.bones[MAIN].body);
+        } else if let Some(k) = i.checked_sub(BEFORE_JOINTS + joints + collisions - FIRST_COLLISIONS) {
+            if let Some(b) = among.bike_box.and_then(|boxes| boxes.get(k)) {
+                b.hold.hold(r.bike_box, &mut r.bones[b.part].body);
             }
         }
     }
@@ -1352,5 +1384,64 @@ impl Ragdoll {
         }
         *repose = false;
         driven
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::math::Mat4;
+    use crate::ragdoll_contact::Open;
+
+    /// A riding body of the rider file's 18 parts, one pound each, no joints, and the nine bone
+    /// collisions' places (with no spheres they solve nothing).
+    fn riding() -> Ragdoll {
+        let part = PartRecord { ride_mass: F(1.0), ride_inertia: ONES, ride_angular_damping: ONES, ..PartRecord::default() };
+        let mut r = Ragdoll::new(Records { parts: vec![part; PARTS], joints: Vec::new(), collisions: (0..9).collect() });
+        r.ride_enter(false);
+        r
+    }
+
+    /// F104a: a box on a part other than the main bone holds that part, and leaves the main bone free.
+    #[test]
+    fn a_box_on_the_head_holds_the_head_and_not_the_main_bone() {
+        let mut r = riding();
+        let head = GOLF_BOX_PARTS[1];
+        assert_ne!(head, MAIN);
+        let out = Vf::new(5.0, 0.0, 0.0, 1.0);
+        for b in [MAIN, head] {
+            r.bones[b].body.position = out;
+            r.bones[b].body.velocity = Vf::new(3.0, 0.0, 0.0, 0.0);
+        }
+        let hold = BikeBox { frame: Mat4::IDENTITY, centre: UNIT_W, half: Vf::new(1.0, 1.0, 1.0, 0.0), carried: None };
+        let boxes = [PartBox { part: head, hold }];
+        let (tables, drive) = (Tables::build(), Drive::default());
+        let among = Among { spheres: &[], contacts: &mut [], terrain: None, scene: &mut Open, bike_box: Some(&boxes) };
+        r.step_among(F(1.0 / 30.0), &drive, &tables, among);
+        let (h, m) = (r.bones[head].body.position, r.bones[MAIN].body.position);
+        assert!(h.x() <= 1.0 && h.x() >= -1.0, "the head is held in its box: {h:?}");
+        assert!(m.x() > 5.0, "the main bone is in no box and keeps going: {m:?}");
+
+        // Switched off, the same box holds nothing.
+        let mut r2 = riding();
+        r2.bike_box = false;
+        r2.bones[head].body.position = out;
+        let among = Among { spheres: &[], contacts: &mut [], terrain: None, scene: &mut Open, bike_box: Some(&boxes) };
+        r2.step_among(F(1.0 / 30.0), &drive, &tables, among);
+        assert!(r2.bones[head].body.position.x() > 1.0, "an off box holds nothing");
+    }
+
+    /// The box places in the world's list: one with no list (MX Unleashed's), else one per box, last.
+    #[test]
+    fn the_boxes_sit_last_in_the_constraint_list() {
+        let mut r = riding();
+        let (tables, drive) = (Tables::build(), Drive::default());
+        let n = 4 + r.collisions.len() + r.joints.len();
+        assert_eq!(Stepper { ragdoll: &mut r, drive: &drive, tables: &tables, among: None }.count(List::Constraints), n as i32 + 1);
+        let hold = BikeBox { frame: Mat4::IDENTITY, centre: UNIT_W, half: ONES, carried: None };
+        let boxes = GOLF_BOX_PARTS.map(|part| PartBox { part, hold });
+        let among = Among { spheres: &[], contacts: &mut [], terrain: None, scene: &mut Open, bike_box: Some(&boxes) };
+        let s = Stepper { ragdoll: &mut r, drive: &drive, tables: &tables, among: Some(among) };
+        assert_eq!(s.count(List::Constraints), (n + 5) as i32);
     }
 }
