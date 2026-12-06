@@ -451,6 +451,9 @@ async fn front_end(args: Args) -> Result<(), String> {
         let mut menu_input = false;
         // The picture before this one is the page's until its next frame (P196).
         pace::shown().await;
+        // F108b: the page's touch pad buzzes with the Vibration row (sent when it changes).
+        #[cfg(target_arch = "wasm32")]
+        crate::web_host::touch_buzz(args.vibration && shell.front.menu.settings.vibration);
         if matches!(act, Act::Ride(_) | Act::Online) {
             pick_markers.stale();
         }

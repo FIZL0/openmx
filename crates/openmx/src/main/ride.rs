@@ -6317,6 +6317,9 @@ async fn ride(mut args: Args, shell: Option<&mut Shell>) -> Result<Leave, String
         // as it stands now, the pause's change taken at once.
         let vibration = args.vibration && front.as_deref().is_none_or(|f| f.menu.settings.vibration);
         crate::touch_pad::VIBRATION.store(vibration, std::sync::atomic::Ordering::Relaxed);
+        // F108b: and the page's touch pad's buzz, the pause's change taken at once.
+        #[cfg(target_arch = "wasm32")]
+        crate::web_host::touch_buzz(vibration);
         wreck_rumbles.resize(world.seats.len(), pad::WreckRumble::default());
         // B83: a pause or the Vibration row turned off stops a rumble at once, not when its second
         // is up (each pad read stops it then, [`pad::Pads::rumble`]).

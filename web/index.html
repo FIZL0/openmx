@@ -939,6 +939,9 @@ footer a { color: var(--bone); }
         if (data.keepToken) localStorage.setItem(TOKEN, data.keepToken);
         else localStorage.removeItem(TOKEN);
       } catch {}
+    } else if (data.touchBuzz !== undefined) {
+      // F108b: the Vibration setting, for the touch pad's buzz (web/touch.js)
+      window.openmxTouchBuzz?.(data.touchBuzz);
     } else if (data.open) {
       // the mod store's Report (P198): its Community discussion, prefilled, in a tab of its own
       if (/^https:\/\/huggingface\.co\//.test(data.open)) window.open(data.open, '_blank', 'noopener');

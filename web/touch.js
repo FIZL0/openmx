@@ -75,6 +75,25 @@ const anyReal = () => [...realPads()].some(g => g && g.connected);
 let tick = 0;
 let shown = false;
 
+// F108b: the buzz, as opentennis web/touch.js. Each press of a control buzzes 15 ms (8 ms was too short for many
+// phones' motors); the stick buzzes shorter, once, when it reaches full tilt, and again only after it has come back
+// under 90%. Android's browsers have `navigator.vibrate` (Chrome skips it while the ringer is on Silent, and before
+// the page's first tap); iPhone browsers have no vibration API, so nothing there. Firefox for Android (and its forks)
+// keeps the method but since Firefox 79 it returns true and never vibrates (opentennis B525, Mozilla bug 1653318),
+// so it is skipped, told apart by its user agent. Off with the Vibration setting (P183), which the game sends the
+// page (web_host.rs `touch_buzz`, `openmxTouchBuzz` below).
+let buzz = true;
+const firefox = /Android/.test(navigator.userAgent) && /\bGecko\/\d/.test(navigator.userAgent);
+const vibrates = typeof navigator.vibrate === 'function' && !firefox;
+const buzzFor = ms => buzz && vibrates && navigator.vibrate(ms);
+const PRESS_MS = 15;
+const EDGE_MS = 8;
+// the stick's edge: full tilt buzzes, and re-arms once back under this much of it
+const EDGE_REARM = 0.9;
+window.openmxTouchBuzz = on => {
+  buzz = !!on;
+};
+
 const css = `
 .touch { position: fixed; inset: 0; z-index: 10; pointer-events: none; user-select: none; -webkit-user-select: none;
   -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent;
@@ -182,7 +201,8 @@ const set = (k, on) => {
   b.pressed = b.touched = on;
   b.value = on ? 1 : 0;
   el(k).classList.toggle('on', on);
-  if (!on) delete seenAt[k];
+  if (on) buzzFor(PRESS_MS);
+  else delete seenAt[k];
   stamp();
 };
 // up once no finger holds it and the game has had it down for a frame
@@ -248,6 +268,11 @@ const stickMove = (id, x, y) => {
   let dx = p.x - stick.x, dy = p.y - stick.y;
   const d = Math.hypot(dx, dy);
   stick.far = Math.max(stick.far, d / R);
+  // F108b: one short buzz at full tilt, re-armed back under 90%
+  if (d >= R && !stick.edge) {
+    stick.edge = true;
+    buzzFor(EDGE_MS);
+  } else if (d < EDGE_REARM * R) stick.edge = false;
   if (d > R) (dx *= R / d), (dy *= R / d);
   place(knob, stick.x + dx, stick.y + dy);
   pad.axes[0] = dx / R;
