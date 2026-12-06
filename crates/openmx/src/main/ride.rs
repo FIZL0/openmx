@@ -3118,6 +3118,8 @@ async fn ride(mut args: Args, shell: Option<&mut Shell>) -> Result<Leave, String
     let mut tune_at: Option<Instant> = None;
     if let Some(r) = renderer_of(&mut offscreen, window) {
         r.render_scale = render_scale.unwrap_or(1.0);
+        // The original's display: the frame shown twice at half weight, one PS2 pixel apart (B93b).
+        r.display_blend = true;
         println!(
             "render scale: {}",
             match render_scale {

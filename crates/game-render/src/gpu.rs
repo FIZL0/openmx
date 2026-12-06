@@ -1272,6 +1272,10 @@ pub struct Renderer {
     /// A track's own pages are drawn without the sun and ambient, as the original draws a
     /// supercross stadium's (B94); read when the ground is next painted. Off by default.
     pub pages_unlit: bool,
+    /// The original's display blend (B93b): each pixel of the views half itself and half the
+    /// picture one PS2 pixel (the frame's width / 640, height / 448) up and left, as the PS2's two
+    /// read circuits show the frame one pixel apart. The overlay stays sharp. Off by default.
+    pub display_blend: bool,
     /// The first piece of ground that is a join between maps ([`Renderer::set_first_join_piece`]).
     first_join: Option<u32>,
     /// The models this frame drew as plants, to count their draws apart (T18).
@@ -2981,6 +2985,7 @@ impl Renderer {
             parts_off: PartsOff::default(),
             sharp_reach: SHARP_EVERYWHERE,
             pages_unlit: false,
+            display_blend: false,
             first_join: None,
             plant_models: HashSet::new(),
             bleed: [0; 4],
@@ -5014,10 +5019,11 @@ impl Renderer {
         // The frame's timestamps go on its first and last passes (P346: Metal writes none from an
         // empty pass, so the iPhone timed no frame).
         let timestamps = timer::writes;
-        if scale < 1.0 && pw > 0 && ph > 0 && !over {
+        if (scale < 1.0 || self.display_blend) && pw > 0 && ph > 0 && !over {
             // The views into the low texture, each view's edges scaled and rounded so they still meet;
             // then the low texture stretched over the picture (the frame and its bleed), and the
-            // overlay over that at full size.
+            // overlay over that at full size. The display blend (B93b) goes this way at scale 1 too,
+            // to read the views back as it lays them on.
             let size = scale::scaled((pw, ph), scale);
             self.stage(&mut encoder, &mut scope, "the views");
             let (low, low_depth) = self.upscale.low(&self.device, self.format, &self.clamp_sampler, size);
@@ -5037,7 +5043,9 @@ impl Renderer {
             let depth = self.depth_for(target.size);
             let mut pass = begin_pass(&mut encoder, target.view, &depth, "frame", timestamps(&self.timer, timed, false, true));
             pass.set_scissor_rect(px, py, pw, ph);
-            self.upscale.draw(&self.queue, &mut pass, picture);
+            let [_, _, fw, fh] = target.frame;
+            let blend = self.display_blend.then(|| [fw as f32 / 640.0, fh as f32 / 448.0]);
+            self.upscale.draw(&self.queue, &mut pass, picture, blend);
             drawn.draws += 1;
             self.draw_overlay(&mut pass, target, frame, sprites, &mut drawn);
         } else {

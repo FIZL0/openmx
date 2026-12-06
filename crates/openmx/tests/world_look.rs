@@ -570,7 +570,9 @@ fn a_view_crossing_a_join_leaves_the_other_views_sky() {
         return;
     }
     let Some((said, [crossing, still_too])) = two_views("split-join-mid", &mods, &[&["--shot-pose", UP_OVER_JOIN, "--shot-pose", UP_OVER_B][..], &per_map].concat()) else { return };
-    assert!(still == still_too, "view 2's picture changed when view 1 moved onto the join");
+    // Its first row left out: the display blend (B93b) gives it half of view 1's last row, one PS2
+    // pixel up, as the original's display does.
+    assert!(still[640..] == still_too[640..], "view 2's picture changed when view 1 moved onto the join");
     view_is(&still_too, SKIES[1], 3, "view 2 under b's sky");
     let p = crossing[crossing.len() / 2 + 320];
     // Red and blue tell the two apart; green is all but the same in both.

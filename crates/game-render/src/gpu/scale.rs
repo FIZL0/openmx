@@ -133,6 +133,10 @@ struct Stretch {
     /// The frame's top left and size, in the target's pixels.
     origin: [f32; 2],
     size: [f32; 2],
+    /// How far up and left, in the low texture's 0-1 coordinates, the second read of the display
+    /// blend lies ([`Upscale::draw`]); 0 for none.
+    blend: [f32; 2],
+    _pad: [f32; 2],
 }
 
 /// The low texture and how to stretch it over the frame.
@@ -244,11 +248,18 @@ impl Upscale {
     }
 
     /// Stretch the low texture over `frame` (x, y, width, height in the target's pixels).
-    pub(super) fn draw(&self, queue: &wgpu::Queue, pass: &mut wgpu::RenderPass, frame: [u32; 4]) {
+    ///
+    /// With `blend` (B93b), each pixel is half itself and half the picture that many of the
+    /// target's pixels up and left, read filtered: the original's display, whose two read circuits
+    /// both show the frame, the second one PS2 pixel down and right of the first.
+    pub(super) fn draw(&self, queue: &wgpu::Queue, pass: &mut wgpu::RenderPass, frame: [u32; 4], blend: Option<[f32; 2]>) {
         let Some(low) = &self.low else { return };
+        let size = [frame[2].max(1) as f32, frame[3].max(1) as f32];
         let stretch = Stretch {
             origin: [frame[0] as f32, frame[1] as f32],
-            size: [frame[2].max(1) as f32, frame[3].max(1) as f32],
+            size,
+            blend: blend.map_or([0.0; 2], |[x, y]| [x / size[0], y / size[1]]),
+            _pad: [0.0; 2],
         };
         queue.write_buffer(&self.stretch, 0, bytemuck::bytes_of(&stretch));
         pass.set_pipeline(&self.pipeline);
@@ -262,6 +273,8 @@ pub(super) const UPSCALE_WGSL: &str = r#"
 struct Stretch {
   origin: vec2f,
   size: vec2f,
+  blend: vec2f,
+  pad: vec2f,
 }
 @group(0) @binding(0) var low: texture_2d<f32>;
 @group(0) @binding(1) var samp: sampler;
@@ -273,7 +286,11 @@ struct Stretch {
 
 @fragment fn fs(@builtin(position) pos: vec4f) -> @location(0) vec4f {
   let uv = (pos.xy - stretch.origin) / stretch.size;
-  return vec4f(textureSampleLevel(low, samp, uv, 0.0).rgb, 1.0);
+  var c = textureSampleLevel(low, samp, uv, 0.0).rgb;
+  if (any(stretch.blend != vec2f(0.0))) {
+    c = 0.5 * c + 0.5 * textureSampleLevel(low, samp, uv - stretch.blend, 0.0).rgb;
+  }
+  return vec4f(c, 1.0);
 }
 "#;
 
