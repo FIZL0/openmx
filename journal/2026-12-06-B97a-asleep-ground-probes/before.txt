@@ -1,0 +1,22 @@
+1532 |         use crate::camera::UntamedScene as _;
+1541 |         use crate::camera::UntamedScene as _;
+241 |     let mut key = |m: &mut _, at: u32| if narrow { narrow_key(m, t, at) } else { key(m, t, at) };
+43 |         let mut gradient = |rng: &mut Rng| F::from(rng.rand() % 512 - 256) / F(256.0);
+754 |                 let (sb, tb) = (self.fpr[fs], self.fpr[ft]);
+   Compiling game-sim v0.25.0 (/home/rycs/runs/openmx/s3/crates/game-sim)
+    Finished `release` profile [optimized] target(s) in 0.79s
+     Running tests/asleep_car_preforce.rs (target/release/deps/asleep_car_preforce-b2e5bbe9727b8f1a)
+running 1 test
+thread 'a_sleeping_truck_on_the_ground_probes_and_wakes_as_the_original' (3975169) panicked at crates/game-sim/tests/asleep_car_preforce.rs:188:21:
+assertion `left == right` failed: asleep frame 0: tire 0's normal as the car sees it Vf([1.7790526e-5, 0.9999644, 0.0084199095, 0.9999999]) want Vf([1.8525001e-5, 0.9999606, 0.008862639, 0.9999999])
+  left: [932527325, 1065352619, 1007285161]
+ right: [932931107, 1065352555, 1007760538]
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+test a_sleeping_truck_on_the_ground_probes_and_wakes_as_the_original ... FAILED
+failures:
+failures:
+    a_sleeping_truck_on_the_ground_probes_and_wakes_as_the_original
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.09s
+error: test failed, to rerun pass `-p game-sim --test asleep_car_preforce`
+
+[exited with code 0]
