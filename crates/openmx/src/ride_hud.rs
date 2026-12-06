@@ -212,6 +212,45 @@ pub struct RaceShown {
     /// The seconds the 30 second board has been up (P375): from the start's lights to the drop,
     /// `None` outside them (`race_start::board_up`).
     pub board: Option<f32>,
+    /// The warning up over the view's rider (B86): off the track, or riding the wrong way.
+    pub warning: Option<RaceWarning>,
+}
+
+/// The warning the race's HUD puts up while the view's rider is off the track or rides the wrong
+/// way (B86). The original's motocross bike hears its score card's notices (SLUS-20767: the off-track
+/// warning's at `0x0027f240`, the wrong-way warning's at `0x0027f430`) and writes one line into the
+/// `OffTrackWarning` text of `racingoverlays.lyt`: "Off Track" while the card's off-track warning is
+/// up, else "Wrong Way!" while its wrong-way warning is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RaceWarning {
+    OffTrack,
+    WrongWay,
+}
+
+impl RaceWarning {
+    /// The warning a card's flags put up: the off-track warning over the wrong-way one, and none on
+    /// a card that is out of the race (its warnings are no longer run, so its flags stand still).
+    pub fn of(card: &game_sim::race::LapCard) -> Option<RaceWarning> {
+        use game_sim::race::{card_flags, race_card_flags};
+        let f = card.flags;
+        if f & (card_flags::OUT | race_card_flags::OUT_OF_TIME) != 0 {
+            None
+        } else if f & race_card_flags::OFF_WARNING != 0 {
+            Some(RaceWarning::OffTrack)
+        } else if f & race_card_flags::WRONG_WAY != 0 {
+            Some(RaceWarning::WrongWay)
+        } else {
+            None
+        }
+    }
+
+    /// The words, as the original writes them.
+    pub fn text(self) -> &'static str {
+        match self {
+            RaceWarning::OffTrack => "Off Track",
+            RaceWarning::WrongWay => "Wrong Way!",
+        }
+    }
 }
 
 /// The flag the race's HUD waves at a counted lap (P328): white as the last lap starts, checkered
@@ -663,6 +702,8 @@ pub struct Drawn {
     pub event: Vec<Line>,
     /// The race's lap and place (P327), as drawn.
     pub race: Vec<Line>,
+    /// The race's warning (B86), as drawn.
+    pub warning: Option<(RaceWarning, Line)>,
     /// The race's flag (P328) and the box its cloth and pole fill.
     pub flag: Option<(RaceFlag, [f32; 4])>,
     /// The 30 second board (P375): its pivot, its scale, its turn (degrees anticlockwise) and the box
@@ -879,6 +920,9 @@ pub fn sprites_clear_of(out: &mut Vec<Sprite>, base: usize, view: [f32; 4], pad:
     }
     if let Some(r) = &shown.race {
         race(&mut pen, r, &mut drawn);
+        if let Some(w) = r.warning {
+            warning(&mut pen, w, &mut drawn);
+        }
         if let Some((f, t)) = tracker.race_flag(now) {
             flag(&mut pen, f, t, &mut drawn);
         }
@@ -1085,6 +1129,23 @@ fn race(pen: &mut Pen, r: &RaceShown, drawn: &mut Drawn) {
         drawn.race.push(Line { text: text.clone(), rect, colour: CHALK });
         x += width + gap;
     }
+}
+
+/// Where the race's warning stands, in layout pixels: the middle of its line's top. The original's
+/// `racingoverlays.lyt` puts its `OffTrackWarning` text there (x 320, y 83, centred, top-justified),
+/// and `racingoverlays1.lyr` sets it in `yearlingdashboldoblique_18s`, orange (255,153,0).
+const WARNING_AT: (f32, f32) = (320.0, 83.0);
+const WARNING_SIZE: f32 = 18.0;
+
+/// The race's warning (B86): one orange line, outlined, centred under the lap and place.
+fn warning(pen: &mut Pen, w: RaceWarning, drawn: &mut Drawn) {
+    pen.corner = Corner::TopLeft;
+    let (cx, top) = WARNING_AT;
+    let text = w.text();
+    let width = Pen::measure(Face::Words, Weight::Heavy, text, WARNING_SIZE);
+    let baseline = top + Pen::cap(Face::Words, WARNING_SIZE);
+    let rect = pen.edged(Face::Words, Weight::Heavy, text, (cx - width / 2.0, baseline), WARNING_SIZE, ink::SLANT, ORANGE, OUTLINE, 0.1 * EM);
+    drawn.warning = Some((w, Line { text: text.to_string(), rect, colour: ORANGE }));
 }
 
 /// Where the race flag's pole stands, in layout pixels: under the lap and place, at the middle.

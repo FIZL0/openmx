@@ -1197,7 +1197,7 @@ fn with_the_touch_pad_up_the_meters_sit_under_the_fps_line() {
 fn the_last_lap_waves_white_and_the_finish_checkered() {
     let t0 = Instant::now();
     let g = gauges(Speedometer::Digital);
-    let race = |run: u32| ride_hud::RaceShown { lap: Some((run + 1).min(3)), laps: 3, place: Some(2), riders: 4, run, board: None };
+    let race = |run: u32| ride_hud::RaceShown { lap: Some((run + 1).min(3)), laps: 3, place: Some(2), riders: 4, run, board: None, warning: None };
     let mut t = Tracker::default();
     t.note_race(t0, Some(&race(0)));
     assert_eq!(t.race_flag(t0), None, "no flag at the start");
@@ -1276,7 +1276,7 @@ fn the_thirty_second_board_grows_turns_and_goes() {
     let g = gauges(Speedometer::Digital);
     let draw = |board: Option<f32>| {
         let mut sh = shown(&g, &[], &[], None);
-        sh.race = Some(ride_hud::RaceShown { lap: Some(1), laps: 3, place: Some(2), riders: 4, run: 0, board });
+        sh.race = Some(ride_hud::RaceShown { lap: Some(1), laps: 3, place: Some(2), riders: 4, run: 0, board, warning: None });
         let mut frame = Frame::new(1920, 1080, [90, 120, 160]);
         let d = ride_hud::draw(&mut frame, &sh, &Tracker::default(), Instant::now());
         (frame, d)
@@ -1295,4 +1295,43 @@ fn the_thirty_second_board_grows_turns_and_goes() {
     assert!(near(turn, 90.0, 1e-3) && b[2] - b[0] > b[3] - b[1], "lying on its side: {b:?}");
     assert_eq!(draw(Some(2.2)).1.board, None);
     assert_eq!(draw(None).1.board, None, "none outside the lights and the drop");
+}
+
+/// B86: the race's warning, as the original's `OffTrackWarning` line: "Off Track" while the view's
+/// card has its off-track warning up (over a wrong-way one), "Wrong Way!" while only its wrong-way
+/// warning is, nothing on a card with neither or out of the race; drawn orange, centred under the
+/// lap and place.
+#[test]
+fn the_race_warning_says_off_track_or_wrong_way_in_orange_under_the_lap() {
+    use game_sim::race::{LapCard, card_flags, race_card_flags};
+    use ride_hud::RaceWarning;
+    let card = |flags| LapCard { flags, ..LapCard::default() };
+    let (off, wrong) = (race_card_flags::OFF_WARNING, race_card_flags::WRONG_WAY);
+    assert_eq!(RaceWarning::of(&card(card_flags::PLAYER)), None);
+    assert_eq!(RaceWarning::of(&card(card_flags::PLAYER | wrong)), Some(RaceWarning::WrongWay));
+    assert_eq!(RaceWarning::of(&card(card_flags::PLAYER | off)), Some(RaceWarning::OffTrack));
+    assert_eq!(RaceWarning::of(&card(card_flags::PLAYER | off | wrong)), Some(RaceWarning::OffTrack), "off the track wins");
+    assert_eq!(RaceWarning::of(&card(card_flags::PLAYER | card_flags::OUT | wrong)), None, "a finished card");
+
+    let g = gauges(Speedometer::Digital);
+    let draw = |warning: Option<RaceWarning>| {
+        let mut sh = shown(&g, &[], &[], None);
+        sh.race = Some(ride_hud::RaceShown { lap: Some(1), laps: 3, place: Some(2), riders: 4, run: 0, board: None, warning });
+        let mut frame = Frame::new(1920, 1080, [90, 120, 160]);
+        let d = ride_hud::draw(&mut frame, &sh, &Tracker::default(), Instant::now());
+        (frame, d)
+    };
+    assert_eq!(draw(None).1.warning, None);
+    for (w, text) in [(RaceWarning::WrongWay, "Wrong Way!"), (RaceWarning::OffTrack, "Off Track")] {
+        let (frame, d) = draw(Some(w));
+        let (got, line) = d.warning.clone().expect("the warning is drawn");
+        assert_eq!((got, line.text.as_str()), (w, text));
+        let r = line.rect;
+        let lap = d.race.iter().map(|l| l.rect[3]).fold(0.0, f32::max);
+        let (l0, l1) = (d.race.first().unwrap().rect[0], d.race.last().unwrap().rect[2]);
+        assert!(near((r[0] + r[2]) / 2.0, (l0 + l1) / 2.0, 0.02 * 1920.0), "centred under the lap and place ({l0}..{l1}): {r:?}");
+        assert!(r[1] > lap && r[3] < 0.25 * 1080.0, "under the lap and place, near the top: {r:?} (lap ends {lap})");
+        let orange = count(&frame, r, ride_hud::ORANGE);
+        assert!(orange > 200, "{text} in orange: {orange} pixels");
+    }
 }
