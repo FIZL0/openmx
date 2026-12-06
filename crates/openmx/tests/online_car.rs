@@ -1175,3 +1175,83 @@ fn a_seats_car_online_rides_its_own_car_modifiers() {
     drop(game);
     assert!(live.iter().zip(&stock).all(|(m, s)| m.iter().zip(s).all(|(a, b)| a.car == b.car)), "the change left a seat's cars modified");
 }
+
+/// F103c: the host's seat in the monster truck online with its Markers switch on places a marker
+/// (Down held), drives on, and puts the truck back into it (Up held), and spawns it in its start
+/// (Left onto the spawn, Up held). On both machines the truck's own set keeps the marker, the
+/// put-back stands the truck where the marker was, the spawn stands it back where it was taken,
+/// and the two machines agree tick for tick throughout (their state hashes hold the markers).
+#[test]
+fn an_online_car_places_and_puts_back_a_marker_and_every_peer_agrees() {
+    let Some(mut disc) = disc() else { return };
+    let cars = online_cars(&mut disc);
+    let lineup = Lineup::parse("host,g").unwrap();
+    driven();
+    let mut nets: Vec<Netplay<rides::State>> = ["host", "g"].iter().map(|me| Netplay::new(lineup.clone(), me, Timing::default(), dumps()).unwrap()).collect();
+    // The ride's bike start, 40 ft behind where the truck is taken: the spawn's, with no bay.
+    let start = ps2_float::Vf::new(0.0, 0.0, -40.0, 1.0);
+    let home = std::sync::Arc::new(game_sim::markers::Home {
+        bikes: vec![game_sim::markers::Spot::still(start, ps2_float::Vf::new(0.0, 0.0, 1.0, 0.0), ps2_float::Vf::new(0.0, 1.0, 0.0, 0.0))],
+        planes: Vec::new(),
+    });
+    let mut games: Vec<Machine2> = (0..2).map(|_| Machine2::new(2, &cars)).collect();
+    for g in &mut games {
+        for s in &mut g.sims {
+            s.home = home.clone();
+        }
+    }
+    use game_sim::input::Control;
+    // Seat 0: the truck from tick 30, the gas held and the stick to one side, markers on; Down held
+    // from tick 100, Up from 200; Left at 300 (onto the spawn) and Up held from 310.
+    let pad = |seat: usize, tick: usize| -> Report {
+        let mut r = scripted(seat, tick, &[(0, 30, Kind::Monster)]);
+        if seat == 0 && tick >= 30 {
+            let dpad = match tick {
+                100..=115 => Control::Down.mask(),
+                200..=215 => Control::Up.mask(),
+                300 => Control::Left.mask(),
+                310..=325 => Control::Up.mask(),
+                _ => 0,
+            };
+            let gas = Report::from_buttons(Control::Cross.mask() | dpad);
+            r.0[..net::SWITCH].copy_from_slice(&gas.0[..net::SWITCH]);
+            r.set_axis(2, 0xa0);
+            r.0[net::SWITCH] = vehicle::Wanted { to: Some(Kind::Monster), dpad_rides: false, ..Default::default() }.byte();
+        }
+        r
+    };
+    // On the host's machine, each round: seat 0's tick, how far its truck is from its marker, and
+    // (along the ground) from the ride's start.
+    let mut seen: Vec<(u64, Option<f32>, f32)> = Vec::new();
+    rounds_on(&mut nets, &mut games, 3, 0..500, &pad, |_, nets, games| {
+        // The tick the host's machine has run up to: its last run was the one before.
+        let tick = nets[0].tick() as u64;
+        let sim = &games[0].sims[0];
+        let Some(lane) = sim.car.as_ref() else { return };
+        let at = lane.machine.matrix.0[3];
+        let at = ps2_float::Vf::new(at.x(), at.y(), at.z(), 1.0);
+        let far = |p: ps2_float::Vf| {
+            let d = at.sub(p);
+            (d.x() * d.x() + d.y() * d.y() + d.z() * d.z()).sqrt()
+        };
+        let mark = sim.markers.slots.first().and_then(|s| s.as_deref()).map(|m| far(m.position()));
+        seen.push((tick, mark, (at.x() - start.x()).hypot(at.z() - start.z())));
+    });
+    for np in &nets {
+        assert!(np.desyncs.is_empty() && !np.desynced, "{}: {:?}", np.me, np.desyncs);
+    }
+    let n = agree(&nets, 0);
+    assert!(n > 400, "the two machines agree on only {n} ticks");
+    for (who, g) in ["host", "g"].iter().zip(&games) {
+        let m = &g.sims[0].markers;
+        assert_eq!(m.on, game_sim::markers::Vehicle::MonsterTruck, "{who}: the set up");
+        let kept = m.slots.first().and_then(|s| s.as_deref());
+        assert!(matches!(kept, Some(game_sim::markers::Mark::Car(game_sim::car::Kind::MonsterTruck, _))), "{who}: slot 1 holds {kept:?}");
+    }
+    let marked = |from: u64, to: u64| seen.iter().filter(move |s| (from..to).contains(&s.0));
+    assert!(marked(90, 100).all(|s| s.1.is_none()), "a marker before Down: {seen:?}");
+    assert!(marked(190, 200).all(|s| s.1.is_some_and(|d| d > 10.0)), "the truck never left its marker: {seen:?}");
+    assert!(marked(200, 230).any(|s| s.1.is_some_and(|d| d < 2.0)), "Up never put the truck back: {seen:?}");
+    assert!(marked(300, 310).all(|s| s.2 > 10.0), "the truck never left the start: {seen:?}");
+    assert!(marked(310, 340).any(|s| s.2 < 2.0), "Up on the spawn never stood the truck at the start: {seen:?}");
+}
