@@ -36,6 +36,14 @@ fn a_material_without_a_texture_frame_animator_is_still() {
     assert_eq!(Animator::of(&CROWD.replace("= 15", "= 0")), None);
 }
 
+#[test]
+fn a_second_animator_does_not_mix_into_the_texture_frame_one() {
+    let two = format!("{CROWD}[ShaderPass_1_Animator_2]\nAlgorithm = UVScroll\nanimatedMapFramesPerSecond = 3\n");
+    assert_eq!(Animator::of(&two).map(|a| a.fps), Some(15.0));
+    let after = format!("[ShaderPass_1_Animator_0]\nAlgorithm = UVScroll\nanimatedMapReverseLoopOnEnd = 0\n{CROWD}");
+    assert_eq!(Animator::of(&after).map(|a| (a.fps, a.reverse)), Some((15.0, true)));
+}
+
 /// A 1x1 four-bit `.pst` of one colour (PS2 alpha, 0x80 opaque).
 fn one_texel(rgba: [u8; 4]) -> Vec<u8> {
     let mut d = vec![0u8; 92 + 1];

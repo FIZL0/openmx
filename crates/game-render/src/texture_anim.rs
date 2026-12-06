@@ -31,8 +31,18 @@ impl Animator {
     pub fn of(psm: &str) -> Option<Animator> {
         let mut algorithm = None;
         let mut a = Animator { fps: 0.0, reverse: false, loop_to: 0, initial: 0, looping: true };
+        let fresh = a;
+        let found = |algorithm: &Option<String>, a: &Animator| algorithm.as_deref() == Some("textureframe") && a.fps > 0.0;
         for line in psm.lines() {
             let line = line.split(';').next().unwrap_or("");
+            // Each `[...]` section is its own animator: the first TextureFrame one wins.
+            if line.trim_start().starts_with('[') {
+                if found(&algorithm, &a) {
+                    break;
+                }
+                (algorithm, a) = (None, fresh);
+                continue;
+            }
             let Some((key, value)) = line.split_once('=') else { continue };
             let (key, value) = (key.trim(), value.trim());
             let number = || value.parse::<f32>().ok();
@@ -46,7 +56,7 @@ impl Animator {
                 _ => {}
             }
         }
-        (algorithm.as_deref() == Some("textureframe") && a.fps > 0.0).then_some(a)
+        found(&algorithm, &a).then_some(a)
     }
 
     /// The frame, of `count`, shown `seconds` after the animation began.

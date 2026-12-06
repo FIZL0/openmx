@@ -61,3 +61,10 @@ The port's crowd was wrong in two ways. Both are fixed on this branch. The crowd
 - Pausing. The crowd pauses with the ride clock. I did not check what the original does when paused.
 - A mid-ride texture replacement of a crowd frame. The code handles it, but I did not try it.
 - Other tracks. I did not look at each animated texture one by one.
+- The player's video, frame by frame. I compared against the original from the state, not against the video. Placement, flicker and popping were not checked one by one.
+- Brightness. In `same-spot-original-vs-port-after.jpg` the port's stands are brighter than the original's. A see-through green box left of the finish tower shows only in the port. Either could be what the player meant. Neither is fixed here.
+- Letting go of a texture pack drops only the first frame of an animated texture. Frames 2 to 6 stay in memory until the ride ends.
+
+## After the review
+
+- A material with two animators mixed their settings. Now only the first `[...]` section with `Algorithm = TextureFrame` is read. Test: `a_second_animator_does_not_mix_into_the_texture_frame_one`.
