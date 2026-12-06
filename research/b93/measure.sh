@@ -1,0 +1,23 @@
+#!/bin/bash
+# B93/B94: mean and spread (sd) per channel of named patches of an sx24 race shot at the start-line
+# pose (research/b87/pose.py). The shot is first box-resized to the PS2's 640x448, so a PCSX2 shot at
+# display size and a port shot at any size are measured on the same grid. Patches are in 640x448 pixels.
+#
+# usage: research/b93/measure.sh SHOT.png
+img="$1"
+small="${img%.png}.640.png"
+magick "$img" -filter box -resize '640x448!' "$small"
+while read -r name w h x y; do
+  [ -z "$name" ] && continue
+  printf '%-12s ' "$name"
+  magick "$small" -crop "${w}x${h}+${x}+${y}" +repage -format '%[fx:round(255*mean.r)],%[fx:round(255*mean.g)],%[fx:round(255*mean.b)]  sd %[fx:round(255*standard_deviation.r)],%[fx:round(255*standard_deviation.g)],%[fx:round(255*standard_deviation.b)]\n' info:
+done <<'EOF'
+dirt_mid_l 100 25 60 170
+dirt_mid_r 100 25 440 170
+dirt_near_l 90 30 150 260
+dirt_near_r 70 30 400 260
+dirt_far 100 8 340 128
+crowd_low_l 100 10 10 92
+crowd_low_c 60 12 335 92
+crowd_up_c 140 12 250 60
+EOF

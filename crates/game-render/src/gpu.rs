@@ -6094,6 +6094,10 @@ fn shadowed(i: Out, c: vec4f) -> vec4f {
 /// looked up per pixel, at the place on it the original's mapping gives, the detail map blended over
 /// it, and the dirt colour where no page reaches. The page coordinates jump at every page's edge, so
 /// the mip level comes from the world position, which does not.
+///
+/// A page is drawn as it is, without the scene's sun and ambient (B94): the original's supercross
+/// dirt is its page texel times one, and setting the live ambient to black in PCSX2 blackens the
+/// rider but leaves the dirt the same to the level. Lit, sx24's dirt was 0.75 of the original's.
 fn ground_pages_wgsl(p: &Pages, dirt: [f32; 3]) -> String {
     let f = |v: f32| format!("{v:?}");
     let mut s = String::from(VIEW_WGSL);
@@ -6120,7 +6124,7 @@ fn ground_pages_wgsl(p: &Pages, dirt: [f32; 3]) -> String {
   let d = textureSample(detail, tiled, i.world.xz / {repeat});
   let painted = t + (d.rgb * 255.0 - t) * (d.a * 255.0 * 0.5 / 128.0);
   let texel = select(vec3f(255.0), painted, on && entry > 0);
-  let lit = select(i.sunlit * vec3f({r}, {g}, {b}) / 255.0, i.sunlit, on && entry > 0);
+  let lit = select(i.sunlit * vec3f({r}, {g}, {b}) / 255.0, vec3f(1.0), on && entry > 0);
   let out = clamp(texel * lit * (1.0 - i.fog) + view.fog_color.rgb * i.fog, vec3f(0.0), vec3f(255.0));
   return vec4f(out / 255.0, 1.0);
 }}
