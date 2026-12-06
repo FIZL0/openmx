@@ -2909,8 +2909,11 @@ impl CarRide {
     /// back into a marker (P402), so the object's search starts there rather than where it was.
     pub fn restrike(&mut self, world: &mut dyn World) {
         let Some(m) = self.driven.as_ref() else { return };
+        // The car's nose and up as its turn holds them: after a marker's put-back the stand's pair is
+        // not to hand (S512).
+        let turn = game_sim::math::quat_to_mat4(m.body.quat, m.body.position);
         self.struck = self.rays.clone().map(|rays| {
-            let mut c = game_sim::car::collision_of_model(&self.car, &self.model, &m.body, rays);
+            let mut c = game_sim::car::collision_of_model(&self.car, &self.model, &m.body, turn.0[2], turn.0[1], rays);
             c.refresh(&m.body, world);
             c
         });
