@@ -11063,3 +11063,75 @@ fn the_races_over_cues_the_outro_and_arms_the_tip_from_its_length() {
     race.tick(F(1.0 / 30.0), &[]);
     assert_eq!((race.activity.as_ref().unwrap().hud_stage, race.tip_armed, race.tip_in), (4, true, F(7.0)));
 }
+
+// --- F105: an AI rider off the track too long is put back --------------------------------------------
+
+/// F105: the bike listener's `OffTooLong` reset is every bike's, the AI riders' too. On sx01's
+/// race track (a flat floor under it), a human standing on the grid and an AI rider spawned with no
+/// character file, both on their cards from the drop; the AI rider is set down 2000 ft off the
+/// track and held there until it is put back. It is put back once its off-track clock reaches the
+/// supercross rules' five seconds, onto the track ([`race::Laps::way_back`]), and its frame says
+/// so; the human, on the track all along, never is.
+#[test]
+fn an_ai_rider_off_the_track_too_long_is_put_back_on_it() {
+    use game_sim::ai::{AiRider, Entry, FIRST_AI_IDENTITY, Roster};
+    use game_sim::world::Flat;
+
+    let Some(file) = sx01_race_file() else { return };
+    let mut t = TrackFile::parse(&file).expect("sx01's race file reads");
+    t.snap_to_ground(None);
+    let (paths, spots) = TrackPaths::load(&t).expect("sx01's track loads");
+    let course = Course { line: t.line.clone().expect("a line"), line_spot: spots[1].expect("a line spot"), lap_length: paths.lap_length };
+    let grid = spots[0].expect("a grid spot").path as usize;
+    let walk = track_walk(&paths, grid, 4.0, 3);
+    let ahead = walk[2].sub(walk[0]);
+    let facing = Vf::new(ahead.x(), 0.0, ahead.z(), 0.0);
+    let up = Vf::new(0.0, 1.0, 0.0, 0.0);
+    let on_floor = |p: Vf| Vf::new(p.x(), 0.0, p.z(), 1.0);
+
+    let mut sim = game_sim::Sim::new(7);
+    let (phy, rider) = ((*sim.phy).clone(), sim.rider.clone());
+    sim.add_player(phy, rider);
+    let roster = Roster { humans: 1, ghost: false, ai: vec![AiRider { identity: FIRST_AI_IDENTITY, skill: 5 }], all_ai: None };
+    let entry = Entry { race_phase: None, path_net: false, live: true, card: None };
+    sim.spawn_ai(&roster, None, 90, 0, &entry, Rng::from_state(0x0bad_cafe));
+    assert!(sim.levers_of(1).is_some(), "player 2 is an AI rider");
+    sim.rider.ride.place_on(on_floor(walk[0]), facing, up);
+    let mut race = Race::new(Gate::new(), &[], F(3.0), Rng::from_state(0x1234_5678));
+    race.gate.flags &= !flags::CLOSED;
+    race.countdown.running = false;
+    let mut laps = race::Laps::new(race::supercross_rules(3), course, paths, &[(walk[0], race::HUMAN_CARD), (walk[1], race::COMPUTER_CARD)]);
+    laps.start();
+    race.laps = Some(Box::new(laps));
+    sim.race = Some(Box::new(race));
+
+    let away = Vf::new(walk[1].x() + 2000.0, 0.0, walk[1].z(), 1.0);
+    let dt = F(1.0 / 30.0);
+    let controls = vec![game_sim::ride::Controls::default(); 2];
+    let (mut off_for, mut put_back_at) = (0.0f32, None);
+    for tick in 1..=400 {
+        if put_back_at.is_none() {
+            sim.others[0].rider.ride.place_on(away, facing, up);
+        }
+        let frames = sim.step_all(dt, &controls, &mut Flat::default());
+        assert!(!frames[0].respawned, "tick {tick}: the human on the track was put back");
+        let card = sim.race.as_ref().unwrap().laps.as_ref().unwrap().card(1).expect("the AI rider's card");
+        if frames[1].respawned {
+            put_back_at = Some(tick);
+            break;
+        }
+        assert_eq!(card.on_track, 0, "tick {tick}: 2000 ft off the track and on it");
+        off_for = card.off_track.0;
+    }
+    let tick = put_back_at.expect("the AI rider was never put back");
+    let at = sim.rider_of(1).ride.transform().0[3];
+    let laps = sim.race.as_ref().unwrap().laps.as_ref().unwrap();
+    let card = laps.card(1).unwrap();
+    let back = laps.way_back(1).expect("a way back").0;
+    let from_back = ((at.x() - back.x()).powi(2) + (at.z() - back.z()).powi(2)).sqrt();
+    println!("put back on tick {tick} ({:.2} s), off for {off_for:.3} s before, {from_back:.2} ft from the way back", tick as f32 / 30.0);
+    assert!((4.9..5.1).contains(&(off_for + dt.0)), "put back after {off_for:.3} s off the track, not five");
+    assert_eq!(card.off_track, F::ZERO, "the off-track clock starts over");
+    assert!(from_back < 10.0, "set down {from_back:.1} ft from the way back onto the track");
+    assert!(sim.rider_of(1).state.wreck.is_none(), "on the bike after the put-back");
+}
