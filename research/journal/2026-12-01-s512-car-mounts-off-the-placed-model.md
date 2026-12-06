@@ -49,7 +49,10 @@
 - Cherry-picked the three code commits onto B81b's merge. All applied cleanly.
 - B81b added a second `seat_truck` call (R53's held ride seats the truck each held tick). It now
   passes `own_inertia` false, as R53's first seat does.
-- car_spawn, c16_fly, car_drive, car_props, replay and ai all pass.
+- The shell's vehicle.rs change auto-merged into the wrong function: P402 split `restrike` out of
+  `stand`, so `facing`/`up` were out of scope and openmx did not build. `restrike` now reads the nose
+  and up off the body's turn (a marker's put-back has no stand pair to hand), as split_car.rs does.
+- car_spawn, c16_fly, car_drive, car_props, replay and ai all pass; openmx builds.
 
 ## Next
 
