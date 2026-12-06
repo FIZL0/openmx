@@ -5983,7 +5983,9 @@ const MD262_CASES: [&str; 3] = ["a 360 started mid-flip", "a flip started mid-36
 /// right, x_at, y_at)`. Each is the middle of the run of end ticks that land clean, measured on this
 /// ramp. A right-hand 360 ends about ten ticks sooner than a left-hand one: the ramp faces +z, a
 /// heading of 2π, where MX vs. ATV's clip measure ([`game_sim::air::spin_turned`], MD36) counts a turn
-/// to the right as round about 35° early.
+/// to the right as round about 35° early. B91 moved the diagonal front flips' flip end from 252 to
+/// 280: without the corner's full forward lean on the lip the flip goes over more slowly, and any end
+/// from about 260 on lands it once over.
 const MD262_ENDS: [(usize, bool, bool, usize, usize); 12] = [
     (0, true, true, 270, 280),
     (0, true, false, 282, 280),
@@ -5995,8 +5997,8 @@ const MD262_ENDS: [(usize, bool, bool, usize, usize); 12] = [
     (1, false, false, 268, 312),
     (2, true, true, 262, 288),
     (2, true, false, 264, 288),
-    (2, false, true, 260, 252),
-    (2, false, false, 262, 252),
+    (2, false, true, 262, 280),
+    (2, false, false, 262, 280),
 ];
 
 /// The air a ride had, take-off (from the approach's tick 150 on) to the first touch or the wreck,
@@ -6127,6 +6129,36 @@ fn md262_one_short_of_either_wrecks() {
         let w = ride.iter().position(|t| t.frame.wreck.is_some()).unwrap_or_else(|| panic!("{name}: a 360 ended short wrecks"));
         assert!(ride[w - 1].spin.clip != 0, "{name}: the clip part way round as the 360 ends");
         assert_eq!(ride[w].frame.wreck, Some(trick::Wreck::from(air::Wreck::Tail)), "{name}: the 360's own wreck");
+    }
+}
+
+/// B91: on the ground, a diagonal held under R1 alone steers and leans as the same diagonal without
+/// R1. MD262's corner is for the flip's and the 360's gestures only; it once rewrote the stick for
+/// every reader, so a round gate's 0.58 a side steered and leaned as a full push into the corner.
+/// Each way round, the bike on flat ground at full throttle, bit for bit.
+#[test]
+fn b91_diagonal_under_r1_steers_as_without_it() {
+    let tables = rider::Tables::build();
+    let Some((p, wheels)) = the_disc_125(&tables) else { return };
+    let (q, set) = md16_pack(&p, true);
+    for (x, y) in [(0.58, 0.58), (0.58, -0.58), (-0.58, 0.58), (-0.58, -0.58)] {
+        let ride = |r1: bool| {
+            let mut r = Rider::new(&q, wheels, Vf::new(0.0, 2.0, 0.0, 1.0), Vf::new(0.0, 0.0, 1.0, 0.0), set.clone());
+            let mut world = floor();
+            let mut seen = Vec::new();
+            for tick in 0..240 {
+                let hands = if tick < 60 { md16_hands(0.0, 0.0, r1, [false; 2]) } else { md16_hands(x, y, r1, [false; 2]) };
+                r.frame(&q, &tables, &Controls { gas: F::ONE, ..hands }, DT, &mut world);
+                let (pos, quat) = (r.ride.position(), r.ride.chassis.quat);
+                seen.push([pos.x(), pos.y(), pos.z(), quat.x(), quat.y(), quat.z(), quat.w()]);
+            }
+            seen
+        };
+        let (with, without) = (ride(true), ride(false));
+        let parted = with.iter().zip(&without).position(|(a, b)| a.map(f32::to_bits) != b.map(f32::to_bits));
+        assert_eq!(parted, None, "({x}, {y}): R1 alone moved the ride from tick {parted:?}: {:?} against {:?}",
+                   parted.map(|k| with[k]), parted.map(|k| without[k]));
+        assert!(with[239][0].abs() > 0.5, "({x}, {y}): the diagonal steers the bike off its line: x {}", with[239][0]);
     }
 }
 

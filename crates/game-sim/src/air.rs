@@ -1328,7 +1328,8 @@ pub const DIAGONAL_HELD: f32 = 0.35;
 /// The player-range stick a ride on MX vs. ATV's tricks reads under `r1_alone` (MD262): a diagonal
 /// past [`DIAGONAL_HELD`] on both axes becomes the corner, ±1 on each, so the flip's and the 360's
 /// gestures and their flick speeds read it as two whole pushes at once. Anything else, and every ride
-/// without R1 alone, is the stick as it is.
+/// without R1 alone, is the stick as it is. Only those gesture readers take it (B91): steering, lean,
+/// the preload and the air control read the stick as it is, so a held diagonal steers as without R1.
 pub fn diagonal_corner(stick: (F, F), r1_alone: bool) -> (F, F) {
     let (x, y) = stick;
     let full = |v: F| if v < F::ZERO { -F::ONE } else { F::ONE };

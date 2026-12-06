@@ -2483,10 +2483,13 @@ impl Ride {
         let c = &tail.gate_cut();
         // MD262: under R1 alone on MX vs. ATV's tricks a diagonal is the corner, so a round-gated
         // pad's diagonal asks for the flip and the 360 together, flick speeds and all. Untamed's 360
-        // (MD93b) reads its own buttons and is left as it was.
+        // (MD93b) reads its own buttons and is left as it was. B91: only the gestures read the
+        // corner — the flick rings and the stick the flip and the 360 test. Steering, lean, the
+        // donut, the preload and the air control read the stick as it is.
         let r1_alone = tricks.is_some() && c.trick == [false, false, true] && p.handling != crate::handling::Handling::Untamed;
-        let cornered = Controls { stick: air::diagonal_corner(c.stick, r1_alone), ..*c };
-        let c = &cornered;
+        let corner = air::diagonal_corner(c.stick, r1_alone);
+        let gesture = (corner != c.stick).then(|| trick::stick(corner.0, corner.1, c.dpad));
+        let ring = held.ring;
         held.reverse = c.reverse;
 
         // 1 — the input layer's rate limit. MX vs. ATV's (MD63a) leaves the stick unsquared, cuts
@@ -2507,8 +2510,13 @@ impl Ride {
                 c
             }
         };
+        // B91: the fore-aft flick measured again on the corner, from the ring as the frame found it.
+        if let Some(g) = gesture {
+            held.ring = ring;
+            held.flick = held.ring.sample(g.y, dt);
+        }
         if let Some(t) = tricks.as_deref_mut() {
-            let raw = trick::stick(c.stick.0, c.stick.1, c.dpad);
+            let raw = gesture.unwrap_or_else(|| trick::stick(c.stick.0, c.stick.1, c.dpad));
             t.side_flick = t.side.sample(raw.x, dt);
         }
 
@@ -2766,6 +2774,12 @@ impl Ride {
                 (Some(moves), Some(t)) => {
                     astep.spinning = t.spin.applied;
                     astep.spin_active = t.spin.active;
+                    // B91: the flip and the 360 test the corner (±1 a side, squared or not); the
+                    // air control after them reads the stick as it is.
+                    let plain = astep.stick;
+                    if let Some(g) = gesture {
+                        astep.stick = (g.x, g.y);
+                    }
                     air::unleashed_rotate(&p.air, &mut t.flip_row, air, &mut ac, &astep);
                     // Untamed's own 360 (MD93b) on its handling.
                     if p.handling == crate::handling::Handling::Untamed {
@@ -2775,6 +2789,7 @@ impl Ride {
                         // S478: R1 alone, which holds a turning 360's clip (the animations read it).
                         t.spin.held = astep.modifier;
                     }
+                    astep.stick = plain;
                     astep.spinning = t.spin.applied;
                     astep.spin_ramp = t.spin.ramp;
                 }
