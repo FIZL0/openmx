@@ -794,7 +794,8 @@ impl Lighting {
 /// race viewport's far clip plane is that same end (the fog object hands its end to the viewport's
 /// far setter; the human's freeride save state reads near 2.4, far 1000), so nothing past the fog's
 /// end is drawn at all. `Full` draws the whole map from anywhere, with a light
-/// haze past the original's fog end for depth that never hides more than [`HAZE_MAX`] of a colour.
+/// haze past the original's fog end for depth that never hides more than [`HAZE_MAX`] of a colour
+/// (on a map the original's fog already reaches across, that fog itself, B101).
 /// `Far` is the original's fog and far clip with every distance [`FAR_FOG`] times as far: its look,
 /// and a real end the cull can stop at, which a world many maps across needs. `Farther` is the same
 /// [`FARTHER_FOG`] times as far (V95), between `Far` and the whole map. Only the picture changes: nothing here is read by the simulation.
@@ -802,7 +803,8 @@ impl Lighting {
 pub enum Graphics {
     /// The original's look: its fog colour, fog start and end, and its far clip.
     Original,
-    /// No fog and no draw distance: the whole map, everywhere.
+    /// No draw distance: the whole map, everywhere, under a light haze; the original's own fog on
+    /// a map that fits inside it (B101).
     #[default]
     Full,
     /// The original's fog and far clip, [`FAR_FOG`] times as far out.
