@@ -64,6 +64,11 @@
 //! **So do MX vs. ATV's quad and its car** (F103a): [`Vehicle::Quad`] and [`Vehicle::MxvatvCar`],
 //! their markers the whole quad ([`Mark::Quad`]) and the whole car ([`Mark::MxvatvCar`]), on the
 //! same d-pad ([`ride_quad`], [`drive_mxvatv`]).
+//!
+//! **And the Kiowa helicopter** (F107): [`Vehicle::Kiowa`], its marker the whole helicopter
+//! ([`Mark::Heli`]: its flight, its body and measure, its collision object, its random numbers and
+//! MX vs. ATV's extra), on the same d-pad ([`fly_kiowa`]). The shell flies it on the stick alone
+//! while the markers are on, as F103b settled.
 #![deny(clippy::float_arithmetic)] // the lint that keeps a bit-exact port bit-exact
 
 use ps2_float::Vf;
@@ -130,12 +135,14 @@ pub enum Vehicle {
     Quad,
     /// MX vs. ATV's car (F103a): one set for its five machines, each marker saying which it is.
     MxvatvCar,
+    /// The Kiowa helicopter (F107), MX Unleashed's or MX vs. ATV's.
+    Kiowa,
 }
 
 impl Vehicle {
     /// Every machine with markers, in order.
-    pub const ALL: [Vehicle; 7] =
-        [Vehicle::Bike, Vehicle::Plane, Vehicle::MonsterTruck, Vehicle::Buggy, Vehicle::Baja, Vehicle::Quad, Vehicle::MxvatvCar];
+    pub const ALL: [Vehicle; 8] =
+        [Vehicle::Bike, Vehicle::Plane, Vehicle::MonsterTruck, Vehicle::Buggy, Vehicle::Baja, Vehicle::Quad, Vehicle::MxvatvCar, Vehicle::Kiowa];
 
     /// The set a car keeps its markers in (P402).
     pub fn of_car(kind: crate::car::Kind) -> Vehicle {
@@ -152,7 +159,7 @@ impl Vehicle {
             Vehicle::MonsterTruck => Some(crate::car::Kind::MonsterTruck),
             Vehicle::Buggy => Some(crate::car::Kind::Buggy),
             Vehicle::Baja => Some(crate::car::Kind::Baja),
-            Vehicle::Bike | Vehicle::Plane | Vehicle::Quad | Vehicle::MxvatvCar => None,
+            Vehicle::Bike | Vehicle::Plane | Vehicle::Quad | Vehicle::MxvatvCar | Vehicle::Kiowa => None,
         }
     }
 
@@ -181,6 +188,31 @@ pub const QUAD: &str = "atv";
 /// What MX vs. ATV's car's markers are kept under (F103a): the shell's word for it, `mxvatv_car`.
 pub const MXVATV_CAR: &str = "mxvatv_car";
 
+/// What the helicopter's markers are kept under (F107): its `.phy`'s name, `kiowa`.
+pub const KIOWA: &str = "kiowa";
+
+/// **A kept helicopter** (F107): what of the flown Kiowa a marker holds, the whole of what its frame
+/// steps but the constants of the disc. Its flight ([`crate::kiowa::Kiowa`]: controller, rotor and
+/// aerodynamics with their states), its body, measure and crash ([`crate::kiowa::Ride`]), its
+/// collision object ([`crate::kiowa::Collision`], whose ray probe the codec leaves out and the
+/// put-back gives back), its random numbers and MX vs. ATV's extra. Its wreckage (the thrown blades,
+/// the put-back's place) is not kept: a helicopter is kept whole, never wrecked.
+#[derive(Clone, Debug)]
+pub struct Heli {
+    pub kiowa: crate::kiowa::Kiowa,
+    pub ride: crate::kiowa::Ride,
+    pub collision: crate::kiowa::Collision,
+    pub rng: crate::rng::Rng,
+    pub mxvatv: Option<crate::kiowa::Mxvatv>,
+}
+
+impl Heli {
+    /// Wrecked or thrown: Down keeps nothing.
+    pub fn down(&self) -> bool {
+        self.ride.crash.reason != 0 || self.kiowa.wrecked
+    }
+}
+
 /// One marker: the whole machine as the tick left it.
 #[derive(Clone)]
 pub enum Mark {
@@ -198,6 +230,8 @@ pub enum Mark {
     /// MX vs. ATV's car (F103a): which of its five, and the whole car ([`crate::atv_car::Ride`]):
     /// its body, controls, engine, tires, scene and collision record.
     MxvatvCar(crate::car::MxvatvMachine, Box<crate::atv_car::Ride>),
+    /// The Kiowa helicopter (F107): the whole helicopter as [`Heli`] keeps it.
+    Heli(Box<Heli>),
 }
 
 impl std::fmt::Debug for Mark {
@@ -210,6 +244,7 @@ impl std::fmt::Debug for Mark {
             Mark::Car(kind, m) => f.debug_tuple("Car").field(kind).field(m).finish(),
             Mark::Quad(_) => f.debug_tuple("Quad").field(&self.position()).finish(),
             Mark::MxvatvCar(machine, _) => f.debug_tuple("MxvatvCar").field(machine).field(&self.position()).finish(),
+            Mark::Heli(_) => f.debug_tuple("Heli").field(&self.position()).finish(),
         }
     }
 }
@@ -223,15 +258,17 @@ impl Mark {
             Mark::Car(kind, _) => Vehicle::of_car(*kind),
             Mark::Quad(_) => Vehicle::Quad,
             Mark::MxvatvCar(..) => Vehicle::MxvatvCar,
+            Mark::Heli(_) => Vehicle::Kiowa,
         }
     }
 
     /// The scene node's world rows, for the quad's and MX vs. ATV car's markers (F103a): what the
-    /// shell draws them by.
+    /// shell draws them by. The helicopter's measure's matrix (F107), where the original draws it.
     fn node(&self) -> Option<[Vf; 4]> {
         match self {
             Mark::Quad(q) => Some(q.bike.parts.scene.nodes[0].world),
             Mark::MxvatvCar(_, r) => Some(r.vehicle.scene.nodes[0].world),
+            Mark::Heli(h) => Some(h.ride.measure.matrix.0),
             Mark::Bike(_) | Mark::Plane(_) | Mark::Car(..) => None,
         }
     }
@@ -248,7 +285,7 @@ impl Mark {
                 let at = m.matrix.0[3];
                 Vf::new(at.x(), at.y(), at.z(), 1.0)
             }
-            Mark::Quad(_) | Mark::MxvatvCar(..) => {
+            Mark::Quad(_) | Mark::MxvatvCar(..) | Mark::Heli(_) => {
                 let at = self.node().expect("a node")[3];
                 Vf::new(at.x(), at.y(), at.z(), 1.0)
             }
@@ -268,7 +305,7 @@ impl Mark {
                 let (n, u) = (m.matrix.0[2], m.matrix.0[1]);
                 (Vf::new(n.x(), n.y(), n.z(), 0.0), Vf::new(u.x(), u.y(), u.z(), 0.0))
             }
-            Mark::Quad(_) | Mark::MxvatvCar(..) => {
+            Mark::Quad(_) | Mark::MxvatvCar(..) | Mark::Heli(_) => {
                 let m = self.node().expect("a node");
                 let (n, u) = (m[2], m[1]);
                 (Vf::new(n.x(), n.y(), n.z(), 0.0), Vf::new(u.x(), u.y(), u.z(), 0.0))
@@ -312,6 +349,14 @@ impl Mark {
     pub fn mxvatv_car(&self) -> Option<(crate::car::MxvatvMachine, &crate::atv_car::Ride)> {
         match self {
             Mark::MxvatvCar(machine, r) => Some((*machine, r)),
+            _ => None,
+        }
+    }
+
+    /// The helicopter, for its marker (F107).
+    pub fn heli(&self) -> Option<&Heli> {
+        match self {
+            Mark::Heli(h) => Some(h),
             _ => None,
         }
     }
@@ -468,6 +513,9 @@ impl Home {
             // The quad and MX vs. ATV's car have no bay on any MX Unleashed track (F103a): their
             // spawn is the bike's start.
             Vehicle::Quad | Vehicle::MxvatvCar => self.bike(seat).is_some(),
+            // The helicopter's is its bay, or the bike's start where it has none (F107): the bay is
+            // the shell's, as a car's is, which asks its garage (`Garage::has_home`).
+            Vehicle::Kiowa => self.bike(seat).is_some(),
         }
     }
 
@@ -1025,6 +1073,38 @@ pub fn drive_mxvatv(
     drive_kept(markers, Vehicle::MxvatvCar, car, kept, pad, table, me, spots, riding, home)
 }
 
+/// **One tick of a player's markers in the Kiowa helicopter** (F107), after its step: [`drive`]'s
+/// d-pad on the helicopter's own set ([`Vehicle::Kiowa`]), `heli` the helicopter the player flies
+/// as [`Heli`] keeps it. The shell flies it without the four directions while the markers are on, so
+/// every press is the markers'. Down keeps the whole helicopter ([`Mark::Heli`]) unless it is
+/// wrecked or thrown ([`Heli::down`]); Up on a slot puts the kept one into `heli`, for the shell to
+/// stand where it was kept (its wreckage and the disc's ray probe are the shell's); Up on a player
+/// or the spawn as [`drive`] does, `home` standing the helicopter at its start.
+#[allow(clippy::too_many_arguments)]
+pub fn fly_kiowa(
+    markers: &mut Markers,
+    heli: &mut Heli,
+    pad: &crate::input::Pad,
+    table: &crate::bindings::Table,
+    me: usize,
+    spots: &[Spot],
+    riding: &[bool],
+    home: impl FnOnce(&mut Heli) -> bool,
+) -> Option<Did> {
+    let kept = Kept {
+        down: |h: &Heli| h.down(),
+        keep: |h: &Heli| Mark::Heli(Box::new(h.clone())),
+        put: |m: &Mark, h: &mut Heli| match m {
+            Mark::Heli(kept) => {
+                *h = (**kept).clone();
+                true
+            }
+            _ => false,
+        },
+    };
+    drive_kept(markers, Vehicle::Kiowa, heli, kept, pad, table, me, spots, riding, home)
+}
+
 /// How [`drive_kept`] reads and writes one machine `T`: whether it is down (Down places nothing),
 /// it as a marker, and it put back from a marker (answering whether the marker is one it takes).
 struct Kept<D, K, P> {
@@ -1106,6 +1186,8 @@ impl State for Mark {
                 w.blob("machine", &crate::snapshot::mxvatv_machine_bytes(*machine));
                 w.blob("car", &crate::snapshot::mxvatv_car_bytes(r));
             }
+            // The helicopter likewise (F107), one blob of its codec.
+            Mark::Heli(h) => w.blob("heli", &crate::snapshot::heli_bytes(h)),
         }
     }
 }
@@ -1151,12 +1233,13 @@ impl State for SlotWalk<'_> {
             Some(mark @ Mark::Car(..)) => w.field("car", mark),
             Some(mark @ Mark::Quad(_)) => w.field("quad", mark),
             Some(mark @ Mark::MxvatvCar(..)) => w.field("mxvatv_car", mark),
+            Some(mark @ Mark::Heli(_)) => w.field("kiowa", mark),
             None => {}
         }
     }
 }
 
-const AWAY_NAMES: [&str; Vehicle::ALL.len()] = ["away_bike", "away_plane", "away_monster_truck", "away_buggy", "away_baja", "away_quad", "away_mxvatv_car"];
+const AWAY_NAMES: [&str; Vehicle::ALL.len()] = ["away_bike", "away_plane", "away_monster_truck", "away_buggy", "away_baja", "away_quad", "away_mxvatv_car", "away_kiowa"];
 
 const SLOT_NAMES: [&str; SLOTS] = ["slot0", "slot1", "slot2", "slot3", "slot4"];
 
@@ -1229,6 +1312,10 @@ impl Markers {
                 let cars: Vec<_> = slots.iter().map(|m| m.as_deref().and_then(Mark::mxvatv_car).map(|(k, r)| (k, Box::new(r.clone())))).collect();
                 out.extend_from_slice(&crate::snapshot::encode_mxvatv_cars(&cars));
             }
+            Vehicle::Kiowa => {
+                let helis: Vec<_> = slots.iter().map(|m| m.as_deref().and_then(Mark::heli).map(|h| Box::new(h.clone()))).collect();
+                out.extend_from_slice(&crate::snapshot::encode_helis(&helis));
+            }
         }
         out
     }
@@ -1290,6 +1377,7 @@ impl Markers {
             Vehicle::MxvatvCar => {
                 crate::snapshot::decode_mxvatv_cars_of(&bytes[end..])?.into_iter().map(|c| c.map(|(k, r)| Box::new(Mark::MxvatvCar(k, r)))).collect()
             }
+            Vehicle::Kiowa => crate::snapshot::decode_helis_of(&bytes[end..])?.into_iter().map(|h| h.map(|h| Box::new(Mark::Heli(h)))).collect(),
         };
         check_count(slots.len())?;
         let mut markers = Markers::default();

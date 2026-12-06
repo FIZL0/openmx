@@ -1587,6 +1587,13 @@ pub fn marked_mxvatv_car(car: &MxvatvCarRide, machine: game_sim::car::MxvatvMach
     (machine == car.machine).then(|| MxvatvCarRide { ridden: Some(Box::new(ride.clone())), was_down: ride.down(), ..car.clone() })
 }
 
+/// A helicopter's marker as the shell draws it (F107), see-through where it was put down: the
+/// matrix it is drawn by (its measure's, rows `x`, `y`, `z` and the origin) and its rotor as
+/// [`KiowaRide::rotor`] gives it (the angle, the main blades on, never wrecked: a wreck is never kept).
+pub fn marked_heli(mark: &markers::Heli) -> (game_sim::math::Mat4, (f32, bool, bool)) {
+    (mark.ride.measure.matrix, (mark.ride.rotor_angle.0, !mark.ride.rotor_hidden, false))
+}
+
 /// **Where every seat's machines start on this map** (P132), for [`Sim::home`]: each bike stood at
 /// its start — `starts`, in seat order, the origins the shell placed them at — along `heading` and
 /// upright, which is the placement a ride begins with ([`game_sim::ride::Ride::place`]); and each
@@ -1610,8 +1617,8 @@ pub fn markers_of(kind: Kind) -> markers::Vehicle {
         Kind::Monster => markers::Vehicle::MonsterTruck,
         Kind::Buggy => markers::Vehicle::Buggy,
         Kind::Baja => markers::Vehicle::Baja,
-        // So does the helicopter (P216).
-        Kind::Kiowa => markers::Vehicle::Bike,
+        // So does the helicopter (P216, F107).
+        Kind::Kiowa => markers::Vehicle::Kiowa,
         // The quad and MX vs. ATV's car each their own set (F103a).
         Kind::Atv => markers::Vehicle::Quad,
         Kind::MxvatvCar => markers::Vehicle::MxvatvCar,
@@ -1803,6 +1810,10 @@ impl Garage {
     /// spawn bar): the Sim's [`markers::Home::has`] for its set, except a car's, whose start is its
     /// own bay or, with none, the bike's — the start [`Garage::car_markers`] stands it at (F103).
     pub fn has_home(&self, sim: &Sim, me: usize) -> bool {
+        if let Some(heli) = self.heli_up() {
+            // The helicopter's likewise its bay, or the bike's start (F107).
+            return heli.bay.is_some() || sim.home.bike(me).is_some();
+        }
         match self.car_up() {
             Some(car) => car.bay.is_some() || sim.home.bike(me).is_some(),
             None => sim.home.has(sim.markers.on, me),
@@ -1851,7 +1862,9 @@ impl Garage {
         // with the controls the ride's table binds to the four directions let go.
         // So is MX vs. ATV's car's (F103a), which reads its pad through the same table. The quad
         // steps on the seat's controls, whose d-pad the Markers switch already took out (`hands`).
-        let said = if markers && (self.car_up().is_some() || self.mxvatv_car_up().is_some()) {
+        // So is the helicopter's (F107), which reads its directions through the same table: it
+        // flies on the stick alone, as F103b settled.
+        let said = if markers && (self.car_up().is_some() || self.mxvatv_car_up().is_some() || self.heli_up().is_some()) {
             let polled = sim.input.pad(0).clone();
             *sim.input.pad_mut(0) = without_markers(&polled, sim.table());
             let said = self.step_among(sim, dt, controls, world, among);
@@ -1869,8 +1882,8 @@ impl Garage {
             Kind::Biplane => self.markers(sim, me, spots, &[], world),
             // Each car its own set (P402), on the d-pad the car no longer reads.
             Kind::Buggy | Kind::Monster | Kind::Baja => self.car_markers(sim, me, spots, &[], world),
-            // Not the helicopter (P216), whose d-pad is its stick's.
-            Kind::Kiowa => None,
+            // The helicopter's own set (F107), on the d-pad it no longer reads.
+            Kind::Kiowa => self.heli_markers(sim, me, spots, &[], world),
             // The quad's and MX vs. ATV's car's own sets (F103a).
             Kind::Atv => self.quad_markers(sim, me, spots, &[], world),
             Kind::MxvatvCar => self.mxvatv_car_markers(sim, me, spots, &[], world),
@@ -1904,6 +1917,41 @@ impl Garage {
                 None => Did::Refused(Pick::Spawn),
             },
             Did::Teleported(Pick::Player(p)) => match atv.take(&spots[p], world) {
+                Some(()) => did?,
+                None => Did::Refused(Pick::Player(p)),
+            },
+            other => other,
+        })
+    }
+
+    /// **The helicopter's session markers** (F107), after its step: [`markers::fly_kiowa`] on the
+    /// helicopter's own set and the pad the seat polled, through the ride's table as the helicopter
+    /// reads it. A put-back's helicopter stands as it was kept ([`KiowaRide::put_marked`]). Up on the
+    /// spawn takes a fresh helicopter at rest in its bay, or at the bike's start with none; Up onto
+    /// another player takes one at rest on the ground where they are (`spots[p]`). Either is refused
+    /// with no ground there. Nothing with no helicopter out.
+    pub fn heli_markers(&mut self, sim: &mut Sim, me: usize, spots: &[Spot], riding: &[bool], world: &mut dyn World) -> Option<Did> {
+        let heli = self.heli.as_mut().filter(|_| self.up == Kind::Kiowa)?;
+        let up = Vf::new(0.0, 1.0, 0.0, 0.0);
+        let home = heli.bay.map(|b| Spot::still(b.at, b.facing, up)).or_else(|| sim.home.bike(me).cloned());
+        let mut kept = heli.kept()?;
+        let mut set = std::mem::take(&mut sim.markers);
+        let mut stood = None;
+        let did = markers::fly_kiowa(&mut set, &mut kept, sim.input.pad(0), sim.table(), me, spots, riding, |_| {
+            stood = home.filter(|s| ground_under(world, s.at).is_some());
+            stood.is_some()
+        });
+        sim.markers = set;
+        Some(match did? {
+            Did::Teleported(Pick::Slot(_)) => {
+                heli.put_marked(&kept, world);
+                did?
+            }
+            Did::Teleported(Pick::Spawn) => match stood.and_then(|s| heli.take(&s, world)) {
+                Some(()) => did?,
+                None => Did::Refused(Pick::Spawn),
+            },
+            Did::Teleported(Pick::Player(p)) => match heli.take(&spots[p], world) {
                 Some(()) => did?,
                 None => Did::Refused(Pick::Player(p)),
             },
@@ -4042,6 +4090,37 @@ impl KiowaRide {
         self.taken_at = at;
         self.wrecks = 0;
         Some(())
+    }
+
+    /// The flown helicopter as a marker keeps it (F107, [`markers::Heli`]); `None` with none out.
+    pub fn kept(&self) -> Option<markers::Heli> {
+        let h = self.flown.as_ref()?;
+        Some(markers::Heli { kiowa: h.kiowa, ride: h.ride, collision: h.collision.clone(), rng: h.rng, mxvatv: h.mxvatv })
+    }
+
+    /// **The helicopter put back into a marker** (F107): a fresh one built at the kept one's model
+    /// origin along its heading flattened ([`KiowaRide::built`]: its wreckage whole, its blades and
+    /// MX vs. ATV's record fresh), then the kept flight, ride, random numbers and MX vs. ATV's extra,
+    /// and the kept collision object with this helicopter's own ray probe. Its wreckage's place and
+    /// spawn stay the ones it had, so a wreck after puts it back where it was taken, as before the
+    /// marker. Where it was taken and how often it wrecked since stay too.
+    pub fn put_marked(&mut self, mark: &markers::Heli, world: &mut dyn World) {
+        let m = &mark.ride.measure.matrix;
+        let origin = Vf::new(m.0[3].x(), m.0[3].y(), m.0[3].z(), 1.0);
+        let facing = level(m.0[2]).unwrap_or(Vf::new(0.0, 0.0, 1.0, 0.0));
+        let old = self.flown.as_ref().map(|h| (h.wreckage.place, h.wreckage.spawn));
+        let mut h = self.built(origin, facing, world);
+        h.kiowa = mark.kiowa;
+        h.ride = mark.ride;
+        h.rng = mark.rng;
+        h.mxvatv = mark.mxvatv;
+        let rays = std::sync::Arc::clone(&h.collision.rays);
+        h.collision = game_sim::kiowa::Collision { rays, ..mark.collision.clone() };
+        if let Some((place, spawn)) = old {
+            h.wreckage.place = place;
+            h.wreckage.spawn = spawn;
+        }
+        self.flown = Some(h);
     }
 
     /// The helicopter as the constructor leaves it, its model's origin at `origin` along `facing`,

@@ -1521,6 +1521,7 @@ impl Wire for crate::markers::Mark {
                 machine.put(out);
                 car.put(out);
             }
+            crate::markers::Mark::Heli(h) => h.put(out),
         }
     }
     fn take(r: &mut Reader<'_>) -> Result<Self, String> {
@@ -1531,9 +1532,15 @@ impl Wire for crate::markers::Mark {
             on @ (Vehicle::MonsterTruck | Vehicle::Buggy | Vehicle::Baja) => crate::markers::Mark::Car(on.car().expect("a car's set"), Wire::take(r)?),
             Vehicle::Quad => crate::markers::Mark::Quad(Wire::take(r)?),
             Vehicle::MxvatvCar => crate::markers::Mark::MxvatvCar(Wire::take(r)?, Wire::take(r)?),
+            Vehicle::Kiowa => crate::markers::Mark::Heli(Wire::take(r)?),
         })
     }
 }
+
+// A kept helicopter (F107): its collision object less its ray probe, as the parked one's.
+wire!(crate::markers::Heli { kiowa, ride, collision, rng, mxvatv });
+wire!(crate::kiowa::Mxvatv { pedal, unmanned });
+wire!(crate::kiowa::Pedal { cy_beta, cn_beta, cn_r, time, timer });
 
 impl Wire for crate::markers::Vehicle {
     fn put(&self, out: &mut Vec<u8>) {
@@ -1626,6 +1633,26 @@ pub fn encode_mxvatv_cars(slots: &[Option<(crate::car::MxvatvMachine, Box<crate:
 /// [`encode_mxvatv_cars`]'s bytes back, all of them or an error.
 pub fn decode_mxvatv_cars_of(bytes: &[u8]) -> Result<Vec<Option<(crate::car::MxvatvMachine, Box<crate::atv_car::Ride>)>>, String> {
     decode_list(bytes, false)
+}
+
+/// The helicopter's marker slots as bytes (F107), as [`encode_quads`] the quad's: [`MAGIC`] first,
+/// then how many and each slot's whole helicopter in [`encode`]'s codec, its ray probe left out.
+pub fn encode_helis(slots: &[Option<Box<crate::markers::Heli>>]) -> Vec<u8> {
+    encode_list(slots)
+}
+
+/// [`encode_helis`]'s bytes back, all of them or an error. Helicopter markers began after P139, so
+/// the file is always counted. Each one's ray probe is empty, for the shell to give back.
+pub fn decode_helis_of(bytes: &[u8]) -> Result<Vec<Option<Box<crate::markers::Heli>>>, String> {
+    decode_list(bytes, false)
+}
+
+/// One kept helicopter in [`encode`]'s codec (F107): what its marker walks the state's hash as, and
+/// what "bit for bit" compares.
+pub fn heli_bytes(heli: &crate::markers::Heli) -> Vec<u8> {
+    let mut out = Vec::new();
+    heli.put(&mut out);
+    out
 }
 
 /// One quad in [`encode`]'s codec (F103a): what its marker walks the state's hash as, and what
