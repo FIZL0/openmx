@@ -4029,6 +4029,8 @@ async fn ride(mut args: Args, shell: Option<&mut Shell>) -> Result<Leave, String
     let mut leave = Leave::Quit;
     // What the shell has seen of the race's lap line (P313), to say its laps, places and end.
     let mut race_watch = race_start::Watch::default();
+    // B86: the warning each player's card put up at the last look, by player, to say when it changes.
+    let mut race_warned: Vec<(usize, Option<ride_hud::RaceWarning>)> = Vec::new();
     // P335: whether seat 0's race gate stood open at the last look, for the race its drop counts.
     let mut race_gate_open: Option<bool> = None;
     let mut escape = held(window, key::ESCAPE);
@@ -5946,6 +5948,23 @@ async fn ride(mut args: Args, shell: Option<&mut Shell>) -> Result<Leave, String
             // P334: the event as the Hall of Fame reads it — the track's league and number in it, and
             // the first seat's bike class — on a track with race tables.
             let fame_event = menu::fame::fame_track(&args.track).map(|(league, track)| (league, track, args.set.unwrap_or(roster::Set::FREERIDE).engine as i32));
+            // B86: each player's warning as its HUD shows it, said when it goes up or comes down.
+            for e in laps.cards.iter().filter(|e| e.card.lap.flags & game_sim::race::card_flags::PLAYER != 0) {
+                let now = ride_hud::RaceWarning::of(&e.card.lap);
+                let was = match race_warned.iter_mut().find(|w| w.0 == e.player) {
+                    Some(w) => std::mem::replace(&mut w.1, now),
+                    None => {
+                        race_warned.push((e.player, now));
+                        None
+                    }
+                };
+                if now != was {
+                    match now {
+                        Some(w) => println!("race: player {} warned: {} at {:.2}s", e.player + 1, w.text(), e.card.lap.race_time.0),
+                        None => println!("race: player {} warning gone at {:.2}s", e.player + 1, e.card.lap.race_time.0),
+                    }
+                }
+            }
             for change in race_watch.look(laps) {
                 match change {
                     race_start::Change::Lap { player, lap } => println!("race: player {} on lap {lap}", player + 1),
