@@ -264,7 +264,7 @@ fn mxvatv_golf_driver_rides_on_slus_21104s_mrider_phy_in_the_shell() {
         return skip(&why);
     }
     if let Some(md37a) = Kit::load().ok().map(|k| k.ctx("mxvatv-ps2/md37a/mrider.phy")).filter(|p| p.exists()) {
-        assert!(std::fs::read(&phy).unwrap() == std::fs::read(&md37a).unwrap(), "the pack's mrider.phy is SLUS-21104's ({})", md37a.display());
+        assert!(std::fs::read(&phy).unwrap() == std::fs::read(&md37a).unwrap(), "the pack's mrider.phy is not SLUS-21104's ({})", md37a.display());
     }
     // Idle sticks, Cross held (the gas), switched into the golf cart at tick 30.
     let report = format!("0079ffbf7f7f7f7f000000000000ff{}", "00".repeat(17));
