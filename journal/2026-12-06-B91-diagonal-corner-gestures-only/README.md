@@ -17,7 +17,11 @@ Under Tricks in MX vs. ATV, holding R1 alone turned the diagonal corner of MD262
   - The side flick for the 360 reads the corner.
   - `astep.stick` is swapped to the corner just around `unleashed_rotate` and `three_sixty`, then put back.
 - `air.rs`: the doc on `diagonal_corner` now says who reads it.
-- Decision: the preload is not a trick gesture, so it reads the plain stick. It still reads the flick measured on the corner (`stick_hold`), as MD262 had it. A diagonal never armed the preload on the plain stick anyway. Its 0.58 a side squares to about 0.34, under the 0.8 needed.
+- Decision: the preload is not a trick gesture, so it reads the plain stick and the plain flick.
+  - My first version still gave the preload the flick measured on the corner. The spec review caught it.
+  - Now the preload reads the flick this frame's plain sample gives (`plain_flick`); the flip reads the corner's.
+  - There is still one flick ring, so its earlier samples are the corner's. A second ring would be new saved state, which the netplay snapshot (`snapshot.rs`, outside this task) would have to carry. The gap is small: it only matters when a past diagonal flick is still in the ring's ~0.2 s.
+  - New test `b91_preload_under_r1_reads_the_stick_as_it_is`: on the flip ramp's lip, stick back, a tick at centre, then forward on a diagonal at -0.92. The preload must fire on the same tick with the same force with R1 alone as without. With the first version's flick it failed: 600 against 576. The pause at centre is needed: a one-tick flick is so fast the force clamps to its top either way, and then the test cannot fail.
 
 ## Side effect on MD262
 
@@ -29,8 +33,8 @@ Under Tricks in MX vs. ATV, holding R1 alone turned the diagonal corner of MD262
 
 ## Verified
 
-- The whole `crates/game-sim/tests/ride.rs` suite passes: 72 passed, 1 ignored, as before.
-- The b91 test passes.
+- The whole `crates/game-sim/tests/ride.rs` suite passes: 73 passed, 1 ignored (the one ignored was there before).
+- Both b91 tests pass.
 - All MD262 tests pass.
 
 ## Not verified

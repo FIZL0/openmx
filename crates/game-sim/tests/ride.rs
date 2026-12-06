@@ -6162,6 +6162,40 @@ fn b91_diagonal_under_r1_steers_as_without_it() {
     }
 }
 
+/// B91: the preload is not a trick gesture either. On the flip ramp's lip, the stick pulled back and
+/// then pushed forward on a diagonal fires the preload with the same force under R1 alone as without
+/// it: the flick it is mapped from is the stick as it is, not MD262's corner.
+#[test]
+fn b91_preload_under_r1_reads_the_stick_as_it_is() {
+    let tables = rider::Tables::build();
+    let Some((p, wheels)) = the_disc_125(&tables) else { return };
+    let (q, set) = md16_pack(&p, true);
+    let (start, slope, length) = FLIP_RAMP;
+    for x in [0.58, -0.58] {
+        let fired = |r1: bool| {
+            let mut r = Rider::new(&q, wheels, Vf::new(0.0, 2.0, 0.0, 1.0), Vf::new(0.0, 0.0, 1.0, 0.0), set.clone());
+            let mut world = Jump { origin: Vf::new(0.0, 0.0, 0.0, 1.0), dir: Vf::new(0.0, 0.0, 1.0, 0.0), start, slope, length };
+            for tick in 0..200 {
+                // Back, a tick at the centre so the flick is not one so fast its force is clamped, and
+                // forward past the preload's 0.8 once squared, short of the corner's whole push.
+                let (sx, sy) = match tick {
+                    150..=157 => (0.0, 1.0),
+                    159..=166 => (x, -0.92),
+                    _ => (0.0, 0.0),
+                };
+                r.frame(&q, &tables, &Controls { gas: F::ONE, ..md16_hands(sx, sy, r1, [false; 2]) }, DT, &mut world);
+                if r.ride.air.preload_firing {
+                    return Some((tick, r.ride.air.preload_force.y()));
+                }
+            }
+            None
+        };
+        let (with, without) = (fired(true), fired(false));
+        assert!(without.is_some_and(|(_, f)| f != 0.0), "({x}): the preload fires off the lip with a force: {without:?}");
+        assert_eq!(with.map(|(t, f)| (t, f.to_bits())), without.map(|(t, f)| (t, f.to_bits())), "({x}): R1 alone: {with:?} against {without:?}");
+    }
+}
+
 /// MD25, kept by MD30: MX vs. ATV's 360 rides as it did before MD25's easy one came and went — the
 /// per-tick ride hashes of its gesture 360 and of MD20's diagonal 360 backflip, folded. The gesture's
 /// is the one 4d30ef48's step gave (taken from a scratch worktree of it). The diagonal's was

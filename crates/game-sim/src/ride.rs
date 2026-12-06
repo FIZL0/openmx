@@ -2510,7 +2510,10 @@ impl Ride {
                 c
             }
         };
-        // B91: the fore-aft flick measured again on the corner, from the ring as the frame found it.
+        // B91: the fore-aft flick measured again on the corner, from the ring as the frame found it:
+        // the ring and `held.flick` are the gestures'. The preload reads the flick the stick as it is
+        // gave this frame (`plain_flick`); the ring is one, so its earlier samples are the corner's.
+        let plain_flick = held.flick;
         if let Some(g) = gesture {
             held.ring = ring;
             held.flick = held.ring.sample(g.y, dt);
@@ -2622,7 +2625,7 @@ impl Ride {
             // The squared stick, the flick, the d-pad's own flag on the fore-aft axis and the trick
             // buttons' group (`+0x9fc`) — which is what the backflip's decay tests, not a direction.
             stick: held.stick,
-            stick_hold: held.flick,
+            stick_hold: plain_flick,
             dpad_y: held.digital[1],
             dpad_dir: trick::group(c.trick) as i32,
             brake: held.brake,
@@ -2776,9 +2779,9 @@ impl Ride {
                     astep.spin_active = t.spin.active;
                     // B91: the flip and the 360 test the corner (±1 a side, squared or not); the
                     // air control after them reads the stick as it is.
-                    let plain = astep.stick;
+                    let plain = (astep.stick, astep.stick_hold);
                     if let Some(g) = gesture {
-                        astep.stick = (g.x, g.y);
+                        (astep.stick, astep.stick_hold) = ((g.x, g.y), held.flick);
                     }
                     air::unleashed_rotate(&p.air, &mut t.flip_row, air, &mut ac, &astep);
                     // Untamed's own 360 (MD93b) on its handling.
@@ -2789,7 +2792,7 @@ impl Ride {
                         // S478: R1 alone, which holds a turning 360's clip (the animations read it).
                         t.spin.held = astep.modifier;
                     }
-                    astep.stick = plain;
+                    (astep.stick, astep.stick_hold) = plain;
                     astep.spinning = t.spin.applied;
                     astep.spin_ramp = t.spin.ramp;
                 }
