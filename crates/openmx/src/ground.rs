@@ -71,6 +71,8 @@ pub struct Ground<'a> {
     pub paint: Option<Splat>,
     /// A mod track's own terrain pages and detail map (MD4), where it has them and no splat.
     pub pages: Option<Pages>,
+    /// A supercross stadium (`sx01`..), whose pages the original draws unlit (B94).
+    pub stadium: bool,
 }
 
 impl<'a> Ground<'a> {
@@ -94,6 +96,7 @@ impl<'a> Ground<'a> {
             terrain,
             paint: None,
             pages: None,
+            stadium: false,
         }
     }
 
@@ -104,6 +107,7 @@ impl<'a> Ground<'a> {
         let paint = game_render::gpu::track_paint(archives, track, scn, &self.terrain, self.spacing, leaves, self.extent());
         self.paint = paint.splat;
         self.pages = paint.pages;
+        self.stadium = track.to_ascii_lowercase().starts_with("sx");
         self
     }
 
