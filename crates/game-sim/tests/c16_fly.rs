@@ -2510,6 +2510,23 @@ struct R53Tick {
     wreck: Vf,
     wreck_vel: Vf,
     brakes: (f32, f32, bool),
+    /// The truck's and P2's wreck bike's bodies (place, velocity, quat, rates) in the Sim and in the
+    /// original's node update replay after the tick (B97).
+    bodies: R53Bodies,
+}
+
+/// [`R53Tick::bodies`]: the Sim's truck, the original's, the Sim's wreck bike, the original's.
+#[derive(Clone, Debug)]
+struct R53Bodies {
+    truck: [Vf; 4],
+    orig_truck: [Vf; 4],
+    wreck: [Vf; 4],
+    orig_wreck: [Vf; 4],
+}
+
+/// A body's place, velocity, quat and rates in the original's body record at `b`.
+fn r53_orig_body(ee: &Ee, b: u32) -> [Vf; 4] {
+    [0x60, 0x70, 0x170, 0x1b0].map(|k| quad(ee, b + k))
 }
 
 /// **The Sim on R53's image**, ticks `R53_FROM..to` (each one's end is row `t + 1`'s state): P1 in
@@ -2640,6 +2657,15 @@ fn r53_ride_held(to: u32, held: u32, look: &mut dyn FnMut(u32, &Ee, &game_sim::r
                 wreck: w.position,
                 wreck_vel: w.velocity,
                 brakes: (c.machine.controls.front_brake.0, c.machine.controls.rear_brake.0, c.machine.controls.driven),
+                bodies: {
+                    let s = &c.machine.body;
+                    R53Bodies {
+                        truck: [s.position, s.velocity, s.quat, s.rates],
+                        orig_truck: r53_orig_body(&orig, orig.u32_at(R53_TRUCK + 0x160)),
+                        wreck: [w.position, w.velocity, w.quat, w.rates],
+                        orig_wreck: r53_orig_body(&orig, orig.u32_at(orig.u32_at(R53_P2 + 0x7a8) + 0x110)),
+                    }
+                },
             });
         }
         Some(out)
@@ -2710,6 +2736,27 @@ fn r53_the_wreck_bike_wakes_the_truck_on_the_originals_row() {
     assert!((apart(t.wreck, t.truck) - gap).abs() < 0.1, "the Sim's wreck body {} ft from the truck's", apart(t.wreck, t.truck));
     assert!(apart(t.plane, t.truck) > 390.0 && apart(r53_row(&cap, R53_WAKE, "plane_pos"), r53_row(&cap, R53_WAKE, "truck_pos")) > 390.0, "the plane far off");
     assert!(at(R53_WAKE + 1).wreck_vel.z() < 0.0 && cap.f(R53_WAKE + 1, "wreck_vel.z") < 0.0, "the wreck bike bounces back on both");
+}
+
+/// The tick of the wreck bike's second touch on the truck (B97): after 372 both bodies sleep or
+/// tumble bit for bit as the original's, and this tick they meet again.
+const R53_SECOND_TOUCH: u32 = 373;
+
+/// **The wreck bike's second touch on the truck as the original's** (B97, R53): the Sim's truck and
+/// P2's wreck bike (place, velocity, quat and rates) equal the original's node update replay bit for
+/// bit after every tick from 348 through [`R53_SECOND_TOUCH`], the first touch (358) and the second
+/// (373) too.
+#[test]
+fn r53_the_second_touch_is_the_originals_to_the_bit() {
+    let Some(ticks) = r53_ride(R53_SECOND_TOUCH + 1) else { return };
+    let names = ["place", "velocity", "quat", "rates"];
+    for (t, tick) in (R53_FROM..).zip(&ticks) {
+        let b = &tick.bodies;
+        for (k, name) in names.iter().enumerate() {
+            assert_eq!(b.truck[k].to_bits(), b.orig_truck[k].to_bits(), "after tick {t}: the truck's {name} {:?} vs {:?}", b.truck[k].0, b.orig_truck[k].0);
+            assert_eq!(b.wreck[k].to_bits(), b.orig_wreck[k].to_bits(), "after tick {t}: the wreck bike's {name} {:?} vs {:?}", b.wreck[k].0, b.orig_wreck[k].0);
+        }
+    }
 }
 
 /// **Where the Sim parts from R53's capture** (S506, S510, S510c): the first row from 350 (row 358,
