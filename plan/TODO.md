@@ -28,7 +28,6 @@ Prefixes: `D` disc · `R` decompilation · `C` the frame and captures · `F` ari
 
 ### Critical: flaky tests and breakages, side by side with the work below
 
-- [ ] **V151** (follow-up, critical) Release: bump the version where the project keeps it, per its versioning rules (agent-runner's: docs/SETUP.md#versions), move CHANGELOG.md's Unreleased entries under the new version heading, commit to main so the release workflow tags and publishes it. Check: the release workflow passed (gh run list) and gh release view shows the new tag
 ### Next: the buggy and monster truck fixes, side by side
 
 - [ ] **S516** Landing on an uphill keeps too much speed (user 2026-12-05: 'when we land on an uphill we keep too much momentum… it just has to feel right'). Compare to the original: in PCSX2, put the bike by teleport (as research/s144/tail.sh does) into jumps that land on an up-slope (a few speeds and slope angles, on the gas and off, e.g. free09 or a supercross track's step-up), capture speed and pitch for ~30 ticks after touchdown, then replay the same landings in the port. Find where the port loses less speed at touchdown (how the landing impulse/normal hit drains along-slope speed, suspension bottoming, wheel spin-up) and port the original's rule. Check: a game-sim test replays the captured uphill landings with speed after touchdown matching the original's; then the user rides a step-up in the shell to confirm it feels right. | files: crates/game-sim/src/ride.rs
