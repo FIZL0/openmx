@@ -2282,3 +2282,164 @@ fn a_cars_spawn_is_its_bay_even_where_the_bike_has_no_start() {
     let (sim, garage) = on_the_bike();
     assert_eq!(garage.has_home(&sim, 0), sim.home.has(markers::Vehicle::Bike, 0));
 }
+
+// ---------------------------------------------------------------------------------------------------
+// F103a: the quad's and MX vs. ATV's car's own markers, on the same d-pad, through the shell's pass.
+// ---------------------------------------------------------------------------------------------------
+
+/// A machine pack's folder in this checkout's `mods/machines/`, or `None` (said) without it.
+fn machine_pack(name: &str) -> Option<game_render::disc::Res> {
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../mods/machines").join(name);
+    if !dir.join("mod.json").is_file() {
+        println!("SKIPPED: no mods/machines/{name} (openmx-mods' import-atv makes it)");
+        return None;
+    }
+    Some(game_render::disc::Res::folder(&dir).expect("the pack's folder reads"))
+}
+
+/// The pack's Race 250 P quad, or `None` without the pack.
+fn the_quad() -> Option<vehicle::AtvRide> {
+    let files = machine_pack("mxvatv_atv")?;
+    Some(vehicle::AtvRide::read("mxvatv_atv", "Veh/atv_Race250P.phy", &mut |n| files.read(&n.replace('/', "\\")).ok()).expect("the quad builds"))
+}
+
+/// The pack's buggy, or `None` without the pack.
+fn the_mxvatv_buggy() -> Option<vehicle::MxvatvCarRide> {
+    let files = machine_pack("mxvatv_cars")?;
+    let read = &mut |n: &str| files.read(&n.replace('/', "\\")).ok();
+    Some(vehicle::MxvatvCarRide::read("mxvatv_cars", "buggy", "Veh/buggy.phy", "Veh/Anim/buggy.psg", read).expect("the buggy builds"))
+}
+
+/// [`on_the_bike`] with `atv` taken at the start and up.
+fn on_the_quad(atv: &vehicle::AtvRide) -> (Sim, Garage) {
+    let (sim, mut garage) = on_the_bike();
+    let mut atv = atv.clone();
+    atv.take(&start(), &mut Flat::default()).expect("the floor under the quad");
+    garage.atv = Some(atv);
+    garage.up = Kind::Atv;
+    (sim, garage)
+}
+
+/// [`on_the_bike`] with `car` taken at the start and up.
+fn in_the_mxvatv_car(car: &vehicle::MxvatvCarRide) -> (Sim, Garage) {
+    let (sim, mut garage) = on_the_bike();
+    let mut car = car.clone();
+    car.take(&start(), &mut Flat::default()).expect("the floor under the car");
+    garage.mxvatv_car = Some(car);
+    garage.up = Kind::MxvatvCar;
+    (sim, garage)
+}
+
+/// The machine up's whole state as the snapshot codec writes it: the quad's ride or MX vs. ATV's
+/// car's, neither of which compares any other way.
+fn machine_bytes(garage: &Garage) -> Vec<u8> {
+    match garage.up {
+        Kind::Atv => game_sim::snapshot::quad_ride_bytes(&garage.atv_up().and_then(|a| a.ridden.as_deref()).expect("the quad is out").ride),
+        _ => game_sim::snapshot::mxvatv_car_bytes(garage.mxvatv_car_up().and_then(|c| c.ridden.as_deref()).expect("the car is out")),
+    }
+}
+
+/// A marker's whole machine as [`machine_bytes`] writes it.
+fn mark_bytes(mark: &markers::Mark) -> Option<Vec<u8>> {
+    match (mark.quad(), mark.mxvatv_car()) {
+        (Some(q), _) => Some(game_sim::snapshot::quad_ride_bytes(q)),
+        (_, Some((_, c))) => Some(game_sim::snapshot::mxvatv_car_bytes(c)),
+        _ => None,
+    }
+}
+
+/// The quad and the buggy, each up in its own garage, or nothing without their packs.
+fn the_atv_machines() -> Vec<(&'static str, (Sim, Garage))> {
+    let mut out = Vec::new();
+    if let Some(atv) = the_quad() {
+        out.push(("quad", on_the_quad(&atv)));
+    }
+    if let Some(car) = the_mxvatv_buggy() {
+        out.push(("buggy", in_the_mxvatv_car(&car)));
+    }
+    out
+}
+
+/// F103a: every d-pad press on the quad and in MX vs. ATV's car does what it does on the bike: the
+/// same script through the shell's pass fires the same things on the same passes, in the machine's
+/// own set.
+#[test]
+fn each_dpad_press_on_the_quad_and_mxvatv_car_does_what_it_does_on_the_bike() {
+    let (mut sim, mut garage) = on_the_bike();
+    let bike = the_script(&mut sim, &mut garage);
+    for (name, (mut sim, mut garage)) in the_atv_machines() {
+        let got = the_script(&mut sim, &mut garage);
+        assert_eq!(fired(&got), fired(&bike), "{name}: not what the bike did, on the passes it did it");
+        assert_eq!(sim.markers.on, vehicle::markers_of(garage.up), "{name}: not its own set");
+        assert_ne!(sim.markers.on, markers::Vehicle::Bike, "{name}: the bike's set");
+    }
+}
+
+/// F103a: a quad's or MX vs. ATV car's marker is the whole machine, in its own set. Down keeps it as
+/// the pass left it; ridden on, Up puts it back bit for bit. The set goes to its own file and back.
+/// Up on the spawn stands a fresh one at rest at the bike's start.
+#[test]
+fn a_quad_or_mxvatv_car_marker_puts_the_whole_machine_back() {
+    for (name, (mut sim, mut garage)) in the_atv_machines() {
+        let on = vehicle::markers_of(garage.up);
+        let fresh = machine_bytes(&garage);
+        for _ in 0..30 {
+            pass(&mut sim, &mut garage, Report::from_buttons(GAS));
+        }
+        assert_eq!(hold_pass(&mut sim, &mut garage, GAS | Control::Down.mask()), Some(Did::Placed(0)), "{name}");
+        let kept = machine_bytes(&garage);
+        assert_ne!(kept, fresh, "{name}: the machine never moved");
+        let mark = sim.markers.slots[0].as_deref().expect("a marker in slot 1");
+        assert_eq!(mark.vehicle(), on);
+        assert!(mark_bytes(mark) == Some(kept.clone()), "{name}: the marker is not the machine as the pass left it");
+        assert!(!sim.markers.any_on(markers::Vehicle::Bike), "{name}: its marker went in the bike's set");
+
+        // The file: its own, and back as it was.
+        let named = saved_markers::names("race125p").into_iter().find(|(v, _)| *v == on).unwrap().1;
+        assert!(named != "race125p" && named != markers::PLANE, "{name}: another machine's file name");
+        let back = markers::Markers::from_file(&sim.markers.set_file(on, named), named).expect("the file reads");
+        let read = back.slots_of(on).and_then(|s| s[0].as_deref()).and_then(mark_bytes);
+        assert!(read == Some(kept.clone()), "{name}: the file did not read back the marker");
+
+        for _ in 0..30 {
+            pass(&mut sim, &mut garage, Report::from_buttons(GAS));
+        }
+        assert!(machine_bytes(&garage) != kept, "{name}: it did not move on");
+        assert_eq!(hold_pass(&mut sim, &mut garage, Control::Up.mask()), Some(Did::Teleported(Pick::Slot(0))), "{name}");
+        assert!(machine_bytes(&garage) == kept, "{name}: Up did not put it back as it was kept");
+
+        // Left onto the spawn, Up: a fresh one at the start, at rest.
+        pass(&mut sim, &mut garage, Report::from_buttons(Control::Left.mask()));
+        pass(&mut sim, &mut garage, Report::from_buttons(0));
+        assert_eq!(hold_pass(&mut sim, &mut garage, Control::Up.mask()), Some(Did::Teleported(Pick::Spawn)), "{name}");
+        assert!(machine_bytes(&garage) == fresh, "{name}: not the machine the start stands");
+    }
+}
+
+/// F103a: with the markers on, the d-pad drives neither the quad nor MX vs. ATV's car; the seat's
+/// hands are as `Seat::pass` makes them ([`vehicle::hands`]).
+#[test]
+fn the_dpad_drives_no_quad_or_mxvatv_car_while_the_markers_are_on() {
+    let Some(atv) = the_quad() else { return };
+    let car = the_mxvatv_buggy();
+    let drive = |up: &dyn Fn() -> (Sim, Garage), buttons: u16| {
+        let (mut sim, mut garage) = up();
+        let mut world = Flat::default();
+        for _ in 0..40 {
+            let spots = [garage.spot(&sim, &mut world)];
+            let controls = vehicle::hands(sim.poll(DT, &[Report::from_buttons(buttons), Report::missing()]), true);
+            garage.pass_marked(&mut sim, DT, &controls, 0, &spots, &mut world, true);
+        }
+        machine_bytes(&garage)
+    };
+    let quad = || on_the_quad(&atv);
+    for side in [Control::Left, Control::Right] {
+        assert!(drive(&quad, GAS | side.mask()) == drive(&quad, GAS), "{side:?} drove the quad with the markers on");
+    }
+    if let Some(car) = car {
+        let buggy = || in_the_mxvatv_car(&car);
+        for side in [Control::Left, Control::Right] {
+            assert!(drive(&buggy, GAS | side.mask()) == drive(&buggy, GAS), "{side:?} drove the buggy with the markers on");
+        }
+    }
+}

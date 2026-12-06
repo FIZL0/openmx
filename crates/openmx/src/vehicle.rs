@@ -1572,6 +1572,21 @@ pub fn marked_plane(flight: &Flight, flier: usize) -> Plane {
     Plane { flier, ..Plane::around(flight.clone()) }
 }
 
+/// A quad's marker as the quad it kept (F103a), to draw see-through where it was put down: the
+/// seat's quad `atv` (its files and look) with the kept ride out, at rest in its clips.
+pub fn marked_quad(atv: &AtvRide, ride: &game_sim::quad::Ride) -> AtvRide {
+    let segments = atv.ridden.as_ref().map_or([[Vf::new(0.0, 0.0, 0.0, 0.0); 2]; 4], |q| q.segments);
+    let quad = Quad { ride: ride.clone(), segments, was_down: ride.down(), clips: None };
+    AtvRide { ridden: Some(Box::new(quad)), ..atv.clone() }
+}
+
+/// An MX vs. ATV car's marker as the car it kept (F103a), to draw see-through where it was put
+/// down: the seat's car `car` (its files) with the kept ride out. `None` for a marker of another of
+/// the five cars, whose model the seat has not loaded.
+pub fn marked_mxvatv_car(car: &MxvatvCarRide, machine: game_sim::car::MxvatvMachine, ride: &game_sim::atv_car::Ride) -> Option<MxvatvCarRide> {
+    (machine == car.machine).then(|| MxvatvCarRide { ridden: Some(Box::new(ride.clone())), was_down: ride.down(), ..car.clone() })
+}
+
 /// **Where every seat's machines start on this map** (P132), for [`Sim::home`]: each bike stood at
 /// its start — `starts`, in seat order, the origins the shell placed them at — along `heading` and
 /// upright, which is the placement a ride begins with ([`game_sim::ride::Ride::place`]); and each
@@ -1597,8 +1612,9 @@ pub fn markers_of(kind: Kind) -> markers::Vehicle {
         Kind::Baja => markers::Vehicle::Baja,
         // So does the helicopter (P216).
         Kind::Kiowa => markers::Vehicle::Bike,
-        // And the quad (MD37d), and MX vs. ATV's cars (MD39c).
-        Kind::Atv | Kind::MxvatvCar => markers::Vehicle::Bike,
+        // The quad and MX vs. ATV's car each their own set (F103a).
+        Kind::Atv => markers::Vehicle::Quad,
+        Kind::MxvatvCar => markers::Vehicle::MxvatvCar,
     }
 }
 
@@ -1823,7 +1839,9 @@ impl Garage {
     ) -> (rider::Frame, Option<Did>) {
         // A car's d-pad is the markers' while they are on (P402), as the plane's is: the car steps
         // with the controls the ride's table binds to the four directions let go.
-        let said = if markers && self.car_up().is_some() {
+        // So is MX vs. ATV's car's (F103a), which reads its pad through the same table. The quad
+        // steps on the seat's controls, whose d-pad the Markers switch already took out (`hands`).
+        let said = if markers && (self.car_up().is_some() || self.mxvatv_car_up().is_some()) {
             let polled = sim.input.pad(0).clone();
             *sim.input.pad_mut(0) = without_markers(&polled, sim.table());
             let said = self.step_among(sim, dt, controls, world, among);
@@ -1843,10 +1861,79 @@ impl Garage {
             Kind::Buggy | Kind::Monster | Kind::Baja => self.car_markers(sim, me, spots, &[], world),
             // Not the helicopter (P216), whose d-pad is its stick's.
             Kind::Kiowa => None,
-            // Nor the quad (MD37d), nor MX vs. ATV's cars (MD39c).
-            Kind::Atv | Kind::MxvatvCar => None,
+            // The quad's and MX vs. ATV's car's own sets (F103a).
+            Kind::Atv => self.quad_markers(sim, me, spots, &[], world),
+            Kind::MxvatvCar => self.mxvatv_car_markers(sim, me, spots, &[], world),
         };
         (said, did)
+    }
+
+    /// **The quad's session markers** (F103a), after its step: [`markers::ride_quad`] on the quad's
+    /// own set and the pad the seat polled. A put-back's quad counts as down or not as the kept one
+    /// was; Up on the spawn takes a fresh quad at rest at the bike's start (no MX Unleashed track has
+    /// a quad bay); Up onto another player takes one at rest on the ground where they are
+    /// (`spots[p]`). Either is refused with no ground there. Nothing with no quad out.
+    pub fn quad_markers(&mut self, sim: &mut Sim, me: usize, spots: &[Spot], riding: &[bool], world: &mut dyn World) -> Option<Did> {
+        let atv = self.atv.as_mut().filter(|_| self.up == Kind::Atv)?;
+        let home = sim.home.bike(me);
+        let q = atv.ridden.as_deref_mut()?;
+        let mut set = std::mem::take(&mut sim.markers);
+        let mut stood = None;
+        let did = markers::ride_quad(&mut set, &mut q.ride, sim.input.pad(0), sim.table(), me, spots, riding, |_| {
+            stood = home.filter(|s| ground_under(world, s.at).is_some());
+            stood.is_some()
+        });
+        sim.markers = set;
+        Some(match did? {
+            Did::Teleported(Pick::Slot(_)) => {
+                q.was_down = q.ride.down();
+                did?
+            }
+            Did::Teleported(Pick::Spawn) => match stood.and_then(|s| atv.take(&s, world)) {
+                Some(()) => did?,
+                None => Did::Refused(Pick::Spawn),
+            },
+            Did::Teleported(Pick::Player(p)) => match atv.take(&spots[p], world) {
+                Some(()) => did?,
+                None => Did::Refused(Pick::Player(p)),
+            },
+            other => other,
+        })
+    }
+
+    /// **MX vs. ATV's car's session markers** (F103a), after its step: [`markers::drive_mxvatv`] on
+    /// the car's own set and the pad the seat polled, through the ride's table as the car reads it.
+    /// A marker of another of the five cars is refused. Up on the spawn takes a fresh car at rest at
+    /// the bike's start (no MX Unleashed track has its bay); Up onto another player takes one at rest
+    /// on the ground where they are (`spots[p]`). Either is refused with no ground there. Nothing
+    /// with no car out.
+    pub fn mxvatv_car_markers(&mut self, sim: &mut Sim, me: usize, spots: &[Spot], riding: &[bool], world: &mut dyn World) -> Option<Did> {
+        let car = self.mxvatv_car.as_mut().filter(|_| self.up == Kind::MxvatvCar)?;
+        let home = sim.home.bike(me);
+        let machine = car.machine;
+        let r = car.ridden.as_deref_mut()?;
+        let mut set = std::mem::take(&mut sim.markers);
+        let mut stood = None;
+        let did = markers::drive_mxvatv(&mut set, machine, r, sim.input.pad(0), sim.table(), me, spots, riding, |_| {
+            stood = home.filter(|s| ground_under(world, s.at).is_some());
+            stood.is_some()
+        });
+        sim.markers = set;
+        Some(match did? {
+            Did::Teleported(Pick::Slot(_)) => {
+                car.was_down = car.ridden.as_deref().is_some_and(|r| r.down());
+                did?
+            }
+            Did::Teleported(Pick::Spawn) => match stood.and_then(|s| car.take(&s, world)) {
+                Some(()) => did?,
+                None => Did::Refused(Pick::Spawn),
+            },
+            Did::Teleported(Pick::Player(p)) => match car.take(&spots[p], world) {
+                Some(()) => did?,
+                None => Did::Refused(Pick::Player(p)),
+            },
+            other => other,
+        })
     }
 
     /// **Where the player is**, for a marker's Up onto them (P104): with the bike up, the bike's
