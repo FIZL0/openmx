@@ -22,7 +22,7 @@ With the touch pad up (iPhone and browser), the session marker menu in the top r
 - Fix in `crates/openmx/src/ride_hud.rs`:
   - The top-right column gets the touch pad's room.
   - The marker menu is measured where it would draw.
-  - If it reaches below the top of △, it moves left so its right edge is left of △. If it reaches that low, it moves left of □ instead.
+  - If it reaches below the top of △, it moves left so its right edge is left of △. If it reaches as low as the top of □, it moves left of □ instead.
   - The moves use `touch_room`'s `left_of_the_faces` and `over_the_faces`.
 - `touch_room.rs` did not need changes.
 - The camera toast and the join cue under the menu are not moved. That was not part of the task.
