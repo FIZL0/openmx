@@ -16002,3 +16002,156 @@ fn a_resync_carries_the_parked_cars() {
     }
     assert_eq!(sent, [62, 110], "sent while the truck is awake and after it slept");
 }
+
+// --- S516: landings on an uphill ------------------------------------------------------------------
+
+/// The uphill landings S516 captured in the original (context/capture/s516, research/s516/land.sh): a
+/// fresh free09 boot's bike teleported into the valley at x 4370 (or x 4260), thrown up and forward
+/// along its heading (+z) from a state saved in the air, onto the slope rising ahead. Name, the frame
+/// its state was asked at, how many ticks to ride, and what it is.
+const S516_UPHILLS: [(&str, u64, u64, &str); 8] = [
+    ("s516/up25", 436, 90, "25 up and 40 on from the valley, onto the 13 degree slope, pad idle"),
+    ("s516/up40", 443, 100, "40 up and 40 on, onto the slope's 20 degree top at 24 a second down"),
+    ("s516/fast", 442, 100, "30 up and 70 on, onto the slope's top at 64 a second, over its crest"),
+    ("s516/gas", 442, 100, "30 up and 50 on, onto the slope with the gas held"),
+    ("s516/slam", 441, 100, "60 up and 45 on, past the slope onto the hilltop at 27 a second down"),
+    ("s516/steep", 477, 100, "30 up and 45 on from x 4260's valley, onto its 27 degree slope, pad idle"),
+    ("s516/steepgas", 566, 100, "the steep landing with the gas held"),
+    ("s516/steepfast", 566, 100, "45 up and 70 on, onto the 27 degree slope's top at 60 a second"),
+];
+
+impl SaveState {
+    /// A RAM image of a fresh boot (research/r53/boot.py): the manager's chain leads to the human's
+    /// rider record as [`SaveState::open_either`]'s second shape does, but the list names it kind 4,
+    /// not 2, so it is known by its chassis (`+0x7a4`) and its player's human flag instead.
+    fn open_booted(at: &std::path::Path) -> Option<SaveState> {
+        let ram = std::fs::read(at).ok()?;
+        let mut state = SaveState { ram, rider: 0 };
+        let mut a = state.word(Self::GAME_MANAGER)?;
+        for hop in [0x34, 0x34, 0x8, 0x8, 0x0] {
+            a = state.word(a + hop)?;
+        }
+        let human = state.word(a + 0x20).and_then(|c| state.word(c + 0x34)) == Some(1);
+        if !human || state.word(a + 0x7a4)? == 0 {
+            return None;
+        }
+        state.rider = a;
+        Some(state)
+    }
+}
+
+/// The first counter of `cap` from `from` on whose row the bike is on the ground after a row in the air.
+fn first_touchdown(cap: &Capture, from: u64) -> Option<u64> {
+    let (air, counter) = (column(cap, "airborne").ok()?, column(cap, "frame_counter").ok()?);
+    let mut flew = false;
+    for r in 0..cap.rows.len() {
+        let c: u64 = cell(cap, r, counter).parse().ok()?;
+        if c < from {
+            continue;
+        }
+        let up = cell(cap, r, air).parse::<f32>().ok()? != 0.0;
+        if up {
+            flew = true;
+        } else if flew {
+            return Some(c);
+        }
+    }
+    None
+}
+
+/// The bike a `research/r53/boot.py` image rides: its engine's power curve in RAM is the Race 250's
+/// (78.78 … 20.455 at 9500 RPM), not the Race 125's a recording2 boot rides. Ridden on the Race 125,
+/// every landing with the gas on parts in the air already, the port's engine 14% short.
+const S516_PHY: &str = "race250p.phy";
+const S516_MODEL: &str = "250_motoxxx";
+/// Ticks after the touchdown whose speed [`uphill_landings_keep_the_originals_speed`] holds the port
+/// to, and how far from the original's (ft/s).
+const S516_AFTER: [u64; 5] = [1, 3, 10, 20, 30];
+const S516_SPEED_TOLERANCE: f32 = 0.5;
+
+/// **A landing on an uphill keeps as much speed as the original's does** (S516): each of
+/// [`S516_UPHILLS`] ridden by the port from the original's state with the original's pad over free09's
+/// world, and the chassis' speed compared with the capture's at each of [`S516_AFTER`] ticks after the
+/// touchdown, to [`S516_SPEED_TOLERANCE`]. The touchdown is the original's (its `airborne` cleared);
+/// the port's own is printed beside it. Skipped with a line where a capture or state is missing.
+#[test]
+fn uphill_landings_keep_the_originals_speed() {
+    let dir = private_dir("capture");
+    let (mut compared, mut parted) = (0, Vec::new());
+    for &(name, asked, ticks, what) in &S516_UPHILLS {
+        let Ok(text) = std::fs::read_to_string(dir.join(format!("{name}.csv"))) else {
+            println!("no {name}.csv — research/s516/land.sh records it");
+            continue;
+        };
+        let whole = Capture::parse(&text).unwrap_or_else(|e| panic!("{name}.csv: {e}"));
+        let at = dir.join(format!("{name}-{asked}.ee.bin"));
+        let Some(st) = SaveState::open_booted(&at) else {
+            println!("no {} with the human's rider in it", at.display());
+            continue;
+        };
+        in_the_world_named("Tracks\\free09.res", S516_PHY, S516_MODEL, |world, _, bike| {
+            let Some(Ridden { tables, phy, mounts }) = bike else {
+                println!("no {S516_PHY} on this disc");
+                return;
+            };
+            let Some(col) = Disc::open().and_then(|mut disc| the_bike_col(&mut disc)) else {
+                println!("no bike collision files on this disc");
+                return;
+            };
+            let saved = u64::from(st.word(SaveState::FRAME_COUNTER).unwrap());
+            let cap = dense_run(&whole, saved);
+            let tape = PadTape::from_capture(&cap).unwrap_or_else(|e| panic!("{name}.csv: {e}"));
+            let rows = rows_by_counter(&cap);
+            // The pad two frames back, as S138's; the state sits on the capture's first row, so the
+            // first two ticks take row 0's.
+            let pad_of = |counter: u64| rows.get(&counter).map(|&r| tape.frames[r.saturating_sub(2)]);
+            let mut rider = Rider::new(&phy, mounts, Vf::new(0.0, 0.0, 0.0, 1.0), Vf::new(0.0, 0.0, 1.0, 0.0), Set::default());
+            rider.carries_bike_col(Arc::new(col));
+            let mut sim = Sim::with_rider(0, Arc::clone(&tables), phy.clone(), rider);
+            st.seed_ride(&mut sim.rider.ride).expect("the state's whole bike");
+            let Some(down) = first_touchdown(&cap, saved + 1) else {
+                parted.push(format!("{name}: the original never lands"));
+                return;
+            };
+            println!("{name} ({what}), from the state at frame {saved}: the original lands at {down}");
+            let num = |r: usize, n: &str| cell(&cap, r, column(&cap, n).unwrap()).parse::<f32>().unwrap();
+            let lane = |r: usize, n: &str| ["x", "y", "z"].map(|l| num(r, &format!("{n}.{l}")));
+            let mut port_down = None;
+            for counter in saved + 1..=saved + ticks {
+                let Some(pad) = pad_of(counter) else {
+                    println!("  {counter}: no row in the capture");
+                    break;
+                };
+                sim.frame(pad.dt(), &pad.reports, world);
+                let ride = &sim.rider.ride;
+                if port_down.is_none() && !ride.air.airborne && counter > saved + 1 {
+                    port_down = Some(counter);
+                }
+                let v = ride.chassis.vel;
+                let speed = v.x().hypot(v.y()).hypot(v.z());
+                let (pitch, ..) = attitude(ride.chassis.quat);
+                let Some(&r) = rows.get(&counter) else { continue };
+                let ov = lane(r, "ch_vel");
+                let want = ov[0].hypot(ov[1]).hypot(ov[2]);
+                let q = lane(r, "ch_quat");
+                let (opitch, ..) = attitude(Vf::new(q[0], q[1], q[2], num(r, "ch_quat.w")));
+                println!("  {counter:5} orig speed {want:7.3} vel {:7.2} {:7.2} {:7.2} pitch {opitch:7.2} comp {:.2} {:.2} air {} \
+                          | port speed {speed:7.3} vel {:7.2} {:7.2} {:7.2} pitch {pitch:7.2} comp {:.2} {:.2} air {}",
+                         ov[0], ov[1], ov[2], num(r, "f_comp"), num(r, "r_comp"), num(r, "airborne"),
+                         v.x(), v.y(), v.z(), ride.front.w.compression.0, ride.rear.w.compression.0, u8::from(ride.air.airborne));
+                println!("        orig rpm {:7.1} gas {:.3} spin {:7.3} {:7.3} | port rpm {:7.1} gas {:.3} spin {:7.3} {:7.3}",
+                         num(r, "eng_rpm"), num(r, "gas_limited"), num(r, "f_spin"), num(r, "r_spin"),
+                         ride.engine.rpm.0, ride.held.gas.0, ride.front.mv.spin.0, ride.rear.mv.spin.0);
+                if let Some(k) = counter.checked_sub(down).filter(|k| S516_AFTER.contains(k))
+                    && (speed - want).abs() > S516_SPEED_TOLERANCE
+                {
+                    parted.push(format!("{name} ({what}): {k} ticks after the touchdown the original's speed is {want:.3}, the port's {speed:.3}"));
+                }
+            }
+            println!("  the port lands at {port_down:?}");
+            compared += 1;
+        });
+    }
+    println!("{compared} landings compared");
+    assert!(parted.is_empty(), "{}", parted.join("\n"));
+}
