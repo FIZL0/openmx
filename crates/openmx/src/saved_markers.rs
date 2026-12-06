@@ -57,16 +57,22 @@ pub fn path_of(dir: &Path, track: &str, profile: &str, on: Vehicle) -> PathBuf {
     dir.join(DIR).join(file_word(&track.to_ascii_lowercase())).join(leaf)
 }
 
-/// A car's name for its markers (P402, [`markers::CARS`]).
+/// A car's name for its markers (P402, [`markers::CARS`]), the quad's ([`markers::QUAD`]) and MX vs.
+/// ATV's car's ([`markers::MXVATV_CAR`], F103a).
 fn car_name(on: Vehicle) -> &'static str {
-    markers::CARS.iter().find(|(v, _)| *v == on).map_or("car", |(_, name)| name)
+    match on {
+        Vehicle::Quad => markers::QUAD,
+        Vehicle::MxvatvCar => markers::MXVATV_CAR,
+        _ => markers::CARS.iter().find(|(v, _)| *v == on).map_or("car", |(_, name)| name),
+    }
 }
 
-/// Every machine's name for its markers: the bike's, `bike`, the plane's ([`markers::PLANE`]) and
-/// each car's ([`markers::CARS`], P402), in [`Vehicle::ALL`]'s order.
+/// Every machine's name for its markers: the bike's, `bike`, the plane's ([`markers::PLANE`]), each
+/// car's ([`markers::CARS`], P402), the quad's and MX vs. ATV's car's (F103a), in [`Vehicle::ALL`]'s
+/// order.
 pub fn names(bike: &str) -> [(Vehicle, &str); Vehicle::ALL.len()] {
     let [truck, buggy, baja] = markers::CARS;
-    [(Vehicle::Bike, bike), (Vehicle::Plane, markers::PLANE), truck, buggy, baja]
+    [(Vehicle::Bike, bike), (Vehicle::Plane, markers::PLANE), truck, buggy, baja, (Vehicle::Quad, markers::QUAD), (Vehicle::MxvatvCar, markers::MXVATV_CAR)]
 }
 
 /// The markers `profile` kept on `track`, every machine's — the bike's for `bike`: none without a

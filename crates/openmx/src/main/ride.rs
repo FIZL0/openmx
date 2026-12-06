@@ -7761,9 +7761,29 @@ async fn ride(mut args: Args, shell: Option<&mut Shell>) -> Result<Leave, String
                     if let Some(car) = seat.garage.car_up()
                         && let Some(drawn) = car_draw::find(&car_models, car.machine, car.livery)
                     {
-                        for m in marks.filter_map(|m| m.car()) {
+                        for m in marks.clone().filter_map(|m| m.car()) {
                             let tires = car_draw::machine_tires(&car.car, m);
                             ghosts.extend(car_draw::actors(drawn, &assets, &tires, car_draw::placed(m), MARKER_ALPHA, &mut gpu_poses));
+                        }
+                    }
+                    // A quad's markers are faint quads of its own look (F103a).
+                    if let Some(atv) = seat.garage.atv_up()
+                        && let Some(look) = quad_look_of(&quad_looks, atv)
+                    {
+                        for q in marks.clone().filter_map(|m| m.quad()) {
+                            let ghost = vehicle::marked_quad(atv, q);
+                            let Some(at) = quad_draw::placed(&ghost) else { continue };
+                            let wheels = quad_draw::wheels(&ghost);
+                            ghosts.extend(quad_draw::actors(look, &assets, &wheels, &ghost, at, MARKER_ALPHA, &mut gpu_poses));
+                        }
+                    }
+                    // MX vs. ATV's car's are faint cars of the machine up (F103a).
+                    if let (Some(car), Some(drawn)) = (seat.garage.mxvatv_car_up(), mxvatv_car_model.as_ref()) {
+                        for (machine, r) in marks.filter_map(|m| m.mxvatv_car()) {
+                            let Some(ghost) = vehicle::marked_mxvatv_car(car, machine, r) else { continue };
+                            let Some(at) = mxvatv_car_draw::placed(&ghost) else { continue };
+                            let tires = mxvatv_car_draw::tires(&ghost);
+                            ghosts.extend(car_draw::actors(drawn, &assets, &tires, at, MARKER_ALPHA, &mut gpu_poses));
                         }
                     }
                     if ghosts.is_empty() { Vec::new() } else { actors.iter().cloned().chain(ghosts).collect() }
@@ -8361,6 +8381,9 @@ async fn ride(mut args: Args, shell: Option<&mut Shell>) -> Result<Leave, String
             // This view's player's car markers (F103), faint cars of its model and livery as the GPU
             // draws them (P402): dissolved by the trees' pattern, the software path having no blend.
             tris += soft_car_ghosts(target, &world.seats[v], v, online.is_none() || v == 0, &car_models, &mut assets, camera, &light, soft_wrap);
+            // And its quad's and MX vs. ATV car's markers (F103a), the same way.
+            let soft_looks = SoftLooks { quads: &quad_looks, mxvatv_car: mxvatv_car_model.as_ref() };
+            tris += soft_machine_ghosts(target, &world.seats[v], v, online.is_none() || v == 0, soft_looks, &mut assets, camera, &light, soft_wrap);
             // The plane's particles (P62), after the models and before the overlay, as the GPU draws
             // them, two triangles a square in the count.
             if let (Some((fx, _)), Some(sheet)) = (&plane_fx, &soft_sheet) {
@@ -8960,6 +8983,66 @@ fn soft_car_ghosts(
         let (name, at) = car_draw::skinned(drawn, &copy, assets, &tires, car_draw::placed(m));
         let at = nearest_drawn(wrap, camera.eye, at);
         if let Some(loaded) = assets.models.get(name) {
+            tris += game_render::world::draw_model_covered(target, loaded, assets, at, view_projection, camera.eye, light, MARKER_ALPHA);
+        }
+    }
+    tris
+}
+
+/// The looks [`soft_machine_ghosts`] draws the quad's and MX vs. ATV car's markers in: the loaded
+/// quads, and the car model, if any.
+#[derive(Clone, Copy)]
+struct SoftLooks<'a> {
+    quads: &'a [(String, quad_draw::Look)],
+    mxvatv_car: Option<&'a game_render::car::Car>,
+}
+
+/// A view's own player's quad or MX vs. ATV car markers on the software path (F103a), as
+/// [`soft_car_ghosts`] draws a car's: each a faint copy of the machine up where it was put down,
+/// dissolved by the trees' pattern. A marker of another of MX vs. ATV's five cars is not drawn,
+/// its model not loaded. The triangles drawn.
+#[allow(clippy::too_many_arguments)]
+fn soft_machine_ghosts(
+    target: &mut Frame,
+    seat: &Seat,
+    v: usize,
+    local: bool,
+    looks: SoftLooks<'_>,
+    assets: &mut Assets,
+    camera: &Camera,
+    light: &Lighting,
+    wrap: Option<game_render::wrap::Wrap>,
+) -> usize {
+    if !local {
+        return 0;
+    }
+    let view_projection = camera.view_projection(target.width, target.height);
+    let mut parts: Vec<(String, M4)> = Vec::new();
+    if let Some(atv) = seat.garage.atv_up()
+        && let Some(look) = quad_look_of(looks.quads, atv)
+    {
+        for (k, q) in seat.sim.markers.slots.iter().flatten().filter_map(|m| m.quad()).enumerate() {
+            let ghost = vehicle::marked_quad(atv, q);
+            let Some(at) = quad_draw::placed(&ghost) else { continue };
+            let copy = format!("quad_marker@seat{v}#{k}");
+            let wheels = quad_draw::wheels(&ghost);
+            parts.extend(quad_draw::skinned(look, &copy, assets, &wheels, &ghost, at).into_iter().map(|(n, at)| (n.to_string(), at)));
+        }
+    }
+    if let (Some(car), Some(drawn)) = (seat.garage.mxvatv_car_up(), looks.mxvatv_car) {
+        for (k, (machine, r)) in seat.sim.markers.slots.iter().flatten().filter_map(|m| m.mxvatv_car()).enumerate() {
+            let Some(ghost) = vehicle::marked_mxvatv_car(car, machine, r) else { continue };
+            let Some(at) = mxvatv_car_draw::placed(&ghost) else { continue };
+            let copy = format!("mxvatv_car_marker@seat{v}#{k}");
+            let tires = mxvatv_car_draw::tires(&ghost);
+            let (name, at) = car_draw::skinned(drawn, &copy, assets, &tires, at);
+            parts.push((name.to_string(), at));
+        }
+    }
+    let mut tris = 0;
+    for (name, at) in parts {
+        let at = nearest_drawn(wrap, camera.eye, at);
+        if let Some(loaded) = assets.models.get(&name) {
             tris += game_render::world::draw_model_covered(target, loaded, assets, at, view_projection, camera.eye, light, MARKER_ALPHA);
         }
     }

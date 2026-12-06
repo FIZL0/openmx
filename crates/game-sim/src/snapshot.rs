@@ -1516,6 +1516,11 @@ impl Wire for crate::markers::Mark {
             crate::markers::Mark::Bike(ride) => ride.put(out),
             crate::markers::Mark::Plane(f) => f.put(out),
             crate::markers::Mark::Car(_, m) => m.put(out),
+            crate::markers::Mark::Quad(q) => q.put(out),
+            crate::markers::Mark::MxvatvCar(machine, car) => {
+                machine.put(out);
+                car.put(out);
+            }
         }
     }
     fn take(r: &mut Reader<'_>) -> Result<Self, String> {
@@ -1524,6 +1529,8 @@ impl Wire for crate::markers::Mark {
             Vehicle::Bike => crate::markers::Mark::Bike(Wire::take(r)?),
             Vehicle::Plane => crate::markers::Mark::Plane(Wire::take(r)?),
             on @ (Vehicle::MonsterTruck | Vehicle::Buggy | Vehicle::Baja) => crate::markers::Mark::Car(on.car().expect("a car's set"), Wire::take(r)?),
+            Vehicle::Quad => crate::markers::Mark::Quad(Wire::take(r)?),
+            Vehicle::MxvatvCar => crate::markers::Mark::MxvatvCar(Wire::take(r)?, Wire::take(r)?),
         })
     }
 }
@@ -1595,6 +1602,53 @@ pub fn decode_cars_of(bytes: &[u8]) -> Result<Vec<Option<Box<crate::car::Machine
 pub(crate) fn machine_bytes(car: &crate::car::Machine) -> Vec<u8> {
     let mut out = Vec::new();
     car.put(&mut out);
+    out
+}
+
+/// The quad's marker slots as bytes (F103a), as [`encode_cars`] a car's: [`MAGIC`] first, then how
+/// many and each slot's whole quad in [`encode`]'s codec.
+pub fn encode_quads(slots: &[Option<Box<crate::quad::Ride>>]) -> Vec<u8> {
+    encode_list(slots)
+}
+
+/// [`encode_quads`]'s bytes back, all of them or an error. Quad markers began after P139, so the
+/// file is always counted.
+pub fn decode_quads_of(bytes: &[u8]) -> Result<Vec<Option<Box<crate::quad::Ride>>>, String> {
+    decode_list(bytes, false)
+}
+
+/// MX vs. ATV's car's marker slots as bytes (F103a), as [`encode_cars`] a car's: each slot which of
+/// the five it is and the whole car.
+pub fn encode_mxvatv_cars(slots: &[Option<(crate::car::MxvatvMachine, Box<crate::atv_car::Ride>)>]) -> Vec<u8> {
+    encode_list(slots)
+}
+
+/// [`encode_mxvatv_cars`]'s bytes back, all of them or an error.
+pub fn decode_mxvatv_cars_of(bytes: &[u8]) -> Result<Vec<Option<(crate::car::MxvatvMachine, Box<crate::atv_car::Ride>)>>, String> {
+    decode_list(bytes, false)
+}
+
+/// One quad in [`encode`]'s codec (F103a): what its marker walks the state's hash as, and what
+/// "bit for bit" compares.
+pub fn quad_ride_bytes(quad: &crate::quad::Ride) -> Vec<u8> {
+    let mut out = Vec::new();
+    quad.put(&mut out);
+    out
+}
+
+/// One MX vs. ATV car in [`encode`]'s codec (F103a), as [`quad_ride_bytes`] a quad: every word of
+/// it but its arc cosine table (a constant) and the calls its last step left ([`crate::atv_car::Ride::rest`],
+/// which the next step clears before it runs).
+pub fn mxvatv_car_bytes(car: &crate::atv_car::Ride) -> Vec<u8> {
+    let mut out = Vec::new();
+    car.put(&mut out);
+    out
+}
+
+/// Which of MX vs. ATV's cars, as one byte in [`encode`]'s codec (F103a).
+pub(crate) fn mxvatv_machine_bytes(machine: crate::car::MxvatvMachine) -> Vec<u8> {
+    let mut out = Vec::new();
+    machine.put(&mut out);
     out
 }
 
@@ -1779,6 +1833,132 @@ impl Wire for crate::atv_wheel::Holder {
             0 => Holder::Body(Wire::take(r)?),
             1 => Holder::Chassis(Wire::take(r)?),
             i => return Err(format!("a quad wheel's holder has no variant {i}")),
+        })
+    }
+}
+
+// MX vs. ATV's car (F103a, [`crate::atv_car::Ride`]), for its session markers.
+impl Wire for crate::atv_car::Ride {
+    /// Less its arc cosine table, a constant [`Wire::take`] builds again, and the calls its last step
+    /// left, which the next step clears before it runs: read back, it has none.
+    fn put(&self, out: &mut Vec<u8>) {
+        let crate::atv_car::Ride { keys, state, input_keys, input, car, body, vehicle, update, updated, table: _, noise, back, cache, spot, recorded, rest: _ } = self;
+        keys.put(out);
+        state.put(out);
+        input_keys.put(out);
+        input.put(out);
+        car.put(out);
+        body.put(out);
+        vehicle.put(out);
+        update.put(out);
+        updated.put(out);
+        noise.put(out);
+        back.put(out);
+        cache.put(out);
+        spot.put(out);
+        recorded.put(out);
+    }
+    fn take(r: &mut Reader<'_>) -> Result<Self, String> {
+        Ok(crate::atv_car::Ride {
+            keys: Wire::take(r)?,
+            state: Wire::take(r)?,
+            input_keys: Wire::take(r)?,
+            input: Wire::take(r)?,
+            car: Wire::take(r)?,
+            body: Wire::take(r)?,
+            vehicle: Wire::take(r)?,
+            update: Wire::take(r)?,
+            updated: Wire::take(r)?,
+            table: crate::air::AcosTable::build(),
+            noise: Wire::take(r)?,
+            back: Wire::take(r)?,
+            cache: Wire::take(r)?,
+            spot: Wire::take(r)?,
+            recorded: Wire::take(r)?,
+            rest: Vec::new(),
+        })
+    }
+}
+wire_enum!(crate::car::MxvatvMachine { Buggy, MonsterTruck, Baja, GolfCart, Sandrail });
+wire!(crate::atv_car::Keys { square_steering, brake_rate_limit, gas_rate_limit, x_dpad_rate_limit_on, x_dpad_rate_limit_off, x_axis_rate_limit, steer, wheel_steer, dpad_steer, rear_steer, yaw_rate_limit, hand_brake_yaw_rate_limit, hand_brake_friction_scale, hand_brake_brake_scale, hand_brake_fade_time, cofg, cofg_ai, cofg_travel_forward, cofg_travel_back, preload_time, min_preload_time, max_preload_time, max_preload, clutch_torque_scale_time, max_clutch_torque_scale, max_clutch_torque_scale_speed, aero_surface_area, airborne_damping, unroll_gain, unroll_torque, unyaw_gain, unyaw_torque, airborne_control_moment, brake_gyro_torque, wings, tires, engine, untamed });
+wire!(crate::atv_car::Wing { lift_slope, angle_of_attack, basic_drag, induced_drag, position });
+wire_enum!(crate::atv_car::Lever { Brake, BrakeForce, Steer, RearSteer });
+wire!(crate::atv_car::TireKeys { brake, steer, max_compression, max_compression_rate, max_decompression_rate, spring, bounce_damping, rebound_damping, inv_inertia, max_steer_angle, top_wheel_speed, max_tire_angle_rate, abs, min_braking_slip, max_braking_slip, friction_scale, camber_roll_ratio, surfaces });
+wire!(crate::car::Surface { c1, c2, c3, c4, a0, a1, inv_a2, a3, inv_a4, moment_scale, cornering_stiffness, max_normal_load, friction_peak, friction_end_point, max_braking_torque, wheel_friction });
+wire!(crate::atv_car::EngineKeys { drive, drive_more, rpm, torque, redline, gear_ratios, final_gear_ratio, idle_throttle, engine_braking, transmission_loss, inv_inertia, min_rpm, pump_torque_scale, max_pump_torque, max_k, tcs, min_traction_slip, max_traction_slip, nox_burn_rate, nox_hp_boost, shift, sound });
+wire!(crate::atv_car::State { human, driven, wheel, dpad, start_penalty, lean, stick, pad_word, clutch, gas_pedal, gas, vehicle_brake, brake, brake_force, hand_brake, steer_input, steer, rear_steer, engaged_clutch, hand_brake_fade, rear_friction, held, reverse_enabled, throttle_enabled, reversing, gravity, touching, preload, launch_timer, launch_start, launch_boost, tires, engine });
+wire!(crate::atv_car::PreloadState { ready, active, armed, timer, force, cued });
+wire!(crate::atv_car::TireState { compression, last_compression, contact, point_velocity, body_velocity, angle, spin, low_speed_grip, slipping, sliding, locked, torque, last_torque, slip_ratio, slip_angle, slip_tan, velocity, last_velocity, force, last_force, steer, frame, side_ratio, camber });
+wire!(crate::atv_car::EngineState { nox_on, nox_left, shift_timer, shifting_up, shift_throttle_timer, gear, ratio, inv_ratio, wheel_rpm, converter_torque, multiplication, output_torque, cursor_index, cursor_frac, engine_torque, braking_torque, drive_torque, rpm, slip_rpm, sound_clock, pitch });
+wire!(crate::atv_car::InputKeys { max_analog_throttle, digital_throttle_speed, digital_side_slip_angle });
+wire!(crate::atv_car::Input { stick, lean, pad_word, gas_pedal, vehicle_brake, hand_brake, clutch, dpad, gassed });
+wire!(crate::atv_car::Car { state, yaw_rate_limit, was_grounded, grounded, one_side, landing_sound, speed, velocity, world_rates, ground_velocity, alpha, side_slip, euler, matrix, forward, up, cofg, ground_normal, tipped, latch, latched, latch_count, node_pos, tires, sort_rays, sort, noise, stood_on });
+wire!(crate::atv_car::Tire { solid, sorted, stands_on, grounded, lone_front, handed, handed_load, handed_on, load, local_velocity, mount, radius, on_ground, probe_normal, car_normal, drop, lever, upper, lower, probes, ground_point, ground_normal, held, surface, hit, query });
+wire!(crate::atv_car::SortAnswer { found, count, hits });
+wire!(crate::atv_car::SortHit { from, point, normal, object, mover, mover_kind, record });
+wire!(crate::atv_car::Vehicle { wrecks_on, bounded, clock, max_wreck_time, counting, tipped_wreck, kind, wreck_damping, wreck_inertia, inertia, body_inertia, rumble, look, touching, record, gravity, drag, flags, scene, subtree, bounds, out_of_bounds, area, rng, spatial, collidables, reset_flags, flag_word, owned, held, below, untamed, back });
+wire!(crate::atv_car::Back { spot, at, run_spot, run, terrain, ghost, ghost_time, trail, parts, staged_position, staged_velocity, staged_spin, staged_quat });
+wire!(crate::atv_car::Below { child, sibling, flags });
+wire!(crate::atv_car::Update { still_camera, vehicle_state, surfaces, tire_surface, on_hazard, untamed });
+wire!(crate::atv_car::Updated { ghost, ghost_length, probe, inside, vehicle, carried, collision_word, listed, collision_flags });
+wire!(crate::atv_car::Recorded { record, riding });
+
+impl Wire for crate::atv_car::Under {
+    fn put(&self, out: &mut Vec<u8>) {
+        use crate::atv_car::Under;
+        match self {
+            Under::Still => 0u8.put(out),
+            Under::Object { cofg, on } => {
+                1u8.put(out);
+                cofg.put(out);
+                on.put(out);
+            }
+            Under::Mover { node, origin, spin, velocity } => {
+                2u8.put(out);
+                node.put(out);
+                origin.put(out);
+                spin.put(out);
+                velocity.put(out);
+            }
+        }
+    }
+    fn take(r: &mut Reader<'_>) -> Result<Self, String> {
+        use crate::atv_car::Under;
+        Ok(match u8::take(r)? {
+            0 => Under::Still,
+            1 => Under::Object { cofg: Wire::take(r)?, on: Wire::take(r)? },
+            2 => Under::Mover { node: Wire::take(r)?, origin: Wire::take(r)?, spin: Wire::take(r)?, velocity: Wire::take(r)? },
+            i => return Err(format!("an MX vs. ATV car's ground has no variant {i}")),
+        })
+    }
+}
+
+impl Wire for crate::atv_car::Holder {
+    fn put(&self, out: &mut Vec<u8>) {
+        use crate::atv_car::Holder;
+        match self {
+            Holder::Body { position, velocity, quat, rates } => {
+                0u8.put(out);
+                position.put(out);
+                velocity.put(out);
+                quat.put(out);
+                rates.put(out);
+            }
+            Holder::Chassis { cofg, velocity, rates, node } => {
+                1u8.put(out);
+                cofg.put(out);
+                velocity.put(out);
+                rates.put(out);
+                node.put(out);
+            }
+        }
+    }
+    fn take(r: &mut Reader<'_>) -> Result<Self, String> {
+        use crate::atv_car::Holder;
+        Ok(match u8::take(r)? {
+            0 => Holder::Body { position: Wire::take(r)?, velocity: Wire::take(r)?, quat: Wire::take(r)?, rates: Wire::take(r)? },
+            1 => Holder::Chassis { cofg: Wire::take(r)?, velocity: Wire::take(r)?, rates: Wire::take(r)?, node: Wire::take(r)? },
+            i => return Err(format!("an MX vs. ATV car's holder has no variant {i}")),
         })
     }
 }
