@@ -57,5 +57,7 @@ asleep frame 0: tire 0's normal as the car sees it Vf([1.7790526e-5, 0.9999644, 
   wakes it. Not run. The interpreter replay of the node update stands in for it.
 - A driven car's world and the two planes' joint world (flight.rs) still skip a sleeping car's
   preforce. Filed as B102.
+- The asleep sort leaves out knockable props, as the ground lane's awake step does. A sleeping car
+  in a plane lane with props near it may sort against fewer meshes than the original. Noted on B102.
 
 Next: B102, the same sleeping preforce in flight.rs's driven-car and two-plane lanes.
