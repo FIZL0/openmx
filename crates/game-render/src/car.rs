@@ -192,7 +192,7 @@ pub fn mxvatv_steer_clip(machine: game_sim::car::MxvatvMachine) -> Option<&'stat
 /// are [`mxvatv_own_steer`] there to 0.005 ft. Not the golf cart: SLUS-21104 holds its driver's
 /// hands and feet to the cart's `Dummy_Hand_*` and `Dummy_Foot_*` nodes and sits its pelvis at the
 /// bottom of the pelvis box. F104b traced that rule: SLUS-21104 settles the riding body there
-/// ([`GolfDriver`], proved to 0.006 ft on one cart at rest, wheel centred); until the game drives the cart with it, it keeps the held path.
+/// ([`GolfDriver`], proved to 0.006 ft on one cart at rest, wheel centred); the game drives the cart's driver with it (F110), and keeps the held path only when a piece of that body is missing.
 pub fn mxvatv_steer_unheld(machine: game_sim::car::MxvatvMachine) -> bool {
     machine != game_sim::car::MxvatvMachine::GolfCart
 }
@@ -808,13 +808,19 @@ pub fn golf_driver_palette(
 /// (`game_sim::ragdoll::GOLF_BOX_PARTS`), all in the request's frame and carried by the hold velocity.
 pub struct GolfDriver {
     pub riding: game_sim::ragdoll_riding::Riding,
+    /// The body's own random numbers (F110), kept from tick to tick as the riding body's are
+    /// (`Riding`'s own is not reachable from here), not a fresh stream each tick.
+    rng: game_sim::rng::Rng,
+    /// The main part's rest as the last tick's skeleton had it (B42, F110): what this tick's main
+    /// bone is set with, as `Riding::step` sets it.
+    main_rest: Option<ps2_float::Vf>,
 }
 
 impl GolfDriver {
     pub fn new(kit: &game_sim::ragdoll_ride::Kit) -> GolfDriver {
         let mut riding = game_sim::ragdoll_riding::Riding::new(kit);
         riding.actor.foot_points = GOLF_FOOT_POINTS;
-        GolfDriver { riding }
+        GolfDriver { riding, rng: game_sim::rng::Rng::new(), main_rest: None }
     }
 
     /// **One tick**: the first poses the bones where `posed` has them under the request's frame and
@@ -834,6 +840,13 @@ impl GolfDriver {
         use game_sim::ragdoll_contact::{BikeBox, Open};
         use ps2_float::{F, Vf};
         const UNIT_W: Vf = Vf([0.0, 0.0, 0.0, 1.0]);
+        let mut rests = [UNIT_W; PARTS];
+        for (i, rest) in rests.iter_mut().enumerate() {
+            *rest = posed.rests.get(i).or(kit.rig.parts.get(i).map(|p| &p.rest)).copied().unwrap_or(UNIT_W);
+        }
+        let rig_rest = kit.rig.parts.get(MAIN).map_or(UNIT_W, |p| p.rest);
+        let main_rest = self.main_rest.unwrap_or(rig_rest);
+        self.main_rest = Some(rests[MAIN]);
         if !self.riding.placed() {
             let first = game_sim::ragdoll_body::Request { bike_box: Some(boxes[0]), ..*r };
             self.riding.step(kit, Some(posed), &first, 0, dt, world);
@@ -847,14 +860,10 @@ impl GolfDriver {
             game_sim::ragdoll_pose::pose(b, part.cofg, &mut drawn, &mut start, None, &kit.tables.acos, &kit.tables.curve);
             *p = start.position;
         }
-        let mut rests = [UNIT_W; PARTS];
-        for (i, rest) in rests.iter_mut().enumerate() {
-            *rest = posed.rests.get(i).or(kit.rig.parts.get(i).map(|p| &p.rest)).copied().unwrap_or(UNIT_W);
-        }
-        let skeleton = game_sim::ragdoll_body::Skeleton { points, rests, main_rest: rests[MAIN] };
+        let skeleton = game_sim::ragdoll_body::Skeleton { points, rests, main_rest };
+        let rng = &mut self.rng;
         self.riding.stepped(kit, |actor| {
-            let mut rng = game_sim::rng::Rng::new();
-            actor.mode(dt, r, &skeleton, &kit.wrecks, &mut *world, &mut rng, &mut game_sim::ragdoll_body::Nothing);
+            actor.mode(dt, r, &skeleton, &kit.wrecks, &mut *world, rng, &mut game_sim::ragdoll_body::Nothing);
             // As the actor's own physics: a repose tick runs the outside pose (none here) and clears it.
             if actor.repose {
                 actor.repose = false;
@@ -894,6 +903,78 @@ impl GolfDriver {
                 b.body.quat = game_sim::ragdoll_ride::node_of(b.body.position, b.body.quat, UNIT_W).1;
             }
         });
+    }
+}
+
+/// The golf cart's `.phy` `[Animation]` boxes the cart's request points at (B77), in its order:
+/// pelvis, head, upper torso, right shoulder, left shoulder ([`GolfDriver::step`]'s `boxes`).
+pub const GOLF_BOXES: [&str; 5] = ["PelvisBox", "HeadBox", "UpperTorsoBox", "UpperRShoulderBox", "UpperLShoulderBox"];
+
+/// The five [`GOLF_BOXES`] (centre and half-size each, in the cart's frame) off the cart's `.phy`
+/// (F110). `None` for a file missing one.
+pub fn golf_boxes(phy: &[u8]) -> Option<[(ps2_float::Vf, ps2_float::Vf); 5]> {
+    const UNIT_W: ps2_float::Vf = ps2_float::Vf([0.0, 0.0, 0.0, 1.0]);
+    let ini = game_sim::phy::Ini::parse_bytes(phy);
+    let s = ini.section("Animation");
+    let mut out = [(UNIT_W, UNIT_W); 5];
+    for (o, key) in out.iter_mut().zip(GOLF_BOXES) {
+        let (at, size) = (format!("{key}Position"), format!("{key}Size"));
+        s.text(&at)?;
+        s.text(&size)?;
+        *o = (s.vector(&at, UNIT_W), s.vector(&size, UNIT_W));
+    }
+    Some(out)
+}
+
+/// The golf cart's model nodes its driver's hands and feet hold (B77), in the request's order: the
+/// hands (`+0xc0`, `+0xd0`), then the feet (`+0xe0`, `+0xf0`), each left then right.
+pub const GOLF_HOLDS: [&str; 4] = ["Dummy_Hand_L", "Dummy_Hand_R", "Dummy_Foot_L", "Dummy_Foot_R"];
+
+/// Where each of [`GOLF_HOLDS`] sits in the golf cart's model space. `None` for a model lacking one.
+pub fn golf_holds(model: &Model) -> Option<[ps2_float::Vf; 4]> {
+    let at = |name: &str| node_at(model, name).map(|v| ps2_float::Vf::new(v.x, v.y, v.z, 1.0));
+    let [a, b, c, d] = GOLF_HOLDS.map(at);
+    Some([a?, b?, c?, d?])
+}
+
+/// **What the live golf cart hands its driver** (F110), as SLUS-21104's golf cart request leaves it
+/// (MD39a golf.ee.bin, the request at car `+0x730`): `frame` the cart's scene node in the world
+/// (the request's rows, frame, centre and quaternion all come off it), `velocity` and `rates` its
+/// rigid body's (`+0x80`, `+0x1d0`), `phase` the driver's phase (car `+0x8d0`, which the request
+/// reads as its pitch, [`mxvatv_driver_phase`]).
+#[derive(Clone, Copy, Debug)]
+pub struct GolfCart {
+    pub frame: game_sim::math::Mat4,
+    pub velocity: ps2_float::Vf,
+    pub rates: ps2_float::Vf,
+    pub phase: ps2_float::F,
+}
+
+/// **The golf cart's driver request** (F110), field by field as the image holds it: the rows and the
+/// centre off the frame, the hands and feet the cart's [`golf_holds`] (`holds`, model space) carried
+/// by the frame, the speed the velocity's length, the pitch the phase, the hit velocity the velocity.
+/// The look-around is on (`looking`), as F104b's settle has it: it keeps the feet held.
+pub fn golf_request(cart: &GolfCart, holds: &[ps2_float::Vf; 4]) -> game_sim::ragdoll_body::Request {
+    use ps2_float::{F, Vf};
+    let f = &cart.frame;
+    let at = f.0[3];
+    let world = |p: Vf| game_sim::math::transform_point(f, p);
+    let v = cart.velocity;
+    let speed = (F(v.x()) * F(v.x()) + F(v.y()) * F(v.y()) + F(v.z()) * F(v.z())).sqrt();
+    game_sim::ragdoll_body::Request {
+        rows: [f.0[0], f.0[1], f.0[2]],
+        frame: *f,
+        velocity: v,
+        rates: cart.rates,
+        hands: [world(holds[0]), world(holds[1])],
+        feet: [world(holds[2]), world(holds[3])],
+        looking: true,
+        hit_velocity: v,
+        pitch: cart.phase,
+        speed,
+        centre: Vf::new(at.x(), at.y(), at.z(), 1.0),
+        quat: game_sim::math::mat4_to_quat(f),
+        ..Default::default()
     }
 }
 
