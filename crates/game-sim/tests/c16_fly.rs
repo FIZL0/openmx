@@ -2744,7 +2744,7 @@ const R53_SECOND_TOUCH: u32 = 373;
 
 /// **The wreck bike's second touch on the truck as the original's** (B97, R53): the Sim's truck and
 /// P2's wreck bike (place, velocity, quat and rates) equal the original's node update replay bit for
-/// bit after every tick from 349 through [`R53_SECOND_TOUCH`], the first touch (358) and the second
+/// bit after every tick from 348 through [`R53_SECOND_TOUCH`], the first touch (358) and the second
 /// (373) too.
 #[test]
 fn r53_the_second_touch_is_the_originals_to_the_bit() {
