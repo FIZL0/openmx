@@ -2497,9 +2497,21 @@ fn mxvatv_car_steer(args: &Args, car: &vehicle::MxvatvCarRide) -> Option<game_re
 /// `.phy`'s pelvis box ([`game_render::car::origin_seat`]), as SLUS-21104 plays it (B72); the golf
 /// cart ([`game_render::car::mxvatv_steer_unheld`]) and a car without a clip by the plane's clips,
 /// the root in the seat ([`mxvatv_car_draw::seat`]) and the limbs held to the model's seat nodes.
-/// `None` for a seat without the car out.
+/// `None` for a seat without the car out. The golf cart's driver, once its riding body is placed
+/// (`golf`, F110), is drawn off that body's nodes instead.
 #[allow(clippy::too_many_arguments)]
-fn mxvatv_car_drivers(seats: &[Seat], rigs: &mut [Rig], assets: &Assets, drawn: Option<&game_render::car::Car>, steer: Option<&game_render::skin::Clip>, before: &[Option<M4>], cut: &[bool], blend: &pace::Blend) -> Vec<Option<Pilot>> {
+fn mxvatv_car_drivers(
+    seats: &[Seat],
+    rigs: &mut [Rig],
+    assets: &Assets,
+    drawn: Option<&game_render::car::Car>,
+    steer: Option<&game_render::skin::Clip>,
+    golf: Option<&MxvatvGolf>,
+    ragdolled: Option<&game_render::rider::Ragdolled>,
+    before: &[Option<M4>],
+    cut: &[bool],
+    blend: &pace::Blend,
+) -> Vec<Option<Pilot>> {
     seats
         .iter()
         .zip(rigs.iter_mut())
@@ -2517,6 +2529,11 @@ fn mxvatv_car_drivers(seats: &[Seat], rigs: &mut [Rig], assets: &Assets, drawn: 
                 None => game_render::car::mxvatv_steer_clip(car.machine).map(str::to_owned),
             };
             let (phase, _) = rig.pilot_lean.weights();
+            // F110: the golf cart's driver off SLUS-21104's riding body, its nodes in the world, the
+            // palette in the space of the cart as this tick left it, drawn at the slid cart.
+            if let Some(palette) = golf.and_then(|g| g.palette(p, body, ragdolled?, phase, mxvatv_car_draw::placed(car)?)) {
+                return Some(Pilot { plane: at, at, palette });
+            }
             let (pelvis, palette) = match clip.and_then(|clip| game_render::car::driver_palette(body, &[None; 4], &clip, phase)) {
                 Some(p) => (game_render::car::origin_seat(&car.load.file.car), p),
                 None => {
@@ -2530,6 +2547,112 @@ fn mxvatv_car_drivers(seats: &[Seat], rigs: &mut [Rig], assets: &Assets, drawn: 
             Some(Pilot { plane: at, at: root.mul(at), palette })
         })
         .collect()
+}
+
+/// **The MX vs. ATV golf cart's driver as SLUS-21104 holds it** (F110): the riding body
+/// ([`game_render::car::GolfDriver`], F104b) one per seat, stepped each tick off the live cart's
+/// request ([`game_render::car::golf_request`]) in the cart `.phy`'s five boxes, its spring pulling to
+/// `Golf_steer` at the driver's phase. On the shell's side, as the pilot's lean is: it reads the cart
+/// and writes nothing back, and the MX vs. ATV cars ride offline only, so nothing of it is rewound.
+struct MxvatvGolf {
+    kit: game_sim::ragdoll_ride::Kit,
+    clip: game_render::skin::Clip,
+    boxes: [(Vf, Vf); 5],
+    /// The cart model's `Dummy_Hand_*`/`Dummy_Foot_*` nodes, in its space.
+    holds: [Vf; 4],
+    /// Each seat's driver, from the first tick it is in the cart; dropped as it gets out.
+    drivers: Vec<Option<game_render::car::GolfDriver>>,
+}
+
+/// The MX vs. ATV golf cart's riding driver (F110) for `car`, and a line saying what it rides on:
+/// its kit off SLUS-21104's `Rider\Anim\mrider.phy` where the car pack carries one, else MX
+/// Unleashed's (`archives`), over the riding skeleton (`ragdolled`) with the centres of mass
+/// F104b read off SLUS-21104's golf image ([`game_render::car::mxvatv_rider_rig`]); its five boxes off the pack's `.phy`, its holds off the drawn model. `None`, with the line,
+/// for any other car or with a piece missing: the driver keeps the plane's held clips.
+fn mxvatv_golf(
+    args: &Args,
+    car: &vehicle::MxvatvCarRide,
+    assets: &Assets,
+    drawn: Option<&game_render::car::Car>,
+    steer: Option<&game_render::skin::Clip>,
+    archives: &[Res],
+    ragdolled: Option<&game_render::rider::Ragdolled>,
+) -> Option<MxvatvGolf> {
+    if car.machine != game_sim::car::MxvatvMachine::GolfCart {
+        return None;
+    }
+    let lacks = |what: &str| {
+        println!("mxvatv golf cart: no {what}; the driver keeps the held clips");
+        None
+    };
+    let Some(clip) = steer else { return lacks("Golf_steer clip") };
+    let Some(doll) = ragdolled else { return lacks("riding skeleton") };
+    let Some(holds) = drawn.and_then(|d| assets.models.get(&d.model)).and_then(|m| game_render::car::golf_holds(&m.model)) else {
+        return lacks("Dummy_Hand_*/Dummy_Foot_* nodes on the model");
+    };
+    let packs = machine_packs::find(&mods_dir(args)?).0;
+    let pack = packs.iter().find(|p| p.id == car.pack)?;
+    let row = pack.cars.iter().find(|c| vehicle::mxvatv_machine(&c.car) == Some(car.machine))?;
+    let Some(boxes) = pack.files.read(&row.phy.replace('/', "\\")).ok().as_deref().and_then(game_render::car::golf_boxes) else {
+        return lacks("five [Animation] boxes in the cart's .phy");
+    };
+    let (rider_file, whose) = match pack.files.read_suffix("Rider\\Anim\\mrider.phy") {
+        Ok(b) => (b, format!("SLUS-21104's mrider.phy off {}", pack.id)),
+        Err(_) => match archives.iter().find_map(|a| a.read_suffix("mrider.phy").ok()) {
+            Some(b) => (b, "MX Unleashed's mrider.phy (the pack has no Rider\\Anim\\mrider.phy)".to_string()),
+            None => return lacks("mrider.phy"),
+        },
+    };
+    let kit = game_sim::ragdoll_ride::Kit::new(&rider_file, game_render::car::mxvatv_rider_rig(doll.rig.clone()));
+    println!("mxvatv golf cart: the driver is the riding body in five boxes, on {whose}");
+    Some(MxvatvGolf { kit, clip: clip.clone(), boxes, holds, drivers: Vec::new() })
+}
+
+impl MxvatvGolf {
+    /// **One tick of every seat's golf cart driver** (F110), after the cart's step and the pilot's
+    /// lean: the request off the cart as this tick left it (its scene node, its body's velocity and
+    /// rates, the phase off its steer), the skeleton `Golf_steer` posed at the lean's phase. The
+    /// body meets the five boxes, not the ground (a floor far below, as F104b's settle has it). A
+    /// seat out of the cart has its driver dropped, so the next ride starts it afresh.
+    fn step(&mut self, seats: &[Seat], rigs: &mut [Rig], ragdolled: Option<&game_render::rider::Ragdolled>, dt: F) {
+        self.drivers.resize_with(seats.len(), || None);
+        for (p, ((seat, rig), slot)) in seats.iter().zip(rigs.iter_mut()).zip(self.drivers.iter_mut()).enumerate() {
+            let car = seat.garage.mxvatv_car_up().filter(|c| c.machine == game_sim::car::MxvatvMachine::GolfCart);
+            let (Some(car), Some(doll), Some(body)) = (car, ragdolled, rig.body.as_mut()) else {
+                *slot = None;
+                continue;
+            };
+            let (Some(ride), Some(frame)) = (car.ridden.as_ref(), car.matrix()) else {
+                *slot = None;
+                continue;
+            };
+            if frame.0[3].w() == 0.0 {
+                continue;
+            }
+            // One phase for the request's pitch and the pose: the lean's, the phase the driver is
+            // drawn at (car +0x8d0, which SLUS-21104's request reads).
+            let (phase, _) = rig.pilot_lean.weights();
+            let cart = game_render::car::GolfCart { frame, velocity: ride.body.velocity, rates: ride.body.rates, phase: F(phase) };
+            let r = game_render::car::golf_request(&cart, &self.holds);
+            let name = game_render::car::bind_mxvatv_steer(body, car.machine, &self.clip);
+            let Some(posed) = game_render::car::golf_driver_posed(body, doll, &name, phase) else { continue };
+            let mut floor = game_sim::world::Flat { y: F(-1.0e4), ..Default::default() };
+            let driver = slot.get_or_insert_with(|| game_render::car::GolfDriver::new(&self.kit));
+            let was = driver.riding.placed();
+            driver.step(&self.kit, &posed, &r, &self.boxes, dt, &mut floor);
+            if !was && driver.riding.placed() {
+                println!("mxvatv golf cart: P{}'s driver is placed in the cart, drawn off the riding body", p + 1);
+            }
+        }
+    }
+
+    /// Seat `p`'s driver's node matrices off its placed riding body, in the space of `at` (the
+    /// cart's scene node as this tick left it). `None` before the body is placed.
+    fn palette(&self, p: usize, body: &mut Body, doll: &game_render::rider::Ragdolled, phase: f32, at: M4) -> Option<Vec<M4>> {
+        let driver = self.drivers.get(p)?.as_ref().filter(|d| d.riding.placed())?;
+        let name = game_render::car::bind_mxvatv_steer(body, game_sim::car::MxvatvMachine::GolfCart, &self.clip);
+        game_render::car::golf_driver_palette(body, doll, &name, phase, &driver.riding.nodes(&self.kit), at)
+    }
 }
 
 /// Where a seat's quad is drawn this frame (MD138): its matrix, slid from the tick before's

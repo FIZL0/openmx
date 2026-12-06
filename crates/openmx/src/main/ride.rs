@@ -1953,6 +1953,8 @@ async fn ride(mut args: Args, shell: Option<&mut Shell>) -> Result<Leave, String
     let mxvatv_car_model = garage.mxvatv_car.as_ref().and_then(|car| mxvatv_car_look(&args, &mut assets, car));
     // F102: and SLUS-21104's own steer clip its driver plays, off the same pack.
     let mxvatv_car_steer = garage.mxvatv_car.as_ref().and_then(|car| mxvatv_car_steer(&args, car));
+    // F110: and the golf cart's driver, SLUS-21104's riding body, stepped with the cart.
+    let mut mxvatv_golf = garage.mxvatv_car.as_ref().and_then(|car| mxvatv_golf(&args, car, &assets, mxvatv_car_model.as_ref(), mxvatv_car_steer.as_ref(), &archives, ragdolled.as_ref()));
     // MD138a: and its clips ticked with its ride, off the look's stunt table (the other seats' quads
     // are this one's, copied, offline).
     let mut garage = garage;
@@ -6108,6 +6110,10 @@ async fn ride(mut args: Args, shell: Option<&mut Shell>) -> Result<Leave, String
                     None => rig.pilot_lean.step(dt, seat.garage.plane_flown(), seat.said.respawned),
                 }
             }
+            // The golf cart's driver after its lean (F110).
+            if let Some(golf) = mxvatv_golf.as_mut() {
+                golf.step(&world.seats, &mut rigs, ragdolled.as_ref(), dt);
+            }
         }
         // A world loads the tiles ahead of the riders and lets the far ones go (MD8): a plane only
         // while it is flown, since every seat has one standing by the start since P113.
@@ -7434,7 +7440,7 @@ async fn ride(mut args: Args, shell: Option<&mut Shell>) -> Result<Leave, String
         // And each flying the helicopter's (P216b).
         let heli_pilots = heli_pilots(&world.seats, &mut rigs, &before_helis, &cut, &blend);
         let car_drivers = car_drivers(&world.seats, &mut rigs, &assets, &before_cars, &cut, &blend);
-        let mxvatv_car_drivers = mxvatv_car_drivers(&world.seats, &mut rigs, &assets, mxvatv_car_model.as_ref(), mxvatv_car_steer.as_ref(), &before_mxvatv_cars, &cut, &blend);
+        let mxvatv_car_drivers = mxvatv_car_drivers(&world.seats, &mut rigs, &assets, mxvatv_car_model.as_ref(), mxvatv_car_steer.as_ref(), mxvatv_golf.as_ref(), ragdolled.as_ref(), &before_mxvatv_cars, &cut, &blend);
         let quad_riders = quad_riders(&world.seats, &mut rigs, &assets, &quad_looks, &before_quads, &cut, &blend);
         // Each view's buttons and the join cue's, under Button Icons (P281).
         let hud_buttons: Vec<menu::pads::Buttons> = (0..world.seats.len()).map(|v| front.as_deref().map(|f| f.menu.seat_buttons(v)).unwrap_or_default()).collect();
