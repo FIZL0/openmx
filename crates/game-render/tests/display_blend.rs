@@ -111,8 +111,17 @@ fn a_sharp_edge_spreads_down_and_right_with_the_display_blend_and_not_without() 
         }
     };
     let mid = H / 2;
-    let off = row(&draw(&mut gpu, false, &[]), mid);
-    let on = row(&draw(&mut gpu, true, &[]), mid);
+    let (sharp, blended) = (draw(&mut gpu, false, &[]), draw(&mut gpu, true, &[]));
+    // Down the middle column: the board's top row half black, the row past its bottom half white.
+    let column = |rgb: &[u8]| (0..H).map(|y| rgb[((y * W + W / 2) * 3) as usize]).collect::<Vec<u8>>();
+    let (off, on) = (column(&sharp), column(&blended));
+    let top = off.iter().position(|&v| v > 128).expect("the board is drawn");
+    let bottom = off.iter().rposition(|&v| v > 128).expect("the board is drawn");
+    assert!(top > 10 && bottom < H as usize - 10, "the board sits inside the frame ({top}..{bottom})");
+    assert!(greys(&off) <= 2, "off, the board's top and bottom are sharp: {} grey pixels", greys(&off));
+    let half = |v: u8| (96..=160).contains(&v);
+    assert!(half(on[top]) && half(on[bottom + 1]), "on, the board's top row {} and the row past its bottom {} are half grey", on[top], on[bottom + 1]);
+    let (off, on) = (row(&sharp, mid), row(&blended, mid));
     let left = off.iter().position(|&v| v > 128).expect("the board is drawn");
     let right = off.iter().rposition(|&v| v > 128).expect("the board is drawn");
     assert!(left > 10 && right < W as usize - 10, "the board sits inside the frame ({left}..{right})");
@@ -120,7 +129,6 @@ fn a_sharp_edge_spreads_down_and_right_with_the_display_blend_and_not_without() 
     assert!(off[right + 1] < 16 && off[left] > 239, "off: {} past the right edge, {} at the left", off[right + 1], off[left]);
     // On, the board's first column is half black (the pixel up and left of it), and the column past
     // its right edge half white.
-    let half = |v: u8| (96..=160).contains(&v);
     assert!(half(on[left]), "on, the board's left column is half grey: {}", on[left]);
     assert!(half(on[right + 1]), "on, the column past the right edge is half grey: {}", on[right + 1]);
     assert!(on[left + 2] > 239 && on[right + 3] < 16, "a pixel off the edges keeps its colour");
