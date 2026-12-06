@@ -394,5 +394,10 @@ fn a_ride_ending_with_a_rumble_stops_it_on_a_uinput_pad() {
     assert_eq!(values[..2], [1, 0], "played, then stopped: {values:?}");
     // the stop's time after the play, on the kernel's own clock for both
     let stopped = plays[1].1.duration_since(plays[0].1).unwrap();
-    assert!(stopped < let_go, "the stop came at the ride's end, not as the pad was let go: {stopped:?} vs {let_go:?}");
+    // the ride's end comes 1.5 s before the let-go, the play before `asked` and the drop's stop after
+    // `let_go`: a second's margin tells the two stops apart however late the threads run
+    assert!(
+        stopped + Duration::from_secs(1) < let_go,
+        "the stop came at the ride's end, not as the pad was let go: {stopped:?} vs {let_go:?}"
+    );
 }
