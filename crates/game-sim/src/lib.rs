@@ -815,20 +815,18 @@ impl Sim {
         put_back
     }
 
-    /// **Too long off the track** (P403): each human of this Sim whose card the race handler told
+    /// **Too long off the track** (P403): each rider of this Sim whose card the race handler told
     /// [`race::RaceNotice::OffTooLong`] is put back onto the track ([`Rider::put_back_on`], at
     /// [`race::Laps::way_back`] set down on the world's ground there), unless the card has
     /// [`race::card_flags::NO_LINE`] — SLUS-20767's bike listener's `OffTooLong` slot asks for the
-    /// reset unless its card has `0x10`. A put-back puts the props back as a poof does (S475).
+    /// reset unless its card has `0x10`. A human's put-back puts the props back as a poof does (S475).
     ///
-    /// Only the humans: an AI rider's bike hears the same notice in the original, but the port's AI
-    /// riders keep their own way back, and theirs is not ported here. Answers the players put back.
+    /// The AI riders too (F105): the listener is every bike's, so a computer card
+    /// ([`race::COMPUTER_CARD`], which has the off-track limit) is put back the same way; its brain
+    /// reads its bike where the put-back left it on its next think. Answers the players put back.
     fn off_too_long(&mut self, said: &[(usize, race::RaceNotice)], players: usize, world: &mut dyn World) -> Vec<usize> {
         let mut put_back = Vec::new();
         for &(i, _) in said.iter().filter(|(i, n)| *i < players && *n == race::RaceNotice::OffTooLong) {
-            if self.levers_of(i).is_some() {
-                continue;
-            }
             let Some(laps) = self.race.as_deref().and_then(|r| r.laps.as_deref()) else { break };
             if laps.card(i).is_none_or(|c| c.flags & race::card_flags::NO_LINE != 0) {
                 continue;
