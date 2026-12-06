@@ -58,3 +58,10 @@ Free ride's round map in the bottom-left corner that turns with the rider, the r
 _Said_: minimap
 _On screen_: Minimap (Settings)
 _In code_: overlay::radar_mark, ride_hud radar
+
+**Haptic tick**:
+The phone's short buzz when an on-screen control is pressed, or a smaller one when the touch stick reaches its edge
+_Said_: haptic tick
+_On screen_: Vibration
+_In code_: touch_pad::Tick, take_tick, haptic
+_Avoid_: buzz, vibrate, rumble
