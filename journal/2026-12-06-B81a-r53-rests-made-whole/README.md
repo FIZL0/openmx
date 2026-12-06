@@ -23,8 +23,9 @@ reproduced: yes. Cause found and fixed.
 
 - At substep 1's first constraint, the bones' last moments already differ.
   - Nearly every bone differs by about 1e-6 relative.
-  - Bones 16 and 17 differ by about 3e-4.
-  - See `tick-358-substep-1-moments-orig-then-sim.txt` (original line, then Sim line, per bone).
+  - Bones 16 and 17 differ by about 3e-4 (larger lanes of a hand or foot joint; not traced further, as the fix makes them match too).
+  - Over all 4 substeps, 62 of the 72 bone moments differ (`moments-tick-358-orig.txt` against `moments-tick-358-sim-before.txt`, one line per bone, substep after substep; the moment the bone took in the substep before that constraint).
+  - Bones 7 and 11's clamped lanes (±7.9260907) are the same on both sides; only their other lanes differ. So the clamp at the joint's max angle is not the gap.
 - The bones' places, quats, velocities, rates and the pins' sticky lanes match.
   - They are put on the original's values at the tick's start.
 - So the joint torque springs differ. The gap comes from forces, not from the pin.
@@ -42,7 +43,7 @@ reproduced: yes. Cause found and fixed.
 
 - Rests read raw after the node update.
 - Rests caught raw at the original's normalise call right after the step (actor vtable +0xac, the rule in `tests/ragdoll_riding.rs`).
-- Both give the same result: tick 358's moments match bit for bit, and row 359 is 0.
+- Both give the same result: tick 358's moments match bit for bit (all 72, substep 4's too: `moments-tick-358-sim-after.txt` is byte for byte `moments-tick-358-orig.txt`), and row 359 is 0.
 
 ## Fix
 

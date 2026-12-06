@@ -2460,11 +2460,10 @@ const R53_P2_BODY: u32 = 0x0160_0870;
 /// on the entered pose. From there on the original's pose ([`r53_doll::rests`]) and throw
 /// ([`R53_DRAWS`]), input from the original as the hold is, keep them near the original's: a tick
 /// started on the original's bones (and its joints' limit marks, B80) ends on them to an ulp (seen
-/// held each tick to 426 with `R53_BONES_HELD`), the stiffening tick (row 355) too, and unheld they
-/// match through 384 (B81a; 358 with the rests made whole, row 359 then 0.00024 ft off). From the
-/// strike on row 385 they drift, 0.0005 ft on 387 even held, unheld 0.0055 ft by 410 and 0.07 ft by
-/// 433. They strike the truck late on row 385 as the original's
-/// (S510c). Held to 348 only, the bones are 2.3 ft off the entered pose and the Sim's truck moves
+/// held each tick to 426 with `R53_BONES_HELD`, but for the strike's rows), the stiffening tick (row 355) too, and unheld they
+/// match through 384 (B81a; 358 with the rests made whole, row 359 then 0.00024 ft off). They
+/// strike the truck late on row 385 as the original's (S510c), and from there they drift: 0.0005 ft
+/// on 387 even held, unheld 0.0055 ft by 410 and 0.07 ft by 433. Held to 348 only, the bones are 2.3 ft off the entered pose and the Sim's truck moves
 /// on 386 where the original's does not. B74 held to 370 with the Sim's own throw (B76).
 const R53_HELD: u32 = 349;
 /// The draws tick 348 makes from the image's generator before P2's wreck entry draws its throw
