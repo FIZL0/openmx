@@ -1428,7 +1428,7 @@ mod tests {
         r2.bones[head].body.position = out;
         let among = Among { spheres: &[], contacts: &mut [], terrain: None, scene: &mut Open, bike_box: Some(&boxes) };
         r2.step_among(F(1.0 / 30.0), &drive, &tables, among);
-        assert!(r2.bones[head].body.position.x() > 1.0, "an off box holds nothing");
+        assert!(r2.bones[head].body.position.x() > 4.0, "an off box holds nothing");
     }
 
     /// The box places in the world's list: one with no list (MX Unleashed's), else one per box, last.
