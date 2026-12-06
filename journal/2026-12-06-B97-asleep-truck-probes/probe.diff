@@ -1,0 +1,343 @@
+diff --git i/crates/game-sim/src/car.rs w/crates/game-sim/src/car.rs
+index cae15dd6b..0b4ea269e 100644
+--- i/crates/game-sim/src/car.rs
++++ w/crates/game-sim/src/car.rs
+@@ -2157,9 +2157,16 @@ impl Wheel {
+             }
+             normal = unit(normal);
+             d = dot(normal, self.probe_normal);
++            if crate::contact::B97_PROBE.load(std::sync::atomic::Ordering::Relaxed) {
++                eprintln!("B97 probe lower {:?} point {:?} normal {:?} was {:?}", self.lower.0, point.0, normal.0, self.probe_normal.0);
++            }
+             self.probe_normal = normal;
+             self.probes += 1;
+         }
++        // B97: the original leaves +0x130 turned from the last answer's normal, not the one asked from.
++        if std::env::var_os("B97_OFF").is_none() {
++            self.car_normal = crate::biplane::unturn(body.quat, self.probe_normal);
++        }
+         let facing = |a: Vf, b: Vf| Acc::mula(a.x(), b.x()).madda(a.y(), b.y()).madd(a.z(), b.z());
+         if self.sorted && facing(up, self.ground_normal) < F(SORTED_FACING) {
+             self.sorted = false;
+@@ -2445,25 +2452,41 @@ impl Machine {
+         noise: &mut impl FnMut(F) -> F,
+         resolve: impl FnOnce(&mut crate::biplane::Body),
+     ) {
++        let probe = crate::contact::B97_PROBE.load(std::sync::atomic::Ordering::Relaxed);
++        let say = |what: &str, b: &crate::biplane::Body| {
++            if probe {
++                eprintln!("B97 car {what} f {:?} m {:?}", b.force.0, b.moment.0);
++            }
++        };
+         self.body.push_gravity(self.gravity);
+         resolve(&mut self.body);
++        say("resolved", &self.body);
+         self.anti_slide();
++        say("anti_slide", &self.body);
+         self.preload_step(h);
+         self.launch_step(h);
++        say("launch", &self.body);
+         let mut tires = self.drive_tires(car);
+         let c = &self.controls;
+         let pedals = Pedals { throttle: c.throttle, clutch: c.engaged_clutch, brake: c.rear_brake };
+         self.drivetrain.step(pedals, &mut tires, h, curve, noise);
+         self.put_drive_tires(car, &tires);
++        say("engine", &self.body);
+         for k in [FRONT_LEFT, FRONT_RIGHT] {
++            if probe && k == FRONT_LEFT {
++                eprintln!("B97 wheel0 {:?} controls {:?}", self.wheels[k], self.controls);
++            }
+             self.tire_step(car, k, h, acos, curve);
++            say(&format!("tire {k}"), &self.body);
+         }
+         let handoff = hand_off(&self.wheels[FRONT_LEFT].s, &self.wheels[FRONT_RIGHT].s);
+         for k in [REAR_LEFT, REAR_RIGHT] {
+             self.wheels[k].s.handoff = handoff;
+             self.tire_step(car, k, h, acos, curve);
++            say(&format!("tire {k}"), &self.body);
+         }
+         self.aero(car);
++        say("aero", &self.body);
+     }
+ 
+     /// One tire's substep: the suspension, the roll and brake, the forces.
+@@ -3472,6 +3495,16 @@ impl Parked {
+         self.rest = node_matrix(&self.machine.body);
+     }
+ 
++    /// The preforce a car asleep in the plane's world still gets (B97): R53's oracle runs the
++    /// truck's `car_preforce` (0x00397500) every tick it sleeps, its four ground probes (0x0039b090)
++    /// with it, though its body takes no substep. The tick it falls asleep (363) is the first such:
++    /// the probe from where its last step left it moves the probe normal (tire +0x1d0), which the
++    /// first probe after it wakes (373) turns into the normal as the car sees it (+0x130).
++    pub fn preforce_asleep(&mut self, world: &mut dyn crate::world::World, dt: F, curve: &CurveTable) {
++        let Parked { car, machine, .. } = self;
++        machine.preforce(car, &mut Through(world), dt, curve);
++    }
++
+     /// Its hull as the riders' bikes meet it, awake or asleep ([`Machine::hull`]), for seat `seat`.
+     pub fn hull(&self, seat: usize) -> crate::rider_contact::Hull<'_> {
+         self.machine.hull(seat, &self.hull, &self.collision)
+diff --git i/crates/game-sim/src/contact.rs w/crates/game-sim/src/contact.rs
+index 15abd7c53..56bbd65e2 100644
+--- i/crates/game-sim/src/contact.rs
++++ w/crates/game-sim/src/contact.rs
+@@ -178,6 +178,10 @@ pub trait Rigid {
+     fn add_moment_local(&mut self, m: Vf);
+     /// A world-frame force through the centre of mass, `xyz`.
+     fn push(&mut self, f: Vf);
++    /// B97 probe.
++    fn b97(&self) -> String {
++        String::new()
++    }
+ }
+ 
+ /// S38's [`Body`] with the mass beside it (the port's body keeps only the inverse). Each entry is the
+@@ -189,6 +193,10 @@ pub struct Weighed<'a> {
+ }
+ 
+ impl Rigid for Weighed<'_> {
++    fn b97(&self) -> String {
++        let b = &self.body;
++        format!("lf {:?} f {:?} acc {:?} sh {:?} m {:?} lm {:?} aa {:?} tw {:?} d {:?} ad {:?}", b.last_force.0, b.force.0, b.accel.0, b.shock.0, b.moment.0, b.last_moment.0, b.ang_accel.0, b.twist.0, b.damping.0, b.ang_damping.0)
++    }
+     fn mass(&self) -> F {
+         self.mass
+     }
+@@ -475,6 +483,10 @@ fn resolve_on(
+     movers: &[Mover],
+     impulses: bool,
+ ) {
++    let probe = B97_PROBE.load(std::sync::atomic::Ordering::Relaxed);
++    if probe {
++        b97_dump("in", own, side, contacts, others);
++    }
+     for e in contacts.iter_mut() {
+         let mut other = e.other.map(|k| &mut others[k]);
+         let mover = e.mover.map(|k| &movers[k]);
+@@ -493,6 +505,33 @@ fn resolve_on(
+         {
+             damp(own, &mut **body, e);
+         }
++        if probe {
++            eprintln!("B97 c ns {:?} rel {:?} arm {:?} oarm {:?} cw {:?}", own.normal_speed.0, own.relative.0, e.arm.0, e.other_arm.0, own.cofg_world.0);
++            b97_dump("after", own, side, std::slice::from_ref(e), others);
++        }
++    }
++    if probe {
++        b97_dump("out", own, side, contacts, others);
++    }
++}
++
++/// B97's probe: dump each resolve's inputs.
++pub static B97_PROBE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
++
++fn b97_dump(what: &str, own: &Collider, side: &Own<'_>, contacts: &[Contact], others: &[Other<'_>]) {
++    if let Own::Body(b) = side {
++        eprintln!("B97 {what} own m {:?} im {:?} ii {:?} p {:?} v {:?} q {:?} w {:?} cofg {:?}", b.mass().0, b.inv_mass().0, b.inv_inertia().0, b.position().0, b.velocity().0, b.quat().0, b.rates().0, b.cofg().0);
++        eprintln!("B97 {what} ownacc {}", b.b97());
++    }
++    eprintln!("B97 {what} col m {:?} im {:?} ii {:?} cofg {:?} n {}", own.mass.0, own.inv_mass.0, own.inv_inertia.0, own.cofg.0, contacts.len());
++    for e in contacts {
++        eprintln!("B97 {what} e k {} from {:?} on {:?} n {:?} pt {:?} s {} o {:?} mv {:?}", e.kind, e.from.0, e.on_body.0, e.normal.0, e.point.0, e.surface, e.other, e.mover);
++        if let Some(o) = e.other.and_then(|k| others.get(k)) {
++            if let Side::Body(b) = &o.side {
++                eprintln!("B97 {what} other m {:?} im {:?} ii {:?} p {:?} v {:?} q {:?} w {:?} cofg {:?} | col m {:?} im {:?} ii {:?}", b.mass().0, b.inv_mass().0, b.inv_inertia().0, b.position().0, b.velocity().0, b.quat().0, b.rates().0, b.cofg().0, o.collider.mass.0, o.collider.inv_mass.0, o.collider.inv_inertia.0);
++                eprintln!("B97 {what} otheracc {}", b.b97());
++            }
++        }
+     }
+ }
+ 
+diff --git i/crates/game-sim/tests/c16_fly.rs w/crates/game-sim/tests/c16_fly.rs
+index f44ce0e81..2f5f9aa74 100644
+--- i/crates/game-sim/tests/c16_fly.rs
++++ w/crates/game-sim/tests/c16_fly.rs
+@@ -2510,6 +2510,23 @@ struct R53Tick {
+     wreck: Vf,
+     wreck_vel: Vf,
+     brakes: (f32, f32, bool),
++    /// The truck's and P2's wreck bike's bodies (place, velocity, quat, rates) in the Sim and in the
++    /// original's node update replay after the tick (B97).
++    bodies: R53Bodies,
++}
++
++/// [`R53Tick::bodies`]: the Sim's truck, the original's, the Sim's wreck bike, the original's.
++#[derive(Clone, Debug)]
++struct R53Bodies {
++    truck: [Vf; 4],
++    orig_truck: [Vf; 4],
++    wreck: [Vf; 4],
++    orig_wreck: [Vf; 4],
++}
++
++/// A body's place, velocity, quat and rates in the original's body record at `b`.
++fn r53_orig_body(ee: &Ee, b: u32) -> [Vf; 4] {
++    [0x60, 0x70, 0x170, 0x1b0].map(|k| quad(ee, b + k))
+ }
+ 
+ /// **The Sim on R53's image**, ticks `R53_FROM..to` (each one's end is row `t + 1`'s state): P1 in
+@@ -2618,7 +2635,38 @@ fn r53_ride_held(to: u32, held: u32, look: &mut dyn FnMut(u32, &Ee, &game_sim::r
+                 // The wreck bike is left the Sim's: with the truck seated every held row to 427 is 0.
+                 seat_truck(&orig, R53_TRUCK, &mut sim.parked_cars[0], false);
+             }
++            let probe = std::env::var("B97_TICK").ok().and_then(|s| s.parse::<u32>().ok()) == Some(t);
++            let resolve = orig.u32_at(orig.u32_at(orig.u32_at(R53_TRUCK + 0x170) + 0x08) + 0x80);
++            if probe {
++                eprintln!("B97 orig truck record {:#x} resolve {resolve:#x}", orig.u32_at(R53_TRUCK + 0x170));
++                orig.hooks.insert(resolve, Box::new(move |ee: &mut Ee| b97_orig_resolve(ee, resolve)));
++                let body = orig.u32_at(R53_TRUCK + 0x160);
++                for (at, name) in [(0x0039_7f40u32, "tires_step"), (0x0039_9e40, "engine_step"), (0x0039_bbd0, "tire_step")] {
++                    orig.hooks.insert(at, Box::new(move |ee: &mut Ee| b97_orig_stage(ee, at, name, body)));
++                }
++            }
++            if probe {
++                *orig.log.borrow_mut() = Some(vec![]);
++            }
++            {
++                eprintln!("B97 pre1d0 t {t} orig {:?} sim {:?}", quad(&orig, 0x013d_5580 + 0x1d0).0, sim.parked_cars[0].machine.wheels[0].probe_normal.0);
++            }
+             orig.call(NODE_UPDATE, &[u64::from(R53_NODE)], &[cap.f(t + 1, "dt")], 2_000_000_000);
++            if let Some(log) = orig.log.borrow_mut().take() {
++                for (pc, at, byte) in log {
++                    if (0x013d_5580 + 0x130..0x013d_5580 + 0x13c).contains(&at) || (0x013d_5580 + 0x1d0..0x013d_5580 + 0x1dc).contains(&at) {
++                        eprintln!("B97 write130 pc {pc:#x} at {at:#x} byte {byte:#x}");
++                    }
++                }
++            }
++            orig.hooks.remove(&resolve);
++            for at in [0x0039_7f40u32, 0x0039_9e40, 0x0039_bbd0] {
++                orig.hooks.remove(&at);
++            }
++            if probe {
++                eprintln!("B97 ===== sim");
++            }
++            game_sim::contact::B97_PROBE.store(probe, std::sync::atomic::Ordering::Relaxed);
+             // The pose the bones' joints pull to (B74): the shell poses it each tick from the rider's
+             // wreck animation (`Body::ragdoll_posed`); here it is the original's own for the tick, its
+             // joint records' rests. Without it the joints pull to the rig's riding pose and the bones
+@@ -2627,6 +2675,7 @@ fn r53_ride_held(to: u32, held: u32, look: &mut dyn FnMut(u32, &Ee, &game_sim::r
+             sim.others[0].rider.skeleton = Some(Arc::new(game_sim::ragdoll_ride::Posed { bones: vec![], rests }));
+             let controls = sim.poll(dt(t), &[Report::idle(), Report::missing()]);
+             sim.step(dt(t), &controls, world);
++            game_sim::contact::B97_PROBE.store(false, std::sync::atomic::Ordering::Relaxed);
+             if let Some(doll) = sim.others[0].rider.ragdoll.as_ref() {
+                 look(t + 1, &orig, doll);
+             }
+@@ -2640,6 +2689,15 @@ fn r53_ride_held(to: u32, held: u32, look: &mut dyn FnMut(u32, &Ee, &game_sim::r
+                 wreck: w.position,
+                 wreck_vel: w.velocity,
+                 brakes: (c.machine.controls.front_brake.0, c.machine.controls.rear_brake.0, c.machine.controls.driven),
++                bodies: {
++                    let s = &c.machine.body;
++                    R53Bodies {
++                        truck: [s.position, s.velocity, s.quat, s.rates],
++                        orig_truck: r53_orig_body(&orig, orig.u32_at(R53_TRUCK + 0x160)),
++                        wreck: [w.position, w.velocity, w.quat, w.rates],
++                        orig_wreck: r53_orig_body(&orig, orig.u32_at(orig.u32_at(R53_P2 + 0x7a8) + 0x110)),
++                    }
++                },
+             });
+         }
+         Some(out)
+@@ -2712,6 +2770,27 @@ fn r53_the_wreck_bike_wakes_the_truck_on_the_originals_row() {
+     assert!(at(R53_WAKE + 1).wreck_vel.z() < 0.0 && cap.f(R53_WAKE + 1, "wreck_vel.z") < 0.0, "the wreck bike bounces back on both");
+ }
+ 
++/// The tick of the wreck bike's second touch on the truck (B97): after 372 both bodies sleep or
++/// tumble bit for bit as the original's, and this tick they meet again.
++const R53_SECOND_TOUCH: u32 = 373;
++
++/// **The wreck bike's second touch on the truck as the original's** (B97, R53): the Sim's truck and
++/// P2's wreck bike (place, velocity, quat and rates) equal the original's node update replay bit for
++/// bit after every tick from 349 through [`R53_SECOND_TOUCH`], the first touch (358) and the second
++/// (373) too.
++#[test]
++fn r53_the_second_touch_is_the_originals_to_the_bit() {
++    let Some(ticks) = r53_ride(R53_SECOND_TOUCH + 1) else { return };
++    let names = ["place", "velocity", "quat", "rates"];
++    for (t, tick) in (R53_FROM..).zip(&ticks) {
++        let b = &tick.bodies;
++        for (k, name) in names.iter().enumerate() {
++            assert_eq!(b.truck[k].to_bits(), b.orig_truck[k].to_bits(), "after tick {t}: the truck's {name} {:?} vs {:?}", b.truck[k].0, b.orig_truck[k].0);
++            assert_eq!(b.wreck[k].to_bits(), b.orig_wreck[k].to_bits(), "after tick {t}: the wreck bike's {name} {:?} vs {:?}", b.wreck[k].0, b.orig_wreck[k].0);
++        }
++    }
++}
++
+ /// **Where the Sim parts from R53's capture** (S506, S510, S510c): the first row from 350 (row 358,
+ /// torn, left out) where the truck's awake word differs or the wreck body's or the truck's velocity
+ /// is 0.01 ft/s off. The capture reads the awake word inside the tick, before the sleep test (see
+@@ -2997,3 +3076,72 @@ fn r53_the_originals_node_update_leaves_the_truck_asleep_on_427() {
+     }
+     assert_eq!(stills, [427, 429, 431, 433], "the replay's truck holds still where the capture's moves");
+ }
++
++// B97 PROBE (temporary)
++fn b97_orig_dump(ee: &Ee, what: &str, rec: u32) {
++    let f = |a: u32| ee.f32_at(a);
++    let b = ee.u32_at(rec + 0xf4);
++    if b != 0 {
++        eprintln!("B97 {what} own m {:?} im {:?} ii {:?} p {:?} v {:?} q {:?} w {:?} cofg {:?}", f(b + 0xc), f(b + 0x10), quad(ee, b + 0x120).0, quad(ee, b + 0x60).0, quad(ee, b + 0x70).0, quad(ee, b + 0x170).0, quad(ee, b + 0x1b0).0, quad(ee, b + 0x180).0);
++        eprintln!("B97 {what} ownacc {}", b97_acc(ee, b));
++    } else {
++        eprintln!("B97 {what} own vehicle {:#x}", ee.u32_at(rec + 0xf0));
++    }
++    let n = ee.u32_at(rec + 0x100);
++    eprintln!("B97 {what} col m {:?} im {:?} ii {:?} cofg {:?} n {n}", f(rec + 0x64), f(rec + 0x68), quad(ee, rec + 0x80).0, quad(ee, rec + 0x90).0);
++    let list = ee.u32_at(rec + 0x108);
++    for k in 0..n {
++        let e = list + k * 0x80;
++        eprintln!("B97 {what} e k {} from {:?} on {:?} n {:?} pt {:?} s {} o {:#x} mv {:#x}", ee.u32_at(e), quad(ee, e + 0x10).0, quad(ee, e + 0x20).0, quad(ee, e + 0x30).0, quad(ee, e + 0x40).0, ee.u32_at(e + 0x70) as i32, ee.u32_at(e + 0x74), ee.u32_at(e + 0x78));
++        let o = ee.u32_at(e + 0x74);
++        if o != 0 {
++            let ob = ee.u32_at(o + 0xf4);
++            if ob != 0 {
++                eprintln!("B97 {what} other m {:?} im {:?} ii {:?} p {:?} v {:?} q {:?} w {:?} cofg {:?} | col m {:?} im {:?} ii {:?}", f(ob + 0xc), f(ob + 0x10), quad(ee, ob + 0x120).0, quad(ee, ob + 0x60).0, quad(ee, ob + 0x70).0, quad(ee, ob + 0x170).0, quad(ee, ob + 0x1b0).0, quad(ee, ob + 0x180).0, f(o + 0x64), f(o + 0x68), quad(ee, o + 0x80).0);
++                eprintln!("B97 {what} otheracc {}", b97_acc(ee, ob));
++            } else {
++                eprintln!("B97 {what} other vehicle {:#x}", ee.u32_at(o + 0xf0));
++            }
++        }
++    }
++}
++
++fn b97_orig_resolve(ee: &mut Ee, at: u32) {
++    let rec = ee.r(4) as u32;
++    eprintln!("B97 orig resolve rec {rec:#x} impulses {}", ee.r(5));
++    b97_orig_dump(ee, "in", rec);
++    let (ra, sp, steps, stack) = (ee.r(31), ee.r(29), ee.steps, ee.stack);
++    let args: Vec<u64> = (4..12).map(|k| ee.r(k)).collect();
++    ee.stack = (sp as u32 - 0x800) & !0xf;
++    ee.call(at, &args, &[], 2_000_000_000);
++    ee.set(31, ra);
++    ee.set(29, sp);
++    (ee.steps, ee.stack, ee.pc) = (steps, stack, at);
++    b97_orig_dump(ee, "out", rec);
++}
++
++fn b97_acc(ee: &Ee, b: u32) -> String {
++    let q = |k: u32| quad(ee, b + k).0;
++    format!("lf {:?} f {:?} acc {:?} sh {:?} m {:?} lm {:?} aa {:?} tw {:?} d {:?} ad {:?}", q(0x80), q(0x90), q(0xa0), q(0xc0), q(0x190), q(0x1a0), q(0x1c0), q(0x1e0), q(0x20), q(0x130))
++}
++
++fn b97_orig_stage(ee: &mut Ee, at: u32, name: &'static str, body: u32) {
++    let fm = |ee: &Ee| (quad(ee, body + 0x90).0, quad(ee, body + 0x190).0);
++    let a0 = ee.r(4) as u32;
++    if name == "tire_step" && a0 == 0x013d_5580 {
++        let words: Vec<String> = (0..0x2c0u32).step_by(4).map(|k| format!("{k:#x}={:?}", ee.f32_at(a0 + k))).collect();
++        eprintln!("B97 orig tire0 {}", words.join(" "));
++    }
++    let (f, m) = fm(ee);
++    eprintln!("B97 orig {name} a0 {a0:#x} pre f {f:?} m {m:?}");
++    let (ra, sp, steps, stack) = (ee.r(31), ee.r(29), ee.steps, ee.stack);
++    let args: Vec<u64> = (4..12).map(|k| ee.r(k)).collect();
++    let fargs: Vec<f32> = (12..16).map(|k| ee.f(k)).collect();
++    ee.stack = (sp as u32 - 0x800) & !0xf;
++    ee.call(at, &args, &fargs, 2_000_000_000);
++    ee.set(31, ra);
++    ee.set(29, sp);
++    (ee.steps, ee.stack, ee.pc) = (steps, stack, at);
++    let (f, m) = fm(ee);
++    eprintln!("B97 orig {name} a0 {a0:#x} post f {f:?} m {m:?}");
++}

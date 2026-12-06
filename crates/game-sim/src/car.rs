@@ -3472,6 +3472,16 @@ impl Parked {
         self.rest = node_matrix(&self.machine.body);
     }
 
+    /// The preforce a car asleep in the plane's world still gets (B97): R53's oracle runs the
+    /// truck's `car_preforce` (0x00397500) every tick it sleeps, its four ground probes (0x0039b090)
+    /// with it, though its body takes no substep. The tick it falls asleep (363) is the first such:
+    /// the probe from where its last step left it moves the probe normal (tire +0x1d0), which the
+    /// first probe after it wakes (373) turns into the normal as the car sees it (+0x130).
+    pub fn preforce_asleep(&mut self, world: &mut dyn crate::world::World, dt: F, curve: &CurveTable) {
+        let Parked { car, machine, .. } = self;
+        machine.preforce(car, &mut Through(world), dt, curve);
+    }
+
     /// Its hull as the riders' bikes meet it, awake or asleep ([`Machine::hull`]), for seat `seat`.
     pub fn hull(&self, seat: usize) -> crate::rider_contact::Hull<'_> {
         self.machine.hull(seat, &self.hull, &self.collision)
