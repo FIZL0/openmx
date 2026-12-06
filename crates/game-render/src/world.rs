@@ -961,6 +961,28 @@ pub fn draw_model(
     drawn
 }
 
+/// [`draw_model`] dissolved to `cover` (0 to 1) by the pattern that brings the trees in (V55): the
+/// software path's faint machine, a marker's ghost car (F103), where the GPU blends it see-through.
+#[allow(clippy::too_many_arguments)]
+pub fn draw_model_covered(
+    frame: &mut Frame,
+    loaded: &Loaded,
+    assets: &Assets,
+    transform: M4,
+    view_projection: M4,
+    eye: V3,
+    light: &Lighting,
+    cover: f32,
+) -> usize {
+    let mut batch = Batch::new(frame.width, frame.height);
+    let drawn = [false, true]
+        .into_iter()
+        .map(|late| queue_model(&mut batch, loaded, assets, transform, view_projection, eye, light, cover, late))
+        .sum();
+    frame.draw(&batch, &texel_of(assets), light.fog_color);
+    drawn
+}
+
 /// A queued model triangle's texel: its tag is its texture's index in [`Assets::textures`] plus one,
 /// and 0 is untextured, flat white. The tag's top two bits are its material's clamp along u and v
 /// ([`tag_of`]).

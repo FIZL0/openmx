@@ -389,8 +389,9 @@ impl Home {
         match on {
             Vehicle::Bike => self.bike(seat).is_some(),
             Vehicle::Plane => self.plane(seat).is_some(),
-            // A car's spawn is its bay, or the bike's start where it has none (P402): the shell's,
-            // which this does not hold, so a car has one wherever the bike has.
+            // A car's spawn is its bay, or the bike's start where it has none (P402): the bays are
+            // the shell's, which this does not hold, so this answers the bike's start only; the
+            // shell asks its garage, which knows the bay (F103's `Garage::has_home`).
             Vehicle::MonsterTruck | Vehicle::Buggy | Vehicle::Baja => self.bike(seat).is_some(),
         }
     }

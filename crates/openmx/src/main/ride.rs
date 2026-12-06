@@ -7115,7 +7115,7 @@ async fn ride(mut args: Args, shell: Option<&mut Shell>) -> Result<Leave, String
                 }
                 let me = mine.unwrap_or(v);
                 // The spawn rides to the machine up's start where the map has one (P132).
-                let home = seat.sim.home.has(seat.sim.markers.on, me);
+                let home = seat.garage.has_home(&seat.sim, me);
                 let bar = hud::MarkerBar::read(&seat.sim.markers, me, &riding, seat.sim.input.pad(0), seat.sim.table(), seat.riding).homed(home);
                 let now = Instant::now();
                 banner.cleared(now, seat.clears);
@@ -8351,6 +8351,9 @@ async fn ride(mut args: Args, shell: Option<&mut Shell>) -> Result<Leave, String
             perf.lap(Stage::Scene, scene_at, spent);
             let draw_at = Instant::now();
             tris += draw_scene(target, &look, &assets, &actor, camera);
+            // This view's player's car markers (F103), faint cars of its model and livery as the GPU
+            // draws them (P402): dissolved by the trees' pattern, the software path having no blend.
+            tris += soft_car_ghosts(target, &world.seats[v], v, online.is_none() || v == 0, &car_models, &mut assets, camera, &light, soft_wrap);
             // The plane's particles (P62), after the models and before the overlay, as the GPU draws
             // them, two triangles a square in the count.
             if let (Some((fx, _)), Some(sheet)) = (&plane_fx, &soft_sheet) {
@@ -8920,4 +8923,38 @@ async fn ride(mut args: Args, shell: Option<&mut Shell>) -> Result<Leave, String
         at.z()
     );
     Ok(leave)
+}
+
+/// **Seat `v`'s car markers on the software path** (F103): each a faint car of the up car's own
+/// model and livery where it was put down, as the GPU draws them (P402), dissolved to
+/// [`MARKER_ALPHA`] by the trees' pattern (`draw_model_covered`), the rasteriser having no blend.
+/// Only in that player's own view (`local`: offline, or this machine's seat online), and none with no
+/// car up. Each marker gets a model copy of its own, which its wheels' pose is skinned into. Answers
+/// how many triangles went through the rasteriser.
+#[allow(clippy::too_many_arguments)]
+fn soft_car_ghosts(
+    target: &mut Frame,
+    seat: &Seat,
+    v: usize,
+    local: bool,
+    car_models: &[game_render::car::Car],
+    assets: &mut Assets,
+    camera: &Camera,
+    light: &Lighting,
+    wrap: Option<game_render::wrap::Wrap>,
+) -> usize {
+    let Some(car) = seat.garage.car_up().filter(|_| local) else { return 0 };
+    let Some(drawn) = car_draw::find(car_models, car.machine, car.livery) else { return 0 };
+    let view_projection = camera.view_projection(target.width, target.height);
+    let mut tris = 0;
+    for (k, m) in seat.sim.markers.slots.iter().flatten().filter_map(|m| m.car()).enumerate() {
+        let copy = format!("car_marker@seat{v}#{k}");
+        let tires = car_draw::machine_tires(&car.car, m);
+        let (name, at) = car_draw::skinned(drawn, &copy, assets, &tires, car_draw::placed(m));
+        let at = nearest_drawn(wrap, camera.eye, at);
+        if let Some(loaded) = assets.models.get(name) {
+            tris += game_render::world::draw_model_covered(target, loaded, assets, at, view_projection, camera.eye, light, MARKER_ALPHA);
+        }
+    }
+    tris
 }

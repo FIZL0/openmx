@@ -1773,6 +1773,16 @@ impl Garage {
         })
     }
 
+    /// **Whether the spawn has somewhere to ride to** for the machine up, in seat `me` (P132's
+    /// spawn bar): the Sim's [`markers::Home::has`] for its set, except a car's, whose start is its
+    /// own bay or, with none, the bike's — the start [`Garage::car_markers`] stands it at (F103).
+    pub fn has_home(&self, sim: &Sim, me: usize) -> bool {
+        match self.car_up() {
+            Some(car) => car.bay.is_some() || sim.home.bike(me).is_some(),
+            None => sim.home.has(sim.markers.on, me),
+        }
+    }
+
     /// **One riding pass of the shell's** (`Seat::pass` past its poll, P125): [`Garage::step`] on
     /// whichever machine has the controller, then that machine's session markers — the bike's
     /// ([`markers::frame`]) or the plane's ([`Garage::markers`]) — for the player in seat `me`,
