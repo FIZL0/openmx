@@ -22,6 +22,11 @@
 //! `Dummy_Foot_*` nodes (no `_pos`, which only the golf cart has) and its pelvis 3.85 ft up, the
 //! bottom of its pelvis box, not at the box (4.15 ft up), so `Golf_steer` unheld at the box is
 //! 3.65 ft off. Its bones are not proved here until that rule is traced.
+//!
+//! B77 traced it: the golf cart's request asks for a held driver (mode word 1) in five boxes with
+//! its limbs on the Dummy nodes (`mxvatv_golf_cart_asks_for_a_held_driver_in_five_boxes_...`), which
+//! SLUS-21104's rider update (atv 0x004ef320) poses with its rider body, not a clip; with no port of
+//! that body yet, the golf cart's bones stay unproved.
 
 use game_render::car;
 use game_render::disc::{Disc, Res};
@@ -167,6 +172,69 @@ fn mxvatv_cars_seat_the_driver_at_the_pelvis_box_on_the_model_origin_as_slus_211
         println!("{name}: the 22 bones at {bones:#x}, {own} at {seat:?}, worst {worst:.4} ft");
         assert!(worst < 0.01, "{name}: the driver's bones are SLUS-21104's {own} at the pelvis box (worst {worst} ft)");
     }
+}
+
+/// The golf cart's `[Animation]` boxes, position and size each, in the order its request points at
+/// them: pelvis, head, upper torso, right shoulder, left shoulder.
+const GOLF_BOXES: [&str; 5] = ["PelvisBox", "HeadBox", "UpperTorsoBox", "UpperRShoulderBox", "UpperLShoulderBox"];
+
+/// `<key>Position`/`<key>Size = x, y, z` out of a `.phy`'s text.
+fn phy_v3(text: &str, key: &str) -> V3 {
+    let line = text.lines().find(|l| l.split('=').next().is_some_and(|k| k.trim() == key)).unwrap_or_else(|| panic!("the .phy has no {key}"));
+    let n: Vec<f32> = line.split('=').nth(1).unwrap().split(',').map(|s| s.trim().parse().unwrap()).collect();
+    game_render::v3(n[0], n[1], n[2])
+}
+
+#[test]
+fn mxvatv_golf_cart_asks_for_a_held_driver_in_five_boxes_as_slus_21104_does() {
+    // B77: the golf cart's request (atv 0x004cf7f0) is not the other cars'. It sets the request's
+    // mode word (+0x738) to 1, where the others leave 0; SLUS-21104's rider update (atv 0x004ef320)
+    // plays the clip unheld at the pelvis box only on 0. It points +0x830..+0x854 at five boxes
+    // (position, size) the cart keeps at +0x1640.., its `.phy`'s pelvis, head, torso and shoulder
+    // boxes, where the others point at the pelvis box alone; the rider update copies all five into
+    // the rider (actor +0x430..+0x4c0). And its limb targets (+0x7f0..+0x820) come from the cart's
+    // Dummy_Hand_*/Dummy_Foot_* nodes (+0x1630..+0x163c), which the driver's hands and feet sit on.
+    let kit = match Kit::load() {
+        Ok(k) => k,
+        Err(why) => return skip(&why),
+    };
+    let images = kit.ctx("mxvatv-ps2/md39a");
+    let phys = kit.ctx("mxvatv-ps2/md39/phy");
+    if !images.join(format!("golf.ee{}", ".bin")).exists() || !phys.join("golfcart.phy").exists() {
+        return skip(&format!("no MD39a golf image in {} (or no .phy in {})", images.display(), phys.display()));
+    }
+    for case in &CASES {
+        let path = images.join(format!("{}.ee{}", case.image, ".bin"));
+        let Ok(ram) = std::fs::read(&path) else {
+            skip(&format!("{} is not there (MD39a)", path.display()));
+            continue;
+        };
+        let golf = case.machine == MxvatvMachine::GolfCart;
+        assert_eq!(u32_at(&ram, case.car + 0x738), u32::from(golf), "{}: the request's mode word", case.image);
+    }
+    let golf = CASES.iter().find(|c| c.machine == MxvatvMachine::GolfCart).unwrap();
+    let ram = std::fs::read(images.join(format!("golf.ee{}", ".bin"))).unwrap();
+    let text = String::from_utf8_lossy(&std::fs::read(phys.join("golfcart.phy")).unwrap()).into_owned();
+    let c = golf.car;
+    for (k, key) in GOLF_BOXES.iter().enumerate() {
+        for (j, part) in ["Position", "Size"].iter().enumerate() {
+            let at = c + at::OFFSET + 8 * k + 4 * j;
+            let ptr = (u32_at(&ram, at) & 0x01ff_ffff) as usize;
+            assert_eq!(ptr, c + 0x1640 + 0x20 * k + 0x10 * j, "golf: request +{:#x} points at the cart's {key}{part}", at - c);
+            let want = phy_v3(&text, &format!("{key}{part}"));
+            assert!(v3_at(&ram, ptr).sub(want).len() < 1e-6, "golf: {key}{part} {:?} is the .phy's {want:?}", v3_at(&ram, ptr));
+        }
+    }
+    // The driver's wrists and ankles (bones 11, 15, 18, 21) end within 0.12-0.33 ft of the request's
+    // limb targets: held there by the rider's body, not put on them (B77 leaves that body unported).
+    let bones = 0x0076_be40;
+    for k in [11usize, 15, 18, 21] {
+        let p = v3_at(&ram, bones + 0x40 * k + 0x30);
+        let near = (0..4).map(|t| v3_at(&ram, c + 0x7f0 + 0x10 * t).sub(p).len()).fold(f32::MAX, f32::min);
+        println!("golf: bone {k} is {near:.4} ft from the nearest limb target");
+        assert!(near < 0.4, "golf: bone {k} is {near} ft from the nearest limb target");
+    }
+    println!("golf: mode 1 and five boxes, as SLUS-21104's request leaves them");
 }
 
 /// SLUS-21104's driver request for each car (its class's), which writes the phase.
