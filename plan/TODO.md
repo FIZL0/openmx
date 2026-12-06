@@ -28,7 +28,6 @@ Prefixes: `D` disc · `R` decompilation · `C` the frame and captures · `F` ari
 
 ### Critical: flaky tests and breakages, side by side with the work below
 
-- [ ] **B90** (follow-up, critical) CI: `pages.yml` on main is red (failure, run 47574342427 on b758f2f8, 2026-12-05 22:00 UTC): failed windows. Make it green; the log's FAIL lines and last lines are in this task's long form, the rest is `gh run view 47574342427 --log-failed`. While this is open no other CI task is filed for `pages.yml`; other failing tests are named here. (filed 2026-12-05) https://github.com/FIZL0/openmx/actions/runs/47574342427
 - [ ] **V151** (follow-up, critical) Release: bump the version where the project keeps it, per its versioning rules (agent-runner's: docs/SETUP.md#versions), move CHANGELOG.md's Unreleased entries under the new version heading, commit to main so the release workflow tags and publishes it. Check: the release workflow passed (gh run list) and gh release view shows the new tag
 ### Next: the buggy and monster truck fixes, side by side
 
