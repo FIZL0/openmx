@@ -3,7 +3,7 @@
 //! The original's sx24 dirt at the start-line pose is its page texel times one (86,63,44 where the
 //! port, lighting the pages, drew 65,48,38), and setting the live ambient to black in PCSX2 blackened
 //! the rider but left the dirt the same to the level (journal/2026-12-06-B94-supercross-dirt). So a
-//! headless frame of sx01's pages over a flat chunk is the same under sx24's light and under a dim one.
+//! headless frame of sx24's pages over a flat chunk is the same under sx24's light and under a dim one.
 //!
 //! Needs the user's own disc and a GPU, so it skips with the reason when either is missing.
 
@@ -78,9 +78,9 @@ fn supercross_dirt_pages_take_no_sun_or_ambient() {
         Ok(r) => r,
         Err(e) => return println!("SKIPPED: {e}"),
     };
-    let a = archives(&mut disc, "sx01");
-    let p = paint_of(&a, "sx01");
-    assert!(p.pages.is_some(), "sx01's pages");
+    let a = archives(&mut disc, "sx24");
+    let p = paint_of(&a, "sx24");
+    assert!(p.pages.is_some(), "sx24's pages");
     let chunks = [flat_chunk(16, 16.0, 1, 1)];
     let camera = Camera { eye: v3(384.0, 200.0, 383.0), at: v3(384.0, 0.0, 384.0), fov: 0.9, near: 1.0, far: 1000.0, up: None };
     let (w, h) = (128u32, 128u32);
@@ -103,7 +103,7 @@ fn supercross_dirt_pages_take_no_sun_or_ambient() {
     let dim = lit("40,40,40", "60,60,60");
     let bright = shoot(&sx24, p.paint());
     let dark = shoot(&dim, p.paint());
-    println!("sx01's pages: under sx24's light {bright:?}, under a dim one {dark:?}");
+    println!("sx24's pages: under sx24's light {bright:?}, under a dim one {dark:?}");
     for k in 0..3 {
         assert!((bright[k] - dark[k]).abs() <= 1.0, "channel {k}: the pages take the light: {bright:?} against {dark:?}");
     }
