@@ -371,6 +371,10 @@ fn snapshot(read: bool) -> Vec<(u32, Pad)> {
     if shown {
         let (buttons, axes) = if read { touch.read() } else { ([0.0; 17], [0.0; 4]) };
         out.push((TOUCH_INDEX, Pad { buttons, axes }));
+        // F108a: a press's tick, or the stick's at its edge, on the read that hands it over
+        if read && let Some(tick) = touch.take_tick(crate::touch_pad::VIBRATION.load(std::sync::atomic::Ordering::Relaxed)) {
+            openmx_android::haptic(tick == crate::touch_pad::Tick::Edge);
+        }
     }
     out
 }

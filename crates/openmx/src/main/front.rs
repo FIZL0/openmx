@@ -677,6 +677,8 @@ async fn front_end(args: Args) -> Result<(), String> {
         if window.closed() {
             break;
         }
+        // F108a: the touch pad's ticks follow the Vibration row as it stands now
+        crate::touch_pad::VIBRATION.store(args.vibration && shell.front.menu.settings.vibration, std::sync::atomic::Ordering::Relaxed);
         // P298: gone away, what the menu draws with that is built again when it is next drawn is given
         // back: the Garage's models and the menu's pictures on the GPU.
         if let Some(asked) = away::away() {

@@ -145,7 +145,25 @@ struct Stick {
     when: f32,
     far: f32,
     knob: (f32, f32),
+    /// Whether reaching the base's edge ticks (F108a): not again until it comes back inside
+    /// [`REARM`].
+    armed: bool,
 }
+
+/// The phone's haptic tick a control asks for (F108a, as opentennis's touch pad): a light one for a
+/// press, a smaller one for the stick reaching full deflection.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Tick {
+    Press,
+    Edge,
+}
+
+/// The Vibration setting (P183) as the shell has it now, `--no-vibration` too: the front end and a
+/// ride keep it, and the phone apps hand it to [`TouchPad::take_tick`].
+pub static VIBRATION: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(true);
+
+/// The share of the base's radius the stick comes back inside before its edge ticks again.
+const REARM: f32 = 0.9;
 
 /// The pad: its layout for the window, its fingers and what the game is told.
 #[derive(Debug, Default)]
@@ -167,6 +185,8 @@ pub struct TouchPad {
     /// (P319).
     dragging: Option<u64>,
     drags: Vec<crate::window::MouseEvent>,
+    /// The tick asked since the last [`TouchPad::take_tick`]: a press outranks the stick's edge.
+    tick: Option<Tick>,
 }
 
 impl TouchPad {
@@ -240,12 +260,16 @@ impl TouchPad {
                     return;
                 }
                 if let Some(b) = self.button_at(t.at) {
+                    // a second finger on a held button is no new press
+                    if self.holding[b].is_empty() {
+                        self.tick = Some(Tick::Press);
+                    }
                     self.fingers.push((t.id, Held::Button(b)));
                     self.holding[b].push(t.id);
                     self.pressed[b] = true;
                 } else if self.in_zone(t.at) && self.stick.is_none() {
                     self.fingers.push((t.id, Held::Stick));
-                    self.stick = Some(Stick { id: t.id, at: t.at, when: now, far: 0.0, knob: t.at });
+                    self.stick = Some(Stick { id: t.id, at: t.at, when: now, far: 0.0, knob: t.at, armed: true });
                 } else {
                     click(clicks, t.at);
                     drag(self);
@@ -257,6 +281,12 @@ impl TouchPad {
                     let (mut dx, mut dy) = (t.at.0 - s.at.0, t.at.1 - s.at.1);
                     let d = dx.hypot(dy);
                     s.far = s.far.max(d / radius.max(1.0));
+                    if d >= radius && s.armed {
+                        s.armed = false;
+                        self.tick = self.tick.or(Some(Tick::Edge));
+                    } else if d < REARM * radius {
+                        s.armed = true;
+                    }
                     if d > radius {
                         (dx, dy) = (dx * radius / d, dy * radius / d);
                     }
@@ -294,6 +324,12 @@ impl TouchPad {
     /// The drag's presses and moves since the last call, in window pixels (P319).
     pub fn take_drags(&mut self) -> Vec<crate::window::MouseEvent> {
         std::mem::take(&mut self.drags)
+    }
+
+    /// The haptic tick asked since the last call, once (F108a): none while `vibration`, the
+    /// Vibration setting (P183), is off.
+    pub fn take_tick(&mut self, vibration: bool) -> Option<Tick> {
+        self.tick.take().filter(|_| vibration)
     }
 
     /// Every finger off, everything up: the pad hidden, or the app sent away.
@@ -715,5 +751,95 @@ mod tests {
         assert!(!p.sprites(0).is_empty());
         p.shown = false;
         assert!(p.sprites(0).is_empty());
+    }
+
+    fn slide(id: u64, at: (f32, f32)) -> Touch {
+        Touch { id, phase: Phase::Move, at }
+    }
+
+    /// F108a: a press asks one tick on its press edge; held, read, or a second finger on it, no
+    /// more; pressed again, one more.
+    #[test]
+    fn a_press_ticks_once() {
+        let mut p = phone();
+        let mut clicks = Vec::new();
+        let gas = centre(&p, R2);
+        assert_eq!(p.take_tick(true), None);
+        p.touch(down(1, gas), 0.0, &mut clicks);
+        assert_eq!(p.take_tick(true), Some(Tick::Press));
+        p.read();
+        assert_eq!(p.take_tick(true), None);
+        p.touch(slide(1, (gas.0 + 5.0, gas.1)), 0.1, &mut clicks);
+        p.touch(down(2, gas), 0.2, &mut clicks);
+        p.read();
+        assert_eq!(p.take_tick(true), None);
+        p.touch(up(1, gas), 0.3, &mut clicks);
+        p.touch(up(2, gas), 0.3, &mut clicks);
+        assert_eq!(p.take_tick(true), None);
+        p.read();
+        p.touch(down(3, gas), 0.4, &mut clicks);
+        assert_eq!(p.take_tick(true), Some(Tick::Press));
+        // two presses in one frame are one tick
+        p.touch(down(4, centre(&p, CROSS)), 0.4, &mut clicks);
+        p.touch(down(5, centre(&p, L2)), 0.4, &mut clicks);
+        assert_eq!(p.take_tick(true), Some(Tick::Press));
+        assert_eq!(p.take_tick(true), None);
+        // a touch on no control, or on the hidden pad, is the menus' click: no tick
+        p.touch(down(6, (1278.0, 500.0)), 0.5, &mut clicks);
+        p.shown = false;
+        p.touch(down(7, gas), 0.5, &mut clicks);
+        assert_eq!(clicks.len(), 2);
+        assert_eq!(p.take_tick(true), None);
+    }
+
+    /// F108a: the stick ticks once at full deflection, held there or swung round no more, and again
+    /// only after it comes back inside 90% of its base.
+    #[test]
+    fn the_stick_ticks_at_its_edge_until_it_comes_back_in() {
+        let mut p = phone();
+        let mut clicks = Vec::new();
+        let at = (500.0, 900.0);
+        let r = BASE * p.u();
+        p.touch(down(7, at), 0.0, &mut clicks);
+        assert_eq!(p.take_tick(true), None, "landing on the stick is no press");
+        p.touch(slide(7, (at.0 + 0.95 * r, at.1)), 0.1, &mut clicks);
+        assert_eq!(p.take_tick(true), None);
+        p.touch(slide(7, (at.0 + r, at.1)), 0.2, &mut clicks);
+        assert_eq!(p.take_tick(true), Some(Tick::Edge));
+        p.touch(slide(7, (at.0 + 2.0 * r, at.1)), 0.3, &mut clicks);
+        p.touch(slide(7, (at.0, at.1 - 2.0 * r)), 0.4, &mut clicks);
+        assert_eq!(p.take_tick(true), None, "held at the edge");
+        p.touch(slide(7, (at.0 + 0.92 * r, at.1)), 0.5, &mut clicks);
+        p.touch(slide(7, (at.0 + 1.5 * r, at.1)), 0.6, &mut clicks);
+        assert_eq!(p.take_tick(true), None, "not back inside 90%");
+        p.touch(slide(7, (at.0 + 0.85 * r, at.1)), 0.7, &mut clicks);
+        assert_eq!(p.take_tick(true), None);
+        p.touch(slide(7, (at.0 - 1.2 * r, at.1)), 0.8, &mut clicks);
+        assert_eq!(p.take_tick(true), Some(Tick::Edge));
+        // a new finger on the stick is armed afresh
+        p.touch(up(7, at), 0.9, &mut clicks);
+        p.touch(down(8, at), 1.0, &mut clicks);
+        p.touch(slide(8, (at.0, at.1 + r)), 1.1, &mut clicks);
+        assert_eq!(p.take_tick(true), Some(Tick::Edge));
+        // a press beside the edge in the same frame ticks as the press
+        p.touch(slide(8, (at.0, at.1)), 1.2, &mut clicks);
+        p.touch(slide(8, (at.0 + r, at.1)), 1.2, &mut clicks);
+        p.touch(down(9, centre(&p, R2)), 1.2, &mut clicks);
+        assert_eq!(p.take_tick(true), Some(Tick::Press));
+    }
+
+    /// F108a: with the Vibration setting off nothing ticks, and nothing saved comes after it is
+    /// turned back on.
+    #[test]
+    fn no_tick_with_vibration_off() {
+        let mut p = phone();
+        let mut clicks = Vec::new();
+        let at = (500.0, 900.0);
+        p.touch(down(1, centre(&p, R2)), 0.0, &mut clicks);
+        assert_eq!(p.take_tick(false), None);
+        p.touch(down(2, at), 0.0, &mut clicks);
+        p.touch(slide(2, (at.0 + BASE * p.u(), at.1)), 0.1, &mut clicks);
+        assert_eq!(p.take_tick(false), None);
+        assert_eq!(p.take_tick(true), None);
     }
 }

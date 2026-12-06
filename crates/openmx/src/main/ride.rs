@@ -6315,6 +6315,7 @@ async fn ride(mut args: Args, shell: Option<&mut Shell>) -> Result<Leave, String
         // Whether a wreck rumbles a pad this frame (P183): `--no-vibration`, and the Vibration row
         // as it stands now, the pause's change taken at once.
         let vibration = args.vibration && front.as_deref().is_none_or(|f| f.menu.settings.vibration);
+        crate::touch_pad::VIBRATION.store(vibration, std::sync::atomic::Ordering::Relaxed);
         wreck_rumbles.resize(world.seats.len(), pad::WreckRumble::default());
         // B83: a pause or the Vibration row turned off stops a rumble at once, not when its second
         // is up (each pad read stops it then, [`pad::Pads::rumble`]).

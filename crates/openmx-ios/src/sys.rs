@@ -1194,6 +1194,40 @@ extern "C" fn keep_awake_on_main(on: *mut c_void) {
     });
 }
 
+/// The on-screen pad's tick (F108a), as opentennis's `haptic`: a light `UIImpactFeedbackGenerator`
+/// impact, full for a press, half for the stick reaching its edge (`edge`). On the main queue. Any
+/// thread.
+pub fn haptic(edge: bool) {
+    let ctx = usize::from(edge) as *mut c_void;
+    // SAFETY: the main queue lives for the process; `ctx` is the flag itself, never read through
+    unsafe { dispatch_async_f(&raw const _dispatch_main_q, ctx, haptic_on_main) };
+}
+
+extern "C" fn haptic_on_main(edge: *mut c_void) {
+    use std::sync::atomic::AtomicPtr;
+    // one generator, made on first use and kept (main thread only)
+    static GENERATOR: AtomicPtr<c_void> = AtomicPtr::new(std::ptr::null_mut());
+    // SAFETY: on the main thread; objc_msgSend cast to `initWithStyle:`'s and
+    // `impactOccurredWithIntensity:`'s signatures; the generator kept retained for the process
+    pool(|| unsafe {
+        let with_style: extern "C" fn(Id, Id, isize) -> Id = std::mem::transmute(objc_msgSend as *const ());
+        let impact: extern "C" fn(Id, Id, f64) = std::mem::transmute(objc_msgSend as *const ());
+        let mut g = GENERATOR.load(Ordering::Relaxed);
+        if g.is_null() {
+            let generator = class(c"UIImpactFeedbackGenerator");
+            if generator.is_null() {
+                return;
+            }
+            // UIImpactFeedbackStyleLight
+            g = with_style(get(generator, c"alloc"), sel(c"initWithStyle:"), 0);
+            GENERATOR.store(g, Ordering::Relaxed);
+        }
+        if !g.is_null() {
+            impact(g, sel(c"impactOccurredWithIntensity:"), if edge.is_null() { 1.0 } else { 0.5 });
+        }
+    });
+}
+
 // ---- the audio session (P296) ---------------------------------------------------------------------
 
 #[link(name = "AVFAudio", kind = "framework")]
