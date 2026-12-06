@@ -1,0 +1,204 @@
+diff --git 1/crates/game-sim/tests/c16_fly.rs 2/home/rycs/runs/openmx/tmp/claude-1000/-home-rycs-runs-openmx-s2/60c46d2d-6076-4e67-84ce-506bd7346318/scratchpad/c16_fly.probed.rs
+index aceeabbf8..df3f2c529 100644
+--- 1/crates/game-sim/tests/c16_fly.rs
++++ 2/home/rycs/runs/openmx/tmp/claude-1000/-home-rycs-runs-openmx-s2/60c46d2d-6076-4e67-84ce-506bd7346318/scratchpad/c16_fly.probed.rs
+@@ -2591,6 +2591,26 @@ fn r53_ride_held(to: u32, held: u32, look: &mut dyn FnMut(u32, &Ee, &game_sim::r
+         const NODE_UPDATE: u32 = 0x0026_f800;
+         const R53_NODE: u32 = 0x007a_7fd0;
+         let mut orig = r53_image()?;
++        let at_step: std::rc::Rc<std::cell::RefCell<Option<Vec<Vf>>>> = Default::default();
++        {
++            let normalise = orig.u32_at(orig.u32_at(R53_P2_BODY + 0x08) + 0xac);
++            let h = at_step.clone();
++            orig.hooks.insert(
++                normalise,
++                Box::new(move |ee: &mut Ee| {
++                    if ee.r(4) as u32 == R53_P2_BODY {
++                        *h.borrow_mut() = Some(r53_doll::rests_raw(ee, R53_P2_BODY, 18));
++                    }
++                    let (pc, ra, sp, steps, stack) = (ee.pc, ee.r(31), ee.r(29), ee.steps, ee.stack);
++                    let args: Vec<u64> = (4..12).map(|k| ee.r(k)).collect();
++                    ee.stack = (sp as u32 - 0x800) & !0xf;
++                    ee.call(pc, &args, &[], 2_000_000_000);
++                    ee.set(31, ra);
++                    ee.set(29, sp);
++                    (ee.steps, ee.stack, ee.pc) = (steps, stack, pc);
++                }),
++            );
++        }
+         let dt = |t: u32| F(cap.f(t + 1, "dt"));
+         sim.poll(dt(R53_FROM), &[Report::idle(), Report::missing()]);
+         let mut out = Vec::new();
+@@ -2603,10 +2623,17 @@ fn r53_ride_held(to: u32, held: u32, look: &mut dyn FnMut(u32, &Ee, &game_sim::r
+             // wreck animation (`Body::ragdoll_posed`); here it is the original's own for the tick, its
+             // joint records' rests. Without it the joints pull to the rig's riding pose and the bones
+             // part from the original's on row 401, as the doll settles and stiffens.
+-            let rests = r53_doll::rests(&orig, R53_P2_BODY, 18);
++            let rests = match std::env::var("R53_RESTS").as_deref() {
++                Ok("raw") => r53_doll::rests_raw(&orig, R53_P2_BODY, 18),
++                Ok("step") => at_step.borrow_mut().take().expect("the step's rests"),
++                _ => r53_doll::rests(&orig, R53_P2_BODY, 18),
++            };
+             sim.others[0].rider.skeleton = Some(Arc::new(game_sim::ragdoll_ride::Posed { bones: vec![], rests }));
+             let controls = sim.poll(dt(t), &[Report::idle(), Report::missing()]);
++            let probe = std::env::var("B81_TICK").ok().and_then(|s| s.parse::<u32>().ok()) == Some(t);
++            game_sim::ragdoll::B81_PROBE.store(probe, std::sync::atomic::Ordering::Relaxed);
+             sim.step(dt(t), &controls, world);
++            game_sim::ragdoll::B81_PROBE.store(false, std::sync::atomic::Ordering::Relaxed);
+             if let Some(doll) = sim.others[0].rider.ragdoll.as_ref() {
+                 look(t + 1, &orig, doll);
+             }
+@@ -2979,3 +3006,153 @@ fn r53_the_originals_node_update_leaves_the_truck_asleep_on_427() {
+     }
+     assert_eq!(stills, [427, 429, 431, 433], "the replay's truck holds still where the capture's moves");
+ }
++
++#[test]
++#[ignore]
++fn b81_probe() {
++    const NODE_UPDATE: u32 = 0x0026_f800;
++    const R53_NODE: u32 = 0x007a_7fd0;
++    const PIN_SOLVE: u32 = 0x001f_49b0;
++    let Some(cap) = r53_capture() else { return };
++    let Some(mut ee) = r53_image() else { return };
++    let at: u32 = std::env::var("B81_TICK").ok().and_then(|s| s.parse().ok()).unwrap_or(358);
++    for t in R53_FROM..at {
++        ee.call(NODE_UPDATE, &[u64::from(R53_NODE)], &[cap.f(t + 1, "dt")], 2_000_000_000);
++    }
++    let parts = ee.u32_at(R53_P2_BODY + 0x2f4);
++    let b6 = ee.u32_at(parts + 0xb0 * 6 + 0xa4);
++    let b7 = ee.u32_at(parts + 0xb0 * 7 + 0xa4);
++    let joints = ee.u32_at(R53_P2_BODY + 0x4c0);
++    let snap = move |ee: &Ee| [quad(ee, b6 + 0x170), quad(ee, b7 + 0x170), quad(ee, b6 + 0x60), quad(ee, b7 + 0x60)].map(|v| v.0);
++    ee.hooks.insert(
++        PIN_SOLVE,
++        Box::new(move |ee: &mut Ee| {
++            let (args, ra, sp, stack) = ([ee.r(4), ee.r(5), ee.r(6)], ee.r(31), ee.r(29), ee.stack);
++            let pin = args[0] as u32;
++            if pin == ee.u32_at(R53_P2_BODY + 0x5d0) {
++                for k in 0..18u32 {
++                    let b = ee.u32_at(parts + 0xb0 * k + 0xa4);
++                    let q = |o: u32| quad(ee, b + o).0;
++                    println!("B81 first {k} lf {:?} lm {:?} w {:?} q {:?} v {:?} p {:?}", q(0x80), q(0x1a0), q(0x1b0), q(0x170), q(0x70), q(0x60));
++                }
++            }
++            let was = snap(ee);
++            ee.stack = (sp as u32 - 0x40) & !0xf;
++            ee.call(PIN_SOLVE, &args, &[], 100_000_000);
++            (ee.stack, ee.pc) = (stack, PIN_SOLVE);
++            ee.set(29, sp);
++            ee.set(31, ra);
++            let now = snap(ee);
++            let j = pin.wrapping_sub(joints + 8) / 0x50;
++            if format!("{was:?}") != format!("{now:?}") {
++                println!("B81 orig pin {pin:#x} j {j} hit {:?} q6 {:?} q7 {:?} p6 {:?} p7 {:?}", quad(ee, pin + 0xa0).0, now[0], now[1], now[2], now[3]);
++            }
++        }),
++    );
++    ee.call(NODE_UPDATE, &[u64::from(R53_NODE)], &[cap.f(at + 1, "dt")], 2_000_000_000);
++}
++
++#[test]
++#[ignore]
++fn b81_probe2() {
++    use game_sim::ragdoll::{Bone, Pin, Tables};
++    const NODE_UPDATE: u32 = 0x0026_f800;
++    const R53_NODE: u32 = 0x007a_7fd0;
++    const PIN_SOLVE: u32 = 0x001f_49b0;
++    const PIN: u32 = 0x0160_be50;
++    let Some(cap) = r53_capture() else { return };
++    let Some(mut ee) = r53_image() else { return };
++    for t in R53_FROM..358 {
++        ee.call(NODE_UPDATE, &[u64::from(R53_NODE)], &[cap.f(t + 1, "dt")], 2_000_000_000);
++    }
++    let parts = ee.u32_at(R53_P2_BODY + 0x2f4);
++    let body = move |i: u32, ee: &Ee| ee.u32_at(parts + 0xb0 * i + 0xa4);
++    let n = std::rc::Rc::new(std::cell::Cell::new(0u32));
++    let seen = n.clone();
++    ee.hooks.insert(
++        PIN_SOLVE,
++        Box::new(move |ee: &mut Ee| {
++            let (args, ra, sp, stack) = ([ee.r(4), ee.r(5), ee.r(6)], ee.r(31), ee.r(29), ee.stack);
++            let p = args[0] as u32;
++            let mut port = None;
++            if p == PIN {
++                seen.set(seen.get() + 1);
++                let mut bones = vec![Bone::default(); 18];
++                for i in [6u32, 7] {
++                    let b = body(i, ee);
++                    let bone = &mut bones[i as usize];
++                    read_body(ee, b, &mut bone.body);
++                    bone.mass = F(ee.f32_at(b + 0x0c));
++                    bone.inertia = quad(ee, b + 0x110);
++                    bone.reference = quad(ee, b + 0x160);
++                }
++                assert_eq!((ee.u32_at(p + 0x68), ee.u32_at(p + 0x6c)), (body(6, ee), body(7, ee)));
++                let pin = Pin {
++                    first: 6,
++                    second: Some(7),
++                    anchors: [quad(ee, p + 0x20), quad(ee, p + 0x30)],
++                    target: quad(ee, p + 0x40),
++                    target_velocity: quad(ee, p + 0x50),
++                    lower: quad(ee, p + 0x80),
++                    upper: quad(ee, p + 0x90),
++                    hit: quad(ee, p + 0xa0),
++                    sticky: quad(ee, p + 0xb0),
++                    gains: quad(ee, p + 0x100),
++                };
++                let mut tw = (pin, bones.clone());
++                {
++                    let (a, b) = tw.1.split_at_mut(7);
++                    tw.0.twist_limit(&mut a[6].body, &mut b[0].body, &Tables::build());
++                }
++                let mut pin = pin;
++                pin.solve(ee.u32_at(p + 4) != 0, ee.u32_at(p + 0x70) != 0, None, &mut bones, &Tables::build());
++                port = Some((pin, bones, tw));
++            }
++            let mut after_twist = None;
++            if port.is_some() {
++                // The state pin_two_body is handed: the twist limit's output.
++                let got = std::rc::Rc::new(std::cell::RefCell::new(None));
++                let g = got.clone();
++                let (b6, b7) = (body(6, ee), body(7, ee));
++                ee.hooks.insert(
++                    0x001f_3d40,
++                    Box::new(move |ee: &mut Ee| {
++                        *g.borrow_mut() = Some([quad(ee, b6 + 0x170), quad(ee, b7 + 0x170), quad(ee, b6 + 0x1b0), quad(ee, b7 + 0x1b0)]);
++                        let (args, ra, sp, stack) = ([ee.r(4)], ee.r(31), ee.r(29), ee.stack);
++                        ee.stack = (sp as u32 - 0x40) & !0xf;
++                        ee.call(0x001f_3d40, &args, &[], 100_000_000);
++                        (ee.stack, ee.pc) = (stack, 0x001f_3d40);
++                        ee.set(29, sp);
++                        ee.set(31, ra);
++                    }),
++                );
++                after_twist = Some(got);
++            }
++            ee.stack = (sp as u32 - 0x40) & !0xf;
++            ee.call(PIN_SOLVE, &args, &[], 100_000_000);
++            (ee.stack, ee.pc) = (stack, PIN_SOLVE);
++            ee.set(29, sp);
++            ee.set(31, ra);
++            if let Some((pin, bones, tw)) = port {
++                ee.hooks.remove(&0x001f_3d40);
++                let k = seen.get();
++                if let Some(t) = after_twist.and_then(|g| g.borrow().clone()) {
++                    println!("call {k} twist: orig q6 {:?} q7 {:?} w6 {:?} w7 {:?}", t[0].0, t[1].0, t[2].0, t[3].0);
++                    println!("call {k} twist: port q6 {:?} q7 {:?} w6 {:?} w7 {:?}", tw.1[6].body.quat.0, tw.1[7].body.quat.0, tw.1[6].body.rates.0, tw.1[7].body.rates.0);
++                }
++                for i in [6usize, 7] {
++                    let mut o = bones[i].body;
++                    read_body(ee, body(i as u32, ee), &mut o);
++                    let s = &bones[i].body;
++                    for (w, x, y) in [("quat", o.quat, s.quat), ("position", o.position, s.position), ("rates", o.rates, s.rates), ("velocity", o.velocity, s.velocity)] {
++                        let same = three(x) == three(y);
++                        println!("call {k} bone {i} {w}: {} orig {:?} port {:?}", if same { "same" } else { "DIFF" }, x.0, y.0);
++                    }
++                }
++                println!("call {k} hit orig {:?} port {:?}", quad(ee, p + 0xa0).0, pin.hit.0);
++            }
++        }),
++    );
++    ee.call(NODE_UPDATE, &[u64::from(R53_NODE)], &[cap.f(359, "dt")], 2_000_000_000);
++    assert!(n.get() > 0);
++}

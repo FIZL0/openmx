@@ -66,17 +66,11 @@ pub fn drawn(ee: &Ee, a: u32) -> Vf {
 
 /// Each of the `n` parts' rest of the body actor at `a`, as the original's joint torques read it: the
 /// part's joint (part `+0x40`) in the actor's joint records (`+0x234`, `0x60` each, its turn at
-/// `+0x50`), made whole with `w` not below zero, as the shell's `Body::ragdoll_posed` does.
+/// `+0x50`), as it stands (`tests/ragdoll_riding.rs`'s rule). Made whole again (as the shell's
+/// `Body::ragdoll_posed` does) its lanes move by an ulp, every joint's torque by ~1e-6, and tick
+/// 358's pin of joint 6-7 grows that to 0.00024 ft on row 359 (B81a).
 pub fn rests(ee: &Ee, a: u32, n: usize) -> Vec<Vf> {
     let quad = |at: u32| Vf::from_bits([0, 4, 8, 12].map(|k| ee.u32_at(at + k)));
     let parts = ee.u32_at(a + 0x2f4);
-    (0..n as u32)
-        .map(|i| {
-            let q = quad(ee.u32_at(a + 0x234) + 0x60 * ee.u32_at(parts + 0xb0 * i + 0x40) + 0x50);
-            let (x, y, z, w) = (q.x(), q.y(), q.z(), q.w());
-            let len = (x * x + y * y + z * z + w * w).sqrt();
-            let k = if w < 0.0 { -1.0 / len } else { 1.0 / len };
-            Vf::new(x * k, y * k, z * k, w * k)
-        })
-        .collect()
+    (0..n as u32).map(|i| quad(ee.u32_at(a + 0x234) + 0x60 * ee.u32_at(parts + 0xb0 * i + 0x40) + 0x50)).collect()
 }

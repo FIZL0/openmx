@@ -2441,10 +2441,12 @@ const R53_FROM: u32 = 348;
 /// The row the truck wakes on, in the original: the wreck body's collision object its one contact.
 const R53_WAKE: u32 = 358;
 /// The first row the Sim parts from the capture ([`r53_the_sim_parts_from_the_original_on_the_bounce`]):
-/// P2's bones, a tenth of a foot off the original's by then, wake nothing on 410, where the
-/// original's truck is enabled and moves on 411 (B80). Were they held on, the next would be 427, which the original's
-/// own node update misses too ([`r53_the_originals_node_update_leaves_the_truck_asleep_on_427`]).
-const R53_PARTS: u32 = 411;
+/// the truck moves on 427 in the capture and not in the Sim, which the original's own node update
+/// misses too ([`r53_the_originals_node_update_leaves_the_truck_asleep_on_427`]). P2's bones, posed
+/// on the original's rests as they stand (B81a), wake the truck on 410 as the original's, which
+/// moves on 411; with the rests made whole they were a tenth of a foot off by then and woke nothing
+/// (B80), and the Sim parted on 411.
+const R53_PARTS: u32 = 427;
 /// The plane (the list's first entry, flown by P1), the truck (car vtable 0x0045edac at +0x88), P1's
 /// rider and P2's (the list's type-4 entries) in R53's boot.
 const R53_PLANE: u32 = 0x0060_4740;
@@ -2459,8 +2461,9 @@ const R53_P2_BODY: u32 = 0x0160_0870;
 /// ([`R53_DRAWS`]), input from the original as the hold is, keep them near the original's: a tick
 /// started on the original's bones (and its joints' limit marks, B80) ends on them to an ulp (seen
 /// held each tick to 426 with `R53_BONES_HELD`), the stiffening tick (row 355) too, and unheld they
-/// match through 358. Row 359 is 0.00024 ft off on bones 6 and 7 even held, which grows unheld to
-/// 0.06 ft by 382 and 0.14 ft by 410. They strike the truck late on row 385 as the original's
+/// match through 384 (B81a; 358 with the rests made whole, row 359 then 0.00024 ft off). From the
+/// strike on row 385 they drift, 0.0005 ft on 387 even held, unheld 0.0055 ft by 410 and 0.07 ft by
+/// 433. They strike the truck late on row 385 as the original's
 /// (S510c). Held to 348 only, the bones are 2.3 ft off the entered pose and the Sim's truck moves
 /// on 386 where the original's does not. B74 held to 370 with the Sim's own throw (B76).
 const R53_HELD: u32 = 349;
@@ -2700,16 +2703,14 @@ fn r53_the_wreck_bike_wakes_the_truck_on_the_originals_row() {
 /// bones woke late in the tick and that did not move matches either word: the capture reads 1 on 399
 /// and 0 on 401, where the original's node update ends both awake after the bones' strike.
 ///
-/// Through row 410 the Sim holds the capture (bit for bit on 359..=373): the bounce off the truck on
+/// Through row 426 the Sim holds the capture (bit for bit on 359..=373): the bounce off the truck on
 /// 359 (-2.31 ft/s), the truck awake to 363 and asleep from 364, and its second wake on 374. P2's
 /// bones (held on the original's to row 350, [`R53_HELD`], then posed and thrown as the original's)
 /// strike the truck late on 385, so 386's controls step runs driven with the brakes off: the truck's
-/// `z` speed -0.179 as the original's. On 411 the original's truck moves and the Sim's sleeps on: the
-/// original's node update enables it on 410, its last enable; the Sim's bones, drifted from row
-/// 359, wake nothing there (B80). Held to 426
-/// (`r53_bones_beside_the_original`, `R53_BONES_HELD=426`) the bones end each tick on the
-/// original's to an ulp, and the Sim's truck sleeps through 427 as the original's own node update
-/// replayed alone does (B76, B80, R76).
+/// `z` speed -0.179 as the original's. The original's node update enables the truck on 410, its last
+/// enable, and the Sim's bones, posed on the original's rests as they stand (B81a), wake it there
+/// too: both move on 411. On 427 the capture's truck moves and the Sim's sleeps on, as the
+/// original's own node update replayed alone does (B76, B80, R76).
 #[test]
 fn r53_the_sim_parts_from_the_original_on_the_bounce() {
     let Some(cap) = r53_capture() else { return };
