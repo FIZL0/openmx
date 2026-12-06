@@ -252,3 +252,34 @@ fn the_roost_is_drawn_off_the_blended_tire() {
         assert!(after[i].at.sub(before[k]).len() < 1e-4);
     }
 }
+
+/// B98: riding straight, the roost leans to the bike's right (+x), and that is the original's own
+/// lean. The emitter sits on the tire's middle (the node's x within a few hundredths of a foot of
+/// the original's) and a straight ride's side load throws nothing sideways, but the disc's
+/// `.emt` gives the spray a sideways noise of −1 to +3 ft/s, and the original's emitter draws its
+/// noise between the two bounds, so the particles leave at +1 ft/s sideways on average. The port
+/// draws the same: the roost's mean sideways velocity is the bounds' middle.
+#[test]
+fn a_straight_roost_leans_as_the_originals_file_says() {
+    let Some(mut disc) = disc() else { return };
+    let mut fx = fx(&mut disc);
+    let (mut c, r) = chassis_and_rider(&mut disc);
+    pose(&mut c, &r, COMPRESSION);
+    let node = c.node(NODE).unwrap();
+    let at = node.point(v3(0.0, 0.0, 0.0));
+    assert!((at.x - ORIGINAL.x).abs() < 0.03, "the node {at:?} is off the tire's middle");
+    let roost = fx.entries.iter().position(|e| e.name == ROOST).unwrap();
+    let (lo, hi) = fx.entries[roost].emt.noise;
+    assert_eq!((lo.x, hi.x), (-1.0, 3.0), "the disc's roost noise");
+    // Straight along +z, side load 0: the spray's own sideways throw is nothing.
+    let (_, placements) = launch(&mut fx, node, 40, 20.0);
+    let place = placements.last().unwrap();
+    let made: Vec<_> = fx.particles.iter().filter(|p| p.emitter == roost).collect();
+    assert!(made.len() > 100, "{} roost particles", made.len());
+    let mean = |f: &dyn Fn(&particles::Particle) -> f32| made.iter().map(|p| f(p)).sum::<f32>() / made.len() as f32;
+    let side_speed = mean(&|p| local(place, p.at.add(p.vel)).x - local(place, p.at).x);
+    let side = mean(&|p| local(place, p.at).x);
+    eprintln!("{} roost particles: mean sideways {side_speed:.3} ft/s, {side:.3} ft off the bike's middle", made.len());
+    assert!((side_speed - (lo.x + hi.x) / 2.0).abs() < 0.25, "mean sideways speed {side_speed}");
+    assert!(side > 0.1, "the roost is {side} ft to the side");
+}
