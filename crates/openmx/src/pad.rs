@@ -982,6 +982,9 @@ pub struct WreckRumble {
     plane_was: bool,
     /// An MX vs. ATV plane's count of wreck entries last frame (MD112), `None` with no such plane.
     entries_was: Option<u32>,
+    /// The bike's wreck entry was said last frame (B83): a frame that says it again, its pass not
+    /// run, is the same entry and asks nothing.
+    wreck_was: bool,
 }
 
 impl WreckRumble {
@@ -989,7 +992,14 @@ impl WreckRumble {
     pub fn frame(&mut self, wreck: bool, plane_wrecked: bool, vibration: bool) -> Option<Rumble> {
         let crashed = plane_wrecked && !self.plane_was;
         self.plane_was = plane_wrecked;
+        let wreck = self.wreck_entered(wreck);
         ((wreck || crashed) && vibration).then_some(Rumble::WRECK)
+    }
+
+    /// Whether the bike's wreck entry is new this frame (B83).
+    fn wreck_entered(&mut self, wreck: bool) -> bool {
+        let was = std::mem::replace(&mut self.wreck_was, wreck);
+        wreck && !was
     }
 
     /// [`WreckRumble::frame`] with an MX vs. ATV plane's count of wreck entries (MD112,
@@ -1000,6 +1010,7 @@ impl WreckRumble {
         let was = std::mem::replace(&mut self.entries_was, entries);
         let Some(n) = entries else { return self.frame(wreck, plane_wrecked, vibration) };
         self.plane_was = plane_wrecked;
+        let wreck = self.wreck_entered(wreck);
         let entered = was.is_some_and(|w| w != n);
         ((wreck || entered) && vibration).then_some(Rumble::WRECK)
     }
@@ -1041,6 +1052,11 @@ impl EventMotor {
         }
         self.effect.as_mut().expect("uploaded").play(1)
     }
+
+    /// The effect told to stop (B83): a driver that ignores the replay length plays on without it.
+    fn stop(&mut self) -> std::io::Result<()> {
+        self.effect.as_mut().map_or(Ok(()), evdev::FFEffect::stop)
+    }
 }
 
 /// The iPhone's pads' motors: a controller's haptics, or the phone's own for the touch pad
@@ -1062,6 +1078,11 @@ impl Motor {
         crate::ios::rumble(self.place, r);
         Ok(())
     }
+
+    /// Nothing to do (B83): the haptic event is timed by CoreHaptics itself, for the ask's seconds.
+    fn stop(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
 }
 
 /// The Android phone's pads' motors (P311): a controller's vibrators, or the phone's own for the
@@ -1081,6 +1102,11 @@ impl Motor {
 
     fn play(&mut self, r: Rumble) -> std::io::Result<()> {
         crate::android::rumble(self.place, r);
+        Ok(())
+    }
+
+    /// Nothing to do (B83): the one-shot vibration is timed by Android itself, for its milliseconds.
+    fn stop(&mut self) -> std::io::Result<()> {
         Ok(())
     }
 }
@@ -1118,6 +1144,18 @@ impl Motor {
             Motor::Event(m) => m.play(r),
         }
     }
+
+    /// The motors stopped (B83): SDL's rumble at nothing, the event node's effect told to stop.
+    fn stop(&mut self) -> std::io::Result<()> {
+        match self {
+            Motor::Sdl(id) => match sdl_pad::rumble(*id, 0, 0) {
+                true => Ok(()),
+                false => Err(std::io::Error::other("no motors")),
+            },
+            #[cfg(target_os = "linux")]
+            Motor::Event(m) => m.stop(),
+        }
+    }
 }
 
 /// No force feedback in the browser: the asks are kept and nothing turns.
@@ -1131,6 +1169,10 @@ impl Motor {
     }
 
     fn play(&mut self, _: Rumble) -> std::io::Result<()> {
+        Ok(())
+    }
+
+    fn stop(&mut self) -> std::io::Result<()> {
         Ok(())
     }
 }
@@ -1197,6 +1239,17 @@ pub struct Pads {
     motor: Option<Motor>,
     /// Every rumble asked of this pad, in order, whether or not a motor turned.
     asked: Vec<Rumble>,
+    /// When the rumble playing runs out, on the shell's clock in microseconds (B83): the shell
+    /// stops the motor itself then, since not every driver honours the effect's own length.
+    rumble_until: Option<u64>,
+}
+
+/// A pad let go (unplugged, the seats closed, the shell leaving) stops its rumble first (B83): an
+/// SDL pad's motor would run on to SDL's own limit, and a driver deaf to the replay length for ever.
+impl Drop for Pads {
+    fn drop(&mut self) {
+        self.stop_rumble();
+    }
 }
 
 impl Pads {
@@ -1262,18 +1315,61 @@ impl Pads {
             fake_now: None,
             motor: None,
             asked: Vec::new(),
+            rumble_until: None,
         }
     }
 
     /// Ask the pad's motors for a rumble (P183). A pad whose motor fails (unplugged mid-ask, or
-    /// the driver refuses) is not asked again.
+    /// the driver refuses) is not asked again. The shell stops it once its seconds are up (B83,
+    /// [`Pads::rumble_due`]): the kernel's replay length is honoured by some drivers only (a
+    /// uinput or userspace pad never stops), and SDL stops its rumble only when it is pumped.
     pub fn rumble(&mut self, r: Rumble) {
         self.asked.push(r);
-        if let Some(motor) = &mut self.motor
-            && motor.play(r).is_err()
+        if let Some(motor) = &mut self.motor {
+            match motor.play(r) {
+                Ok(()) => self.rumble_until = Some(self.now_us() + (f64::from(r.seconds) * 1e6) as u64),
+                Err(_) => self.motor = None,
+            }
+        }
+    }
+
+    /// Stop the pad's motors now (B83): a pause, a menu, the ride's end. Nothing when none runs.
+    pub fn stop_rumble(&mut self) {
+        if self.rumble_until.take().is_some()
+            && let Some(motor) = &mut self.motor
+            && motor.stop().is_err()
         {
             self.motor = None;
         }
+    }
+
+    /// Stop the rumble playing once its seconds are up (B83): every read of the pad asks.
+    fn rumble_due(&mut self) {
+        if self.rumble_until.is_some_and(|until| self.now_us() >= until) {
+            self.stop_rumble();
+        }
+    }
+
+    /// A pad with no device and the motors of js node `node`'s event node (B83): for
+    /// `tests/rumble.rs`, which turns a uinput pad's motor and watches it stop.
+    #[cfg(target_os = "linux")]
+    #[allow(dead_code)]
+    pub(crate) fn motor_only(dir: &std::path::Path, sys: &std::path::Path, node: &str) -> Option<Pads> {
+        let mut pads = Pads::unplugged(Wiring::default());
+        pads.motor = Some(Motor::Event(EventMotor::open(dir, sys, node)?));
+        Some(pads)
+    }
+
+    /// Whether a rumble is playing that the shell has yet to stop (B83).
+    #[allow(dead_code)]
+    pub fn rumbling(&self) -> bool {
+        self.rumble_until.is_some()
+    }
+
+    /// Read this pad by a test's clock from now on, `now` microseconds (B83).
+    #[allow(dead_code)]
+    pub(crate) fn at(&mut self, now: u64) {
+        self.fake_now = Some(now);
     }
 
     /// Every rumble asked of this pad (P183).
@@ -1535,6 +1631,7 @@ impl Pads {
     /// Read every joystick event waiting, updating the axis and button state.
     fn drain(&mut self) {
         use std::io::Read;
+        self.rumble_due();
         // Out of `self` while it is read, so each event can go through [`Pads::event`].
         let Some(mut device) = self.device.take() else {
             return;
@@ -3017,6 +3114,13 @@ impl Seats {
                 true
             }
             None => false,
+        }
+    }
+
+    /// Stop every pad's rumble now (B83): the pause, the menus, the ride's end.
+    pub fn stop_rumbles(&mut self) {
+        for j in &mut self.joined {
+            j.pads.stop_rumble();
         }
     }
 

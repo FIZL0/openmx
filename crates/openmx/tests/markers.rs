@@ -2250,3 +2250,35 @@ fn the_dpad_steers_no_car_while_the_markers_are_on() {
     }
     assert!(drive(false, GAS | Control::Left.mask()) != drive(false, GAS), "markers off, Left steered nothing");
 }
+
+// ---------------------------------------------------------------------------------------------------
+// F103: a car's spawn is its own bay, wherever the bike's start is.
+// ---------------------------------------------------------------------------------------------------
+
+/// F103: the spawn bar's "has a start" for a car is its bay or, with none, the bike's start — the
+/// place Up on the spawn stands it at — not the bike's start alone. A car with a bay on a map with
+/// no bike start has one; a car with neither has none; on the bike it is the Sim's own answer.
+#[test]
+fn a_cars_spawn_is_its_bay_even_where_the_bike_has_no_start() {
+    let Some(res) = machines() else { return };
+    let bay = Spawn { at: Vf::new(60.0, 0.0, -40.0, 1.0), facing: Vf::new(1.0, 0.0, 0.0, 0.0) };
+    for car in CARS {
+        let on = vehicle::markers_of(car.0);
+        // In its bay, on a map with no start for the bike.
+        let (mut sim, garage) = in_the_car(&res, car, Some(bay));
+        sim.home = std::sync::Arc::new(markers::Home::default());
+        sim.markers.up(on);
+        assert!(!sim.home.has(on, 0), "{:?}: the Sim knows no bay", car.0);
+        assert!(garage.has_home(&sim, 0), "{:?}: its own bay is not its start", car.0);
+        // No bay and no start: nowhere to ride to.
+        let (mut sim, garage) = in_the_car(&res, car, None);
+        sim.home = std::sync::Arc::new(markers::Home::default());
+        sim.markers.up(on);
+        assert!(!garage.has_home(&sim, 0), "{:?}: a start out of nothing", car.0);
+        // No bay, the bike's start: that.
+        let (sim, garage) = in_the_car(&res, car, None);
+        assert!(garage.has_home(&sim, 0), "{:?}: the bike's start is its start with no bay", car.0);
+    }
+    let (sim, garage) = on_the_bike();
+    assert_eq!(garage.has_home(&sim, 0), sim.home.has(markers::Vehicle::Bike, 0));
+}
