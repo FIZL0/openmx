@@ -197,7 +197,7 @@ globalThis.openmx = {
   store_put: (path, bytes) => storePut(path, Uint8Array.from(bytes)).catch(e => Promise.reject(`${path}: ${e?.message ?? e}`)),
   store_drop: path => storeDrop(path).catch(e => Promise.reject(`${path}: ${e?.message ?? e}`)),
   open_url: url => postMessage({ open: url }),
-  // F108b: the Vibration setting, for the page's touch pad's press buzz (web/touch.js `openmxTouchBuzz`)
+  // F108b: the Vibration setting, for the page's touch pad's buzz, its presses' and the stick's edge's (web/touch.js `openmxTouchBuzz`)
   touch_buzz: on => postMessage({ touchBuzz: on }),
   token: () => token,
   token_keep: text => {
