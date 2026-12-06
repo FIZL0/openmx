@@ -109,6 +109,20 @@ extern "C" {
     /// The last text pasted into the page.
     #[wasm_bindgen(js_namespace = openmx, js_name = pasted)]
     fn host_pasted() -> String;
+    /// F108b: the Vibration setting, for the page's touch pad's buzz (`web/touch.js`).
+    #[wasm_bindgen(js_namespace = openmx, js_name = touch_buzz)]
+    fn host_touch_buzz(on: bool);
+}
+
+/// F108b: whether the page's touch pad buzzes on a press and at the stick's edge: the Vibration
+/// setting (P183) and `--no-vibration`. Told to the page each frame, sent only when it changes (as
+/// opentennis's `touch_buzz`).
+pub fn touch_buzz(on: bool) {
+    use std::sync::atomic::{AtomicU8, Ordering};
+    static SENT: AtomicU8 = AtomicU8::new(u8::MAX);
+    if SENT.swap(on as u8, Ordering::Relaxed) != on as u8 {
+        host_touch_buzz(on)
+    }
 }
 
 /// A refused promise's reason, as text.

@@ -34,7 +34,7 @@ use openmx_web::{TRACK, rgba, start_line};
 /// store's downloads into OPFS, its unpacking and a page opened for Report (P198, `src/modstore.rs`); and the
 /// newer build the page saw, the last one started and a reload (P193); and its Hugging Face token kept by
 /// the page and what is pasted into it (P199, `src/modstore_up.rs`); and a folder of its files listed (P217).
-const HOST_CALLS: [&str; 34] = [
+const HOST_CALLS: [&str; 35] = [
     "disc_size", "disc_read", "present", "log", "view", "keys", "clicks", "mouse", "gamepads", "gamepad_name", "play", "queued", "file_read", "file_write", "frame", "gpu", "drawn",
     "store_fetch", "store_got", "store_read", "store_close", "store_put", "store_drop", "open_url", "latest", "last_build", "reload",
     "token", "token_keep", "pasted",
@@ -42,6 +42,8 @@ const HOST_CALLS: [&str; 34] = [
     "device", "refresh",
     // P217: the installed mods (OPFS `mods/`) listed for the shell's mods readers.
     "file_tree", "file_size",
+    // F108b: the Vibration setting, for the touch pad's buzz.
+    "touch_buzz",
 ];
 
 /// The module wasm-bindgen's glue answers the imports under (`--target web`).
@@ -368,6 +370,35 @@ fn the_touch_pad_rides_on_a_phone() {
     assert!(portrait.contains("\"pad\":\"none\"") && portrait.contains("\"hint\":\"flex\""), "upright: {portrait}");
     assert_eq!(field("keyboard"), "false", "a hardware key hides the pad");
     assert_eq!(field("again"), "true", "a touch brings it back");
+}
+
+/// The on-screen pad's buzz (F108b) in headless chromium with a phone's touch screen emulated
+/// (`tests/web/touch_buzz.mjs`), `navigator.vibrate` counted: a press of GAS buzzes 15 ms once;
+/// the stick buzzes shorter once at full tilt, not again until it has come back under 90%; with
+/// the Vibration setting off nothing buzzes, nor on Firefox for Android (whose vibrate never
+/// vibrates). Needs no disc and no game module. Skips without node or chromium.
+#[test]
+fn the_touch_pad_buzzes() {
+    for tool in ["node", "chromium"] {
+        if Command::new(tool).arg("--version").output().is_err() {
+            eprintln!("skipped: no {tool}");
+            return;
+        }
+    }
+    let scratch = std::env::temp_dir().join(format!("openmx-web-buzz-{}", std::process::id()));
+    let drive = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/web/touch_buzz.mjs");
+    let run = Command::new("node").arg(&drive).arg(repo().join("web")).arg(scratch.join("profile")).output().expect("run node");
+    let _ = std::fs::remove_dir_all(&scratch);
+    let text = String::from_utf8_lossy(&run.stdout).into_owned();
+    println!("{}{text}", String::from_utf8_lossy(&run.stderr));
+    assert!(run.status.success(), "touch_buzz.mjs failed");
+    let field = |key: &str| -> String { text.split(&format!("\"{key}\":\"")).nth(1).and_then(|r| r.split('"').next()).unwrap_or("?").to_string() };
+    assert_eq!(field("press"), "15", "a press buzzes 15 ms, once: {text}");
+    assert_eq!(field("edge"), "8", "the stick buzzes shorter, once, at full tilt: {text}");
+    assert_eq!(field("held"), "", "held out, or back to 95%, the stick buzzes no more: {text}");
+    assert_eq!(field("rearmed"), "8", "back under 90% and out again, one more: {text}");
+    assert_eq!(field("off"), "", "the Vibration setting off: no buzz: {text}");
+    assert_eq!(field("firefox"), "", "Firefox for Android: no buzz: {text}");
 }
 
 /// The ride on the GPU in headless chromium (P48, `tests/web/gpu.mjs`): the page opened with
