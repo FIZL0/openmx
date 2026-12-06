@@ -192,7 +192,7 @@ pub fn mxvatv_steer_clip(machine: game_sim::car::MxvatvMachine) -> Option<&'stat
 /// are [`mxvatv_own_steer`] there to 0.005 ft. Not the golf cart: SLUS-21104 holds its driver's
 /// hands and feet to the cart's `Dummy_Hand_*` and `Dummy_Foot_*` nodes and sits its pelvis at the
 /// bottom of the pelvis box. F104b traced that rule: SLUS-21104 settles the riding body there
-/// ([`GolfDriver`], proved to 0.006 ft); until the game drives the cart with it, it keeps the held path.
+/// ([`GolfDriver`], proved to 0.006 ft on one cart at rest, wheel centred); until the game drives the cart with it, it keeps the held path.
 pub fn mxvatv_steer_unheld(machine: game_sim::car::MxvatvMachine) -> bool {
     machine != game_sim::car::MxvatvMachine::GolfCart
 }
@@ -855,9 +855,16 @@ impl GolfDriver {
         self.riding.stepped(kit, |actor| {
             let mut rng = game_sim::rng::Rng::new();
             actor.mode(dt, r, &skeleton, &kit.wrecks, &mut *world, &mut rng, &mut game_sim::ragdoll_body::Nothing);
-            if !(actor.placed && actor.active && !actor.repose) {
+            // As the actor's own physics: a repose tick runs the outside pose (none here) and clears it.
+            if actor.repose {
+                actor.repose = false;
                 return;
             }
+            if !(actor.placed && actor.active) {
+                return;
+            }
+            // A riding re-entry puts back MX Unleashed's world: SLUS-21104's every tick.
+            actor.ragdoll.world = GOLF_RIDE_WORLD;
             let drive = Drive {
                 bike: Carrier { rows: r.rows, spin: F(r.rates.z()), velocity: r.velocity, centre: r.centre, quat: r.quat },
                 points: skeleton.points,
