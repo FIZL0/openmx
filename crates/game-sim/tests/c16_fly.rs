@@ -2460,10 +2460,12 @@ const R53_P2_BODY: u32 = 0x0160_0870;
 /// on the entered pose. From there on the original's pose ([`r53_doll::rests`]) and throw
 /// ([`R53_DRAWS`]), input from the original as the hold is, keep them near the original's: a tick
 /// started on the original's bones (and its joints' limit marks, B80) ends on them to an ulp (seen
-/// held each tick to 426 with `R53_BONES_HELD`, but for the strike's rows), the stiffening tick (row 355) too, and unheld they
+/// held each tick to 426 with `R53_BONES_HELD`, every row 350..=427, B81b), the stiffening tick (row 355) too, and unheld they
 /// match through 384 (B81a; 358 with the rests made whole, row 359 then 0.00024 ft off). They
-/// strike the truck late on row 385 as the original's (S510c), and from there they drift: 0.0005 ft
-/// on 387 even held, unheld 0.0055 ft by 410 and 0.07 ft by 433. Held to 348 only, the bones are 2.3 ft off the entered pose and the Sim's truck moves
+/// strike the truck late on row 385 as the original's (S510c), and from there they drift: unheld
+/// 0.0055 ft by 410 and 0.07 ft by 433. The truck they strike is not the original's by then: it
+/// and the wreck bike part by an ulp at their second touch (tick 373, row 374), so a held tick
+/// seats the truck too (B81b; without it 0.0005 ft on 387, bone 16, held). Held to 348 only, the bones are 2.3 ft off the entered pose and the Sim's truck moves
 /// on 386 where the original's does not. B74 held to 370 with the Sim's own throw (B76).
 const R53_HELD: u32 = 349;
 /// The draws tick 348 makes from the image's generator before P2's wreck entry draws its throw
@@ -2514,7 +2516,7 @@ fn r53_ride(to: u32) -> Option<Vec<R53Tick>> {
 }
 
 /// [`r53_ride`] with P2's bones held on the original's through tick `held` (none when below
-/// `R53_FROM`), and `look` handed each row `f` from `R53_FROM + 1`: the original's node update
+/// `R53_FROM`), the truck seated on the original's with them ([`seat_truck`], B81b), and `look` handed each row `f` from `R53_FROM + 1`: the original's node update
 /// replayed to row `f` and the Sim's bones after tick `f - 1`.
 fn r53_ride_held(to: u32, held: u32, look: &mut dyn FnMut(u32, &Ee, &game_sim::ragdoll_ride::Down)) -> Option<Vec<R53Tick>> {
     use game_sim::car::{Car, CarModel, Kind, Parked};
@@ -2599,6 +2601,10 @@ fn r53_ride_held(to: u32, held: u32, look: &mut dyn FnMut(u32, &Ee, &game_sim::r
         for t in R53_FROM..to {
             if t <= held {
                 r53_doll::put(&orig, R53_P2_BODY, sim.others[0].rider.ragdoll.as_mut().expect("P2's bones"));
+                // The truck held with them (B81b): the Sim's truck and wreck bike part from the
+                // original's by an ulp at their second touch (tick 373, row 374), and bones held past
+                // it would meet a truck that is not the original's (0.0005 ft on row 387, bone 16).
+                seat_truck(&orig, R53_TRUCK, &mut sim.parked_cars[0]);
             }
             orig.call(NODE_UPDATE, &[u64::from(R53_NODE)], &[cap.f(t + 1, "dt")], 2_000_000_000);
             // The pose the bones' joints pull to (B74): the shell poses it each tick from the rider's
