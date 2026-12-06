@@ -434,10 +434,20 @@ impl Game for Rides<'_> {
             if vehicle::ride_lane_met(sim, &hands, dt, self.world, met.as_ref()) {
                 continue;
             }
-            // In a car (S249) the bike is not stepped either, nor are any markers: offline a car has
-            // none yet (S149e).
+            // In a car (S249) the bike is not stepped either, nor are the bike's markers.
             if sim.car.is_some() {
-                vehicle::drive_lane_met(sim, cars, dt, self.world, met.as_mut());
+                // Its d-pad the markers' while they are on (F103c), as offline's car (P402): the car
+                // drives with the four directions let go, and its own set's markers run after.
+                if wanted.dpad_rides {
+                    vehicle::drive_lane_met(sim, cars, dt, self.world, met.as_mut());
+                } else {
+                    let polled = sim.input.pad(0).clone();
+                    *sim.input.pad_mut(0) = vehicle::without_markers(&polled, sim.table());
+                    vehicle::drive_lane_met(sim, cars, dt, self.world, met.as_mut());
+                    let sim = &mut self.sims[seat];
+                    *sim.input.pad_mut(0) = polled;
+                    vehicle::lane_car_markers(sim, cars, seat, &spots, &riding, self.world);
+                }
                 // What its own rays did to the bikes (F78): their chassis pushed, the mirrors for
                 // their lists, as a flown plane's.
                 if let (Some(j), Some(m)) = (car, met) {

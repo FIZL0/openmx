@@ -1761,7 +1761,15 @@ impl Garage {
     pub fn car_markers(&mut self, sim: &mut Sim, me: usize, spots: &[Spot], riding: &[bool], world: &mut dyn World) -> Option<Did> {
         let m = self.up.car()?;
         let car = self.cars.iter_mut().find(|c| c.machine == m)?;
-        let kind = m.car_physics()?;
+        car_ride_markers(car, sim, me, spots, riding, world)
+    }
+}
+
+/// [`Garage::car_markers`] on the car `car` out in seat `me`: offline's garage car, or online a
+/// seat's lane car held as a [`CarRide`] for the tick (F103c, [`lane_car_markers`]).
+fn car_ride_markers(car: &mut CarRide, sim: &mut Sim, me: usize, spots: &[Spot], riding: &[bool], world: &mut dyn World) -> Option<Did> {
+    {
+        let kind = car.machine.car_physics()?;
         let home = car.bay.map(|b| (b.at, b.facing)).or_else(|| sim.home.bike(me).map(|s| (s.at, s.forward)));
         let driven = car.driven.as_mut()?;
         let mut set = std::mem::take(&mut sim.markers);
@@ -1788,7 +1796,9 @@ impl Garage {
             other => other,
         })
     }
+}
 
+impl Garage {
     /// **Whether the spawn has somewhere to ride to** for the machine up, in seat `me` (P132's
     /// spawn bar): the Sim's [`markers::Home::has`] for its set, except a car's, whose start is its
     /// own bay or, with none, the bike's — the start [`Garage::car_markers`] stands it at (F103).
@@ -2422,6 +2432,25 @@ pub fn drive_lane_met(sim: &mut Sim, cars: &[CarRide], dt: F, world: &mut dyn Wo
     let kind = lane.kind;
     sim.car = car.driven.take().map(|machine| Box::new(game_sim::car::Lane { kind, machine, struck: car.struck.take() }));
     true
+}
+
+/// **One tick of an online seat's car markers** (F103c), after [`drive_lane_met`]: the offline
+/// garage's [`Garage::car_markers`] on the car in its [`Sim::car`], through `cars`' copy of it (the
+/// seat's [`Lot::cars_for`], whose bay a spawn's Up stands it in, else at the seat's bike start in
+/// the ride's [`markers::Home`]). Everything it reads is in the seat's state or the session's pads,
+/// so every machine places, puts back and spawns the same. Nothing out of a car.
+pub fn lane_car_markers(sim: &mut Sim, cars: &[CarRide], me: usize, spots: &[Spot], riding: &[bool], world: &mut dyn World) -> Option<Did> {
+    let lane = sim.car.take()?;
+    let Some(template) = cars.iter().find(|c| c.machine.car_physics() == Some(lane.kind)) else {
+        sim.car = Some(lane);
+        return None;
+    };
+    let lane = *lane;
+    let kind = lane.kind;
+    let mut car = CarRide { driven: Some(lane.machine), struck: lane.struck, ..template.clone() };
+    let did = car_ride_markers(&mut car, sim, me, spots, riding, world);
+    sim.car = car.driven.take().map(|machine| Box::new(game_sim::car::Lane { kind, machine, struck: car.struck.take() }));
+    did
 }
 
 /// **Seat `seat`'s car out among the riders' bikes** (F23): its hull ([`CarRide::hull`]) off its
