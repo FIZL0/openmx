@@ -28,7 +28,7 @@
 use crate::chassis::{normalize, turn};
 use crate::math::{self, Mat4};
 use crate::phy::Wrecks;
-use crate::ragdoll::{Among, Bike, Carrier, Drive, MAIN, PARTS, Ragdoll, Tables, product};
+use crate::ragdoll::{Among, Bike, Carrier, Drive, MAIN, PARTS, PartBox, Ragdoll, Tables, product};
 use crate::ragdoll_contact::{BikeBox, Contact, Scene, Sphere};
 use crate::rider_anim::Mode;
 use crate::rng::Rng;
@@ -590,7 +590,13 @@ impl Actor {
                 dt,
                 &drive,
                 tables,
-                Among { spheres, contacts: &mut self.contacts, terrain: Some((world, terrain.0, terrain.1)), scene, bike_box: Some(bike_box) },
+                Among {
+                    spheres,
+                    contacts: &mut self.contacts,
+                    terrain: Some((world, terrain.0, terrain.1)),
+                    scene,
+                    bike_box: Some(&[PartBox::main(bike_box)]),
+                },
             );
             for b in &mut self.ragdoll.bones {
                 b.body.quat = normalize(b.body.quat);
