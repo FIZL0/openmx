@@ -1,16 +1,1 @@
 <!-- What's new since the last release, for players, in plain English: one "- " line per change. tools/release.sh puts this in the release and empties it. -->
-- MX vs. ATV's monster truck and baja now seat their driver where MX vs. ATV does: lower in the seat, hands on the wheel. The buggy's driver sits there too, in MX Unleashed's buggy pose.
-- MX vs. ATV's sandrail driver now sits in the seat with hands on the wheel, as MX vs. ATV does. The buggy, baja and monster truck drivers play MX vs. ATV's own steering poses. This needs the MX vs. ATV car pack built again; an older pack keeps the old poses.
-- MX Unleashed's monster truck driver now sits where the original seats them: about a foot lower in the cab.
-- MX vs. ATV's cars: the driver now turns the wheel and leans as you steer, as in MX vs. ATV. Before, the driver held the wheel straight.
-- Desktop controllers now work through Steam Input, including the Steam Controller. A controller that Steam already manages no longer counts twice (Windows, Mac, Linux).
-- Started from Steam on Linux under Wayland, the game opens in XWayland mode so Steam applies the game's controller layout. To keep native Wayland, set OPENMX_WAYLAND=1.
-- Sound that cut out until a restart now comes back on its own after a device change, a stall or a stream error.
-- Races now show "Wrong Way!" and "Off Track" warnings on the HUD, as the original does.
-- Supercross crowds use their own textures and animate as in the original, at the original's brightness. A stray see-through green box near the sx24 finish tower is gone.
-- Races show the race map in the radar's place. Free ride keeps its own map.
-- With the "MX vs. ATV" trick setting, 360 backflips and 360 front flips work again: both turn together.
-- A poof (put-back) or a session-marker teleport now cancels the trick in progress, so its points are not banked.
-- Touch controls: the session-marker d-pad works in every car, as it does on the bike. It moved to the top left, above the stick.
-- Phone: the Phone graphics preset keeps sharp ground textures again. They had gone blurry in MX World.
-- MX World's flatbed trucks are drawn where you hit them, so no invisible obstacles sit on the road behind them.
