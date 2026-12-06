@@ -60,7 +60,8 @@ Context: `journal/2026-12-05-B87a-supercross-stands/`. B87a ruled out seat LOD g
   - Blurring both 640 shots to radius 4 gives the same result: `crowd_up_c` sd 6 original, 12 port. So the gap is more than one pixel.
 - Dirt patches are unchanged by the blend (sd 7 against 7, and so on).
 - Picture: `b100-crowd-compare.png` in this folder. It shows the upper stands at 4x: original on top, port in the middle, port blended below.
-- Conclusion: the display blend causes the lower tier's speckle.
+- Conclusion: the display blend causes the lower tier's speckle in `crowd_low_c` and the centre rows.
+  - `crowd_low_l` keeps a gap (5 against 3), beside its mean gap (49 against 60). Left to B101 with the other mean gaps.
   - B93b should check lower tier sd about 4 and `crowd_up_in` about 5-6.
   - It should not check `crowd_up_c` at 10. The blend cannot reach that.
   - The upper seat edge and the darker crowd go to a follow-up, `B101`.
