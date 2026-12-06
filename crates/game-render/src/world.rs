@@ -915,11 +915,21 @@ impl Graphics {
     ///
     /// `Original` is the disc's: the scene's fog, and the far clip at its end. `Full` reaches past the
     /// whole map and starts its haze where the original's fog ends, at its most `span` further on.
+    /// On a map the original's fog already reaches across (`span` within its end: the supercross
+    /// stadiums, about 1,090 ft across against a fog end of 2,000), its far clip hides nothing, and
+    /// `Full` keeps that fog whole (B101): its haze is part of the stands' look, and without it
+    /// sx24's crowd was a fifth darker and its seat edge brighter than the original's.
     /// `Far` is `Original` with its start, end and reach [`FAR_FOG`] times as far, `Farther` with them
     /// [`FARTHER_FOG`] times.
     pub fn fog(self, light: &Lighting, span: f32) -> Fog {
         match self.multiple() {
             Some(k) => Fog { near: k * light.fog_near, far: k * light.fog_far, max: 1.0, reach: k * light.fog_far },
+            None if span > 0.0 && span <= light.fog_far => Fog {
+                near: light.fog_near,
+                far: light.fog_far,
+                max: 1.0,
+                reach: f32::INFINITY,
+            },
             None => Fog {
                 near: light.fog_far,
                 far: light.fog_far + span.max(1.0),

@@ -1668,17 +1668,26 @@ fn solid_mips(t: &Texture) -> Vec<(u32, u32, Vec<u8>)> {
     out
 }
 
-/// The `keep` [`Mips::of`] takes for a material whose texture's alpha is never drawn ([`solid_mips`]).
+/// The `keep` [`Mips::of`] takes for [`solid_mips`]: a material whose texture's alpha is never
+/// drawn, or a blended cut-out, filtered as the GS filters it (B101).
 pub const SOLID_MIPS: u8 = 1;
 
 /// Which levels a material's texture is uploaded with, as [`Mips::of`] takes it: its cutoff for a
 /// cut-out that keeps its coverage (never under 2, so it cannot be taken for [`SOLID_MIPS`]),
 /// [`SOLID_MIPS`] for one that neither tests, blends nor adds by its alpha, and 0, [`mips`]'
 /// plain levels, for the rest.
+///
+/// A blended cut-out (tested, and mixed by its alpha) takes [`SOLID_MIPS`] too (B101): the GS
+/// filters a clear texel's own colour into its neighbours, and the original's art is made for it.
+/// The supercross seats keep a dark grey under their clear texels and the stadium rails black under
+/// their railing strip; repainted by [`mips`] their seats were a tenth too bright and the seat edge
+/// under the upper crowd sharp and bright.
 pub fn mip_keep(s: &Surface) -> u8 {
     if s.keep_coverage && s.cutoff > 0 {
         s.cutoff.max(2)
     } else if s.cutoff == 0 && s.depth_cutoff == 0 && !s.blend && !s.additive {
+        SOLID_MIPS
+    } else if s.blend && !s.additive && (s.cutoff > 0 || s.depth_cutoff > 0) {
         SOLID_MIPS
     } else {
         0
@@ -6844,6 +6853,11 @@ mod tests {
         assert_eq!(mip_keep(&Surface { cutoff: 0, blend: true, ..Surface::default() }), 0, "blended");
         assert_eq!(mip_keep(&Surface { cutoff: 0, additive: true, ..Surface::default() }), 0, "additive");
         assert_eq!(mip_keep(&Surface { cutoff: 0, depth_cutoff: 64, ..Surface::default() }), 0, "depth by alpha");
+        // B101: a blended cut-out (the supercross seats: GEQUAL 80, a failing texel kept in colour)
+        // filters its clear texels' own colour in, as the GS does; an additive one still repaints them.
+        assert_eq!(mip_keep(&Surface { cutoff: 0, depth_cutoff: 161, blend: true, ..Surface::default() }), SOLID_MIPS, "the seats");
+        assert_eq!(mip_keep(&Surface { cutoff: 161, blend: true, ..Surface::default() }), SOLID_MIPS, "blended cut-out");
+        assert_eq!(mip_keep(&Surface { cutoff: 161, blend: true, additive: true, ..Surface::default() }), 0, "additive cut-out");
         assert_eq!(mip_keep(&Surface { cutoff: 128, keep_coverage: true, ..Surface::default() }), 128);
         assert_eq!(mip_keep(&Surface { cutoff: 1, keep_coverage: true, ..Surface::default() }), 2);
     }
@@ -7583,6 +7597,20 @@ mod tests {
         for g in Graphics::ALL {
             assert_eq!(Graphics::from_word(g.word()), Some(g));
         }
+    }
+
+    #[test]
+    fn the_whole_map_keeps_the_fog_on_a_map_inside_it() {
+        // B101: a supercross stadium, about 1,090 ft across, inside a fog that ends at 1,000 here
+        // (2,000 on sx24): the original's far clip hides nothing, so the whole map keeps its fog.
+        let light = fogged();
+        let fog = Graphics::Full.fog(&light, 900.0);
+        assert_eq!((fog.near, fog.far, fog.max), (light.fog_near, 1000.0, 1.0));
+        assert_eq!(fog.reach, f32::INFINITY);
+        assert!(Graphics::Full.far_clip(&light, 900.0) >= 1000.0);
+        // A map past the fog's end, or one whose size is not known, keeps the light haze.
+        assert!(Graphics::Full.fog(&light, 1001.0).near >= 1000.0);
+        assert!(Graphics::Full.fog(&light, 0.0).max <= crate::world::HAZE_MAX);
     }
 
     #[test]
