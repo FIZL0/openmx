@@ -411,6 +411,22 @@ pub fn vibrate(to: Vibrator, level: u8, millis: u32) {
     });
 }
 
+/// The on-screen pad's tick (F108a), as opentennis's `haptic`: the decor view's
+/// `performHapticFeedback`, a key's (`VIRTUAL_KEY`) for a press, a clock's lighter one
+/// (`CLOCK_TICK`) for the stick reaching its edge (`edge`); the phone's own touch-feedback setting
+/// holds too. On a thread of its own, as [`vibrate`].
+pub fn haptic(edge: bool) {
+    const VIRTUAL_KEY: i32 = 1;
+    const CLOCK_TICK: i32 = 4;
+    std::thread::spawn(move || {
+        with_env(|env, activity| {
+            let decor = decor(env, activity)?;
+            let kind = JValue::Int(if edge { CLOCK_TICK } else { VIRTUAL_KEY });
+            env.call_method(&decor, jni_str!("performHapticFeedback"), jni_sig!("(I)Z"), &[kind]).map(drop)
+        });
+    });
+}
+
 /// `ANativeWindow_setFrameRate(window, rate, compatibility)`, Android 11's (API 30).
 type SetFrameRate = unsafe extern "C" fn(*mut libc::c_void, f32, i8) -> i32;
 
