@@ -163,7 +163,7 @@ fn shown<'a>(g: &'a Gauges, race_map: Option<race_map::Shown<'a>>) -> Shown<'a> 
         buttons: Default::default(),
         join_buttons: Default::default(),
         fps: false,
-        race: Some(ride_hud::RaceShown { lap: Some(1), laps: 3, place: Some(1), riders: 3, run: 0, board: None, warning: None }),
+        race: Some(ride_hud::RaceShown { lap: Some(1), laps: 3, place: Some(1), riders: 3, run: 0, board: None, warning: None, off: None }),
         race_map,
     }
 }

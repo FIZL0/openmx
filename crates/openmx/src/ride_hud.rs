@@ -214,6 +214,62 @@ pub struct RaceShown {
     pub board: Option<f32>,
     /// The warning up over the view's rider (B86): off the track, or riding the wrong way.
     pub warning: Option<RaceWarning>,
+    /// The countdown and the arrow back to the track beside the off-track warning (P403).
+    pub off: Option<OffTrackShown>,
+}
+
+/// What the race's HUD shows with its "Off Track" warning (P403), as the original's motocross bike
+/// shows it off its score card's notices (SLUS-20767): the arrow back to the track, which the
+/// off-track warning's slot (`0x0027f240`) turns on and aims along the card's way back to the track
+/// while the warning is up; and the countdown, which the off-track nag's slot (`0x002814d0`) writes
+/// into the `OffTrackCountdown` text of `racingoverlays.lyt` while the rider is off the track, in
+/// any race but practice, and which the warning's slot hides with the warning.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct OffTrackShown {
+    /// The countdown's number, 5 down to 1 ([`off_count`]); `None` hides it.
+    pub count: Option<u8>,
+    /// Where the arrow points: the way back to the track, in radians clockwise on the screen off
+    /// straight ahead into the view (0 ahead, `π/2` right, `±π` back at the viewer); `None` hides it.
+    pub back: Option<f32>,
+}
+
+impl OffTrackShown {
+    /// What a race of `kind` ([`game_sim::race::race_kind`]) shows over `card`, the view looking
+    /// `look` along the ground (`x`, `z`): nothing unless the card's off-track warning is up
+    /// ([`RaceWarning::of`]); then the arrow along the card's way back ([`RaceCard::to_track`]), and
+    /// the countdown off its off-track clock while it is off the track and the clock runs, but in
+    /// practice.
+    ///
+    /// [`RaceCard::to_track`]: game_sim::race::RaceCard::to_track
+    pub fn of(card: &game_sim::race::RaceCard, kind: i32, look: [f32; 2]) -> Option<OffTrackShown> {
+        if RaceWarning::of(&card.lap) != Some(RaceWarning::OffTrack) {
+            return None;
+        }
+        // A clock at 0 off the track is the frame of the put-back (the race sets it back as it tells
+        // the bike), which the original's nag, a second apart, never shows.
+        let racing = kind != game_sim::race::race_kind::PRACTICE && card.lap.on_track == 0 && card.lap.off_track.0 > 0.0;
+        let count = if racing { off_count(card.lap.off_track.0) } else { None };
+        let to = [card.to_track.x(), card.to_track.z()];
+        let back = (to != [0.0, 0.0] && look != [0.0, 0.0]).then(|| {
+            let a = overlay::bearing(to[0], to[1]) - overlay::bearing(look[0], look[1]);
+            (a + std::f32::consts::PI).rem_euclid(TAU) - std::f32::consts::PI
+        });
+        Some(OffTrackShown { count, back })
+    }
+}
+
+/// The off-track countdown's number after `off` seconds off the track (P403): 5 for the first
+/// second, down to 1 for the fifth, and none past it — the nag's slot (`0x002814d0`) writes "5" up
+/// to 1 s, "4" up to 2 s, and so on, and hides the text past 5 s.
+pub fn off_count(off: f32) -> Option<u8> {
+    match off {
+        f if f <= 1.0 => Some(5),
+        f if f <= 2.0 => Some(4),
+        f if f <= 3.0 => Some(3),
+        f if f <= 4.0 => Some(2),
+        f if f <= 5.0 => Some(1),
+        _ => None,
+    }
 }
 
 /// The warning the race's HUD puts up while the view's rider is off the track or rides the wrong
@@ -704,6 +760,11 @@ pub struct Drawn {
     pub race: Vec<Line>,
     /// The race's warning (B86), as drawn.
     pub warning: Option<(RaceWarning, Line)>,
+    /// The off-track countdown (P403), as drawn.
+    pub off_count: Option<Line>,
+    /// The arrow back to the track (P403): its turn (radians clockwise off straight ahead) and the
+    /// box its top face fills (left, top, right, bottom, frame pixels).
+    pub arrow: Option<(f32, [f32; 4])>,
     /// The race's flag (P328) and the box its cloth and pole fill.
     pub flag: Option<(RaceFlag, [f32; 4])>,
     /// The 30 second board (P375): its pivot, its scale, its turn (degrees anticlockwise) and the box
@@ -922,6 +983,9 @@ pub fn sprites_clear_of(out: &mut Vec<Sprite>, base: usize, view: [f32; 4], pad:
         race(&mut pen, r, &mut drawn);
         if let Some(w) = r.warning {
             warning(&mut pen, w, &mut drawn);
+        }
+        if let Some(o) = r.off {
+            off_track(&mut pen, o, &mut drawn);
         }
         if let Some((f, t)) = tracker.race_flag(now) {
             flag(&mut pen, f, t, &mut drawn);
@@ -1146,6 +1210,81 @@ fn warning(pen: &mut Pen, w: RaceWarning, drawn: &mut Drawn) {
     let baseline = top + Pen::cap(Face::Words, WARNING_SIZE);
     let rect = pen.edged(Face::Words, Weight::Heavy, text, (cx - width / 2.0, baseline), WARNING_SIZE, ink::SLANT, ORANGE, OUTLINE, 0.1 * EM);
     drawn.warning = Some((w, Line { text: text.to_string(), rect, colour: ORANGE }));
+}
+
+/// Where the off-track countdown stands, in layout pixels: the middle of its line's top. The
+/// original's `racingoverlays.lyt` puts its `OffTrackCountdown` text there (x 320, y 98, centred,
+/// top-justified), in `yearlingdashboldoblique_32`, grey (200,200,200).
+const OFF_COUNT_AT: (f32, f32) = (320.0, 98.0);
+const OFF_COUNT_SIZE: f32 = 32.0;
+
+/// The arrow back to the track, in layout pixels (P403): its middle, between the lap and place
+/// (down to about 48) and the warning (from 83); its length nose to tail, its shaft's and its
+/// head's half widths across, its head's length, and its thickness. The original's is a model
+/// (the bike's arrow object, `+0xfd8`) drawn in the world; ours is a flat arrow on the ground seen
+/// from `ARROW_TILT` (radians) above it, its side a darker orange under its top.
+const ARROW_AT: (f32, f32) = (320.0, 64.0);
+const ARROW_LENGTH: f32 = 34.0;
+const ARROW_SHAFT: f32 = 5.0;
+const ARROW_HEAD: f32 = 12.0;
+const ARROW_HEAD_LENGTH: f32 = 15.0;
+const ARROW_THICK: f32 = 6.0;
+const ARROW_TILT: f32 = 0.87;
+const ARROW_SIDE: [u8; 4] = [170, 85, 0, 255];
+
+/// The off-track countdown and the arrow back to the track (P403), with the warning.
+fn off_track(pen: &mut Pen, o: OffTrackShown, drawn: &mut Drawn) {
+    pen.corner = Corner::TopLeft;
+    if let Some(back) = o.back {
+        let (sin, cos) = back.sin_cos();
+        let (lift, drop) = ARROW_TILT.sin_cos();
+        // A point on the arrow (`u` nose-ward off its middle, `v` to its right) as a layout point
+        // `down` under its top face: turned on the ground, then seen from above at the tilt.
+        let at = |u: f32, v: f32, down: f32| {
+            let (right, ahead) = (u * sin + v * cos, u * cos - v * sin);
+            (ARROW_AT.0 + right, ARROW_AT.1 - ahead * lift + down * drop)
+        };
+        let tail = -ARROW_LENGTH / 2.0;
+        let neck = ARROW_LENGTH / 2.0 - ARROW_HEAD_LENGTH;
+        let face = |pen: &mut Pen, down: f32, colour: [u8; 4]| {
+            flat_needle(pen, &|u, v| at(u, v, down), tail, neck + 0.5, ARROW_SHAFT, ARROW_SHAFT, colour);
+            flat_needle(pen, &|u, v| at(u, v, down), neck, ARROW_LENGTH / 2.0, ARROW_HEAD, 0.0, colour);
+        };
+        let steps = 4;
+        for k in (1..=steps).rev() {
+            face(pen, ARROW_THICK * k as f32 / steps as f32, ARROW_SIDE);
+        }
+        face(pen, 0.0, ORANGE);
+        let pts = [at(tail, -ARROW_SHAFT, 0.0), at(tail, ARROW_SHAFT, 0.0), at(neck, -ARROW_HEAD, 0.0), at(neck, ARROW_HEAD, 0.0), at(-tail, 0.0, 0.0)];
+        let px = pts.map(|p| pen.px(p));
+        let (xs, ys) = (px.map(|p| p[0]), px.map(|p| p[1]));
+        let min = |a: [f32; 5]| a.into_iter().fold(f32::MAX, f32::min);
+        let max = |a: [f32; 5]| a.into_iter().fold(f32::MIN, f32::max);
+        drawn.arrow = Some((back, [min(xs), min(ys), max(xs), max(ys)]));
+    }
+    if let Some(n) = o.count {
+        let (cx, top) = OFF_COUNT_AT;
+        let text = n.to_string();
+        let width = Pen::measure(Face::Words, Weight::Heavy, &text, OFF_COUNT_SIZE);
+        let baseline = top + Pen::cap(Face::Words, OFF_COUNT_SIZE);
+        let rect = pen.edged(Face::Words, Weight::Heavy, &text, (cx - width / 2.0, baseline), OFF_COUNT_SIZE, ink::SLANT, GREY, OUTLINE, 0.1 * EM);
+        drawn.off_count = Some(Line { text, rect, colour: GREY });
+    }
+}
+
+/// A tapering bar on a plane (P403): along `u` from `from` to `to`, `from_half` either side of it at
+/// `from` and `to_half` at `to`, the plane laid on the layout by `at` (`u`, `v`) — which must be
+/// affine, as a needle sprite fills a parallelogram.
+#[allow(clippy::too_many_arguments)]
+fn flat_needle(pen: &mut Pen, at: &dyn Fn(f32, f32) -> (f32, f32), from: f32, to: f32, from_half: f32, to_half: f32, colour: [u8; 4]) {
+    let s = pen.s;
+    let len = to - from;
+    let m = from_half.max(to_half) + 1.0;
+    let local = [[-1.0, -m], [len + 1.0, -m], [len + 1.0, m], [-1.0, m]];
+    let corners = local.map(|[u, v]| pen.px(at(from + u, v)));
+    let shape = Shape::Needle { tail: 0.0, tip: len * s, tail_half: from_half * s, tip_half: to_half * s };
+    let tint = pen.tint(colour);
+    pen.out.push(Sprite { corners, uv: [[0.0; 2]; 4], local: local.map(|[u, v]| [u * s, v * s]), clamp: [0.0; 4], image: None, tint, shape });
 }
 
 /// Where the race flag's pole stands, in layout pixels: under the lap and place, at the middle.

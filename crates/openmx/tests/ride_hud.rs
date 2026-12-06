@@ -1260,7 +1260,7 @@ fn with_the_touch_pad_up_the_meters_sit_under_the_fps_line() {
 fn the_last_lap_waves_white_and_the_finish_checkered() {
     let t0 = Instant::now();
     let g = gauges(Speedometer::Digital);
-    let race = |run: u32| ride_hud::RaceShown { lap: Some((run + 1).min(3)), laps: 3, place: Some(2), riders: 4, run, board: None, warning: None };
+    let race = |run: u32| ride_hud::RaceShown { lap: Some((run + 1).min(3)), laps: 3, place: Some(2), riders: 4, run, board: None, warning: None, off: None };
     let mut t = Tracker::default();
     t.note_race(t0, Some(&race(0)));
     assert_eq!(t.race_flag(t0), None, "no flag at the start");
@@ -1339,7 +1339,7 @@ fn the_thirty_second_board_grows_turns_and_goes() {
     let g = gauges(Speedometer::Digital);
     let draw = |board: Option<f32>| {
         let mut sh = shown(&g, &[], &[], None);
-        sh.race = Some(ride_hud::RaceShown { lap: Some(1), laps: 3, place: Some(2), riders: 4, run: 0, board, warning: None });
+        sh.race = Some(ride_hud::RaceShown { lap: Some(1), laps: 3, place: Some(2), riders: 4, run: 0, board, warning: None, off: None });
         let mut frame = Frame::new(1920, 1080, [90, 120, 160]);
         let d = ride_hud::draw(&mut frame, &sh, &Tracker::default(), Instant::now());
         (frame, d)
@@ -1379,7 +1379,7 @@ fn the_race_warning_says_off_track_or_wrong_way_in_orange_under_the_lap() {
     let g = gauges(Speedometer::Digital);
     let draw = |warning: Option<RaceWarning>| {
         let mut sh = shown(&g, &[], &[], None);
-        sh.race = Some(ride_hud::RaceShown { lap: Some(1), laps: 3, place: Some(2), riders: 4, run: 0, board: None, warning });
+        sh.race = Some(ride_hud::RaceShown { lap: Some(1), laps: 3, place: Some(2), riders: 4, run: 0, board: None, warning, off: None });
         let mut frame = Frame::new(1920, 1080, [90, 120, 160]);
         let d = ride_hud::draw(&mut frame, &sh, &Tracker::default(), Instant::now());
         (frame, d)
@@ -1397,4 +1397,68 @@ fn the_race_warning_says_off_track_or_wrong_way_in_orange_under_the_lap() {
         let orange = count(&frame, r, ride_hud::ORANGE);
         assert!(orange > 200, "{text} in orange: {orange} pixels");
     }
+}
+
+/// P403: off the track in a race the HUD counts 5 down to 1 under "Off Track", a second each, off
+/// the card's off-track clock (none in practice, none on the track, none past 5 s), in grey, as the
+/// original's `OffTrackCountdown`; and an orange arrow over the warning points along the card's
+/// way back to the track, turned against where the view looks.
+#[test]
+fn off_the_track_the_hud_counts_down_and_points_back() {
+    use game_sim::race::{RaceCard, card_flags, race_card_flags, race_kind};
+    use ride_hud::{OffTrackShown, RaceWarning, off_count};
+    use std::f32::consts::{FRAC_PI_2, PI};
+    assert_eq!([0.0, 0.5, 1.0, 1.01, 2.5, 3.5, 4.5, 5.0, 5.01].map(off_count), [5, 5, 5, 4, 3, 2, 1, 1, 0].map(|n| (n > 0).then_some(n)));
+
+    let card = |off: f32, on: i32, to: [f32; 2]| {
+        let mut c = RaceCard::default();
+        c.lap.flags = card_flags::PLAYER | race_card_flags::OFF_WARNING;
+        c.lap.off_track = F(off);
+        c.lap.on_track = on;
+        c.to_track = ps2_float::Vf::new(to[0], 0.0, to[1], 0.0);
+        c
+    };
+    let of = |c: &RaceCard, kind| OffTrackShown::of(c, kind, [0.0, 1.0]);
+    let up = of(&card(1.5, 0, [1.0, 0.0]), race_kind::RACE).expect("shown with the warning");
+    assert_eq!(up.count, Some(4));
+    assert!(near(up.back.unwrap(), FRAC_PI_2, 1e-5), "+x is to the right of a view along +z: {up:?}");
+    assert!(near(of(&card(1.5, 0, [-1.0, 0.0]), race_kind::RACE).unwrap().back.unwrap(), -FRAC_PI_2, 1e-5), "left");
+    assert!(near(of(&card(1.5, 0, [0.0, -1.0]), race_kind::RACE).unwrap().back.unwrap().abs(), PI, 1e-5), "behind");
+    assert!(near(OffTrackShown::of(&card(1.5, 0, [1.0, 0.0]), race_kind::RACE, [1.0, 0.0]).unwrap().back.unwrap(), 0.0, 1e-5), "ahead of a view along +x");
+    assert_eq!(of(&card(1.5, 0, [1.0, 0.0]), race_kind::PRACTICE).unwrap().count, None, "no countdown in practice");
+    assert_eq!(of(&card(1.5, 1, [1.0, 0.0]), race_kind::RACE).unwrap().count, None, "none back on the track");
+    assert_eq!(of(&card(5.5, 0, [1.0, 0.0]), race_kind::RACE).unwrap().count, None, "none past 5 s");
+    assert_eq!(of(&card(0.0, 0, [1.0, 0.0]), race_kind::RACE).unwrap().count, None, "none on the put-back's clock at 0");
+    let mut wrong = card(1.5, 0, [1.0, 0.0]);
+    wrong.lap.flags = card_flags::PLAYER | race_card_flags::WRONG_WAY;
+    assert_eq!(of(&wrong, race_kind::RACE), None, "nothing with the wrong way warning");
+
+    let g = gauges(Speedometer::Digital);
+    let draw = |off: Option<OffTrackShown>| {
+        let mut sh = shown(&g, &[], &[], None);
+        sh.race = Some(ride_hud::RaceShown { lap: Some(1), laps: 3, place: Some(2), riders: 4, run: 0, board: None, warning: Some(RaceWarning::OffTrack), off });
+        let mut frame = Frame::new(1920, 1080, [90, 120, 160]);
+        let d = ride_hud::draw(&mut frame, &sh, &Tracker::default(), Instant::now());
+        (frame, d)
+    };
+    let (frame, d) = draw(Some(OffTrackShown { count: Some(3), back: Some(0.0) }));
+    let (_, warning) = d.warning.clone().unwrap();
+    let lap = d.race.iter().map(|l| l.rect[3]).fold(0.0, f32::max);
+    let n = d.off_count.clone().expect("the countdown is drawn");
+    assert_eq!(n.text, "3");
+    let r = n.rect;
+    assert!(r[1] > warning.rect[3] - 0.01 * 1080.0, "under the warning: {r:?} vs {:?}", warning.rect);
+    let mid = (warning.rect[0] + warning.rect[2]) / 2.0;
+    assert!(near((r[0] + r[2]) / 2.0, mid, 0.02 * 1920.0), "centred under the warning ({mid}): {r:?}");
+    assert!(count(&frame, r, ride_hud::GREY) > 100, "grey");
+    let (turn, b) = d.arrow.expect("the arrow is drawn");
+    assert_eq!(turn, 0.0);
+    assert!(b[1] > lap && b[3] < warning.rect[1], "between the lap and the warning: {b:?} (lap ends {lap}, warning {:?})", warning.rect);
+    assert!(b[3] - b[1] > b[2] - b[0], "pointing up the screen, ahead: {b:?}");
+    assert!(count(&frame, b, ride_hud::ORANGE) > 300, "orange: {}", count(&frame, b, ride_hud::ORANGE));
+    let (_, d) = draw(Some(OffTrackShown { count: None, back: Some(FRAC_PI_2) }));
+    let (_, b) = d.arrow.unwrap();
+    assert!(b[2] - b[0] > b[3] - b[1], "lying across, to the right: {b:?}");
+    assert_eq!(d.off_count, None);
+    assert_eq!(draw(None).1.arrow, None);
 }

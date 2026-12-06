@@ -661,10 +661,11 @@ impl Sim {
         // The engine note, after the body (S328b).
         self.notes_frame(dt, std::slice::from_ref(controls));
         // The race manager walks after the bikes (S291): it sees where this frame left them.
-        self.race_frame(dt, world);
+        let put_back = self.race_frame(dt, world);
         self.props_step(dt, &prop_movers);
         self.traffic.frame_late(dt, world);
         let mut said = said;
+        said.respawned |= put_back.contains(&0);
         said.seam = self.rider.wrap_round(&*world);
         // The tyre tracks' rows, in the render pass after the sim half (S448).
         self.tracks_render();
@@ -757,9 +758,10 @@ impl Sim {
     /// chassis takes what it did ([`race::StartStep::apply`]: held at the countdown's zero, freed in
     /// the warning window); and on the drop every rider is let go ([`race::release`]). With laps, each
     /// bike tells its card where it is, its speed, its height over the world's ground and whether a
-    /// wheel is down ([`race::RaceCard::feed`], S302a).
-    fn race_frame(&mut self, dt: F, world: &mut dyn World) {
-        let Some(race) = &self.race else { return };
+    /// wheel is down ([`race::RaceCard::feed`], S302a). Answers the players it put back on the track
+    /// ([`Sim::off_too_long`], P403), whose frames the caller marks put back.
+    fn race_frame(&mut self, dt: F, world: &mut dyn World) -> Vec<usize> {
+        let Some(race) = &self.race else { return Vec::new() };
         let laps = race.laps.is_some();
         let players = self.players();
         // P350: and the riders of the other seats after the Sim's own, as their holder told them.
@@ -772,6 +774,7 @@ impl Sim {
         if frame.laps.cards.iter().any(|(i, n)| *i < players && lap(n) && self.levers_of(*i).is_none()) {
             self.traffic.props.put_back_due = true;
         }
+        let put_back = self.off_too_long(&frame.laps.cards, players, world);
         let mut all: Vec<&mut Rider> = std::iter::once(&mut self.rider).chain(self.others.iter_mut().map(|p| &mut p.rider)).collect();
         for &(i, hit) in frame.caught.iter().filter(|(i, _)| *i < players) {
             race::push(&mut all[i].ride.chassis, hit.push);
@@ -809,6 +812,40 @@ impl Sim {
             let did = race::Frame { caught, dropped: frame.dropped, start: frame.start, ..race::Frame::default() };
             self.race.as_mut().expect("a race").guests_did = did;
         }
+        put_back
+    }
+
+    /// **Too long off the track** (P403): each human of this Sim whose card the race handler told
+    /// [`race::RaceNotice::OffTooLong`] is put back onto the track ([`Rider::put_back_on`], at
+    /// [`race::Laps::way_back`] set down on the world's ground there), unless the card has
+    /// [`race::card_flags::NO_LINE`] — SLUS-20767's bike listener's `OffTooLong` slot asks for the
+    /// reset unless its card has `0x10`. A put-back puts the props back as a poof does (S475).
+    ///
+    /// Only the humans: an AI rider's bike hears the same notice in the original, but the port's AI
+    /// riders keep their own way back, and theirs is not ported here. Answers the players put back.
+    fn off_too_long(&mut self, said: &[(usize, race::RaceNotice)], players: usize, world: &mut dyn World) -> Vec<usize> {
+        let mut put_back = Vec::new();
+        for &(i, _) in said.iter().filter(|(i, n)| *i < players && *n == race::RaceNotice::OffTooLong) {
+            if self.levers_of(i).is_some() {
+                continue;
+            }
+            let Some(laps) = self.race.as_deref().and_then(|r| r.laps.as_deref()) else { break };
+            if laps.card(i).is_none_or(|c| c.flags & race::card_flags::NO_LINE != 0) {
+                continue;
+            }
+            let Some((at, facing)) = laps.way_back(i) else { continue };
+            let (ground, up) = world.ground(at);
+            if ground.y() <= world::NO_GROUND {
+                continue;
+            }
+            let back = ride::Back { at: Vf::new(at.x(), ground.y(), at.z(), at.w()), facing, up };
+            let rider = if i == 0 { &mut self.rider } else { &mut self.others[i - 1].rider };
+            if rider.put_back_on(back) {
+                self.props_put_back_on(i, true);
+                put_back.push(i);
+            }
+        }
+        put_back
     }
 
     /// Every rider's card fed, for the AI riders' brains to read each other off (S330,
@@ -1080,7 +1117,9 @@ impl Sim {
         // The engine notes, after the bodies (S328b).
         self.notes_frame(dt, &rode);
         // The race manager walks after every bike (S291).
-        self.race_frame(dt, world);
+        for i in self.race_frame(dt, world) {
+            frames[i].respawned = true;
+        }
         // A free ride's keeper times the AI riders' jumps, after every bike (S482).
         self.watch_jumps(dt);
         self.props_step(dt, &prop_movers);

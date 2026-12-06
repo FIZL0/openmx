@@ -5181,6 +5181,29 @@ impl Laps {
     pub fn over(&self) -> bool {
         self.rules.lap.flags & race_flags::OVER_TOLD != 0
     }
+
+    /// **The way back onto the track** for player `player`'s off-track reset (P403): the point of
+    /// the card's aim on the paths ([`RaceCard::aim`], which [`RaceRules::computer_aim`] moves only
+    /// while the rider is on the track, so off it the last aim it had there) and the way the path
+    /// runs from it, its height taken out. A card whose aim names no node goes back to its kept spot;
+    /// none for a player with no card, a card on no path, or a path of no length there.
+    ///
+    /// **The port's own** (see [`crate::rider::Rider::put_back_on`]): the original's race placement
+    /// of a put-back was not traced.
+    pub fn way_back(&self, player: usize) -> Option<(Vf, Vf)> {
+        let e = self.cards.iter().find(|e| e.player == player)?;
+        let mut spot = if e.card.aim.at().is_some() { e.card.aim } else { e.card.lap.kept_spot };
+        spot.at()?;
+        let mut at = e.card.lap.seen.now;
+        if !self.track.spot_point(&mut spot, &mut at) {
+            at = self.track.paths[spot.at()?.0].nodes[spot.at()?.1].points[0];
+        }
+        let mut ahead = Vf::default();
+        if !self.track.path_ahead(spot, &mut ahead) || (ahead.x() == 0.0 && ahead.z() == 0.0) {
+            return None;
+        }
+        Some((at, flat_unit(ahead)))
+    }
 }
 
 // --- the rider's statistics tracker (S319) -----------------------------------------------------------

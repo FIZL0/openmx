@@ -644,6 +644,42 @@ impl Rider {
         self.ghost.start();
     }
 
+    /// **The race's off-track reset** (P403): too long off the track, the bike's race listener asks
+    /// for a put-back as the L1+R1 chord does (SLUS-20767's `OffTooLong` slot asks the bike's reset
+    /// for a wrecked kind, no page), and the bike is set down on `back`, the way back onto the track
+    /// the caller found, in place of the put-back record. The rest is the chord's put-back
+    /// ([`Rider::frame_among`]): the jump ended as a wreck, out of any wreck, no wreck body, the
+    /// tricks bailed, the ghost on. Answers whether the bike was put back: a rider with no owner is
+    /// not ([`state::Ride::request_reset`]).
+    ///
+    /// **The port's own**: the original's put-back runs through the bike's respawn slot, whose race
+    /// placement was not traced; the caller's `back` stands in for it.
+    pub fn put_back_on(&mut self, back: crate::ride::Back) -> bool {
+        self.score.wrecked();
+        if self.state.request_reset(state::Kind::Wrecked, false, self.sense.owner) != Some(state::Reset::Now) {
+            return false;
+        }
+        self.state.respawn();
+        self.ride.back = back;
+        self.ride.place_back();
+        self.ride.unwreck();
+        self.ride.drag_halved = false;
+        self.crash = None;
+        self.ragdoll = None;
+        self.tricks.reset();
+        self.flight = Trick::NONE;
+        self.airborne = false;
+        self.page = wreck_page::Page::default();
+        self.ghost.start();
+        self.put_back.place();
+        self.score.crashed();
+        if let Some(t) = self.ride.tricks.as_deref_mut() {
+            t.spin = air::Spin::default();
+            t.front_watch = 0;
+        }
+        true
+    }
+
     /// **Hand the rider the two files a wreck needs** — `Wreckbike.phy`'s part and the rider's
     /// `[Wrecks]` — and the wreck body's inertia tensor.
     ///
