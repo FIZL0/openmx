@@ -76,4 +76,6 @@ fn a_backwards_race_ride_says_wrong_way_and_a_forward_one_does_not() {
     let Some(ahead) = ride(&tape("forwards", frames, 0, 0x7f), frames) else { return };
     let said = warnings(&ahead);
     assert!(!said.iter().any(|l| l.contains("Wrong Way!")), "ridden ahead, warned wrong way: {said:?}\n{ahead}");
+    // Straight on the gas leaves the track at the first turn: the warnings were watched all along.
+    assert!(said.iter().any(|l| l.contains("warned: Off Track")), "ridden ahead off the track, no off-track warning:\n{ahead}");
 }
