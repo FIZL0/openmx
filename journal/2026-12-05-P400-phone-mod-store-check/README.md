@@ -51,3 +51,9 @@ B61's fix holds on the iPhone 15 Pro.
 ## Next
 
 - Next: none needed for B61.
+
+## Reopened (2026-12-05)
+
+- The run asked what to do with the "left undone" part. Nothing was left: the check ran and passed (above).
+- The person's answer: don't test on the iPhone 15 unless absolutely necessary.
+- So no new phone run and no follow-up task. Ticked done on the check above.
