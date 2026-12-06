@@ -1269,6 +1269,9 @@ pub struct Renderer {
     /// baked pages (MD35); past it the baked pages alone, which cost a phone far less (F97).
     /// [`SHARP_EVERYWHERE`] by default.
     pub sharp_reach: f32,
+    /// A track's own pages are drawn without the sun and ambient, as the original draws a
+    /// supercross stadium's (B94); read when the ground is next painted. Off by default.
+    pub pages_unlit: bool,
     /// The first piece of ground that is a join between maps ([`Renderer::set_first_join_piece`]).
     first_join: Option<u32>,
     /// The models this frame drew as plants, to count their draws apart (T18).
@@ -2977,6 +2980,7 @@ impl Renderer {
             timer,
             parts_off: PartsOff::default(),
             sharp_reach: SHARP_EVERYWHERE,
+            pages_unlit: false,
             first_join: None,
             plant_models: HashSet::new(),
             bleed: [0; 4],
@@ -3447,7 +3451,7 @@ impl Renderer {
             label: Some("ground"),
             source: wgpu::ShaderSource::Wgsl(
                 faded_ground(match (pages, &world) {
-                    (Some(p), _) => ground_pages_wgsl(p, dirt),
+                    (Some(p), _) => ground_pages_wgsl(p, dirt, self.pages_unlit),
                     (None, Some((w, packed))) => ground_world_meshed_wgsl(w, packed, meshes.is_some()),
                     (None, None) => ground_wgsl(paint, dirt),
                 })
@@ -6094,7 +6098,12 @@ fn shadowed(i: Out, c: vec4f) -> vec4f {
 /// looked up per pixel, at the place on it the original's mapping gives, the detail map blended over
 /// it, and the dirt colour where no page reaches. The page coordinates jump at every page's edge, so
 /// the mip level comes from the world position, which does not.
-fn ground_pages_wgsl(p: &Pages, dirt: [f32; 3]) -> String {
+///
+/// With `unlit` ([`Renderer::pages_unlit`]: a supercross stadium) a page is drawn as it is, without
+/// the scene's sun and ambient (B94): the original's sx24 dirt is its page texel times one, and
+/// setting the live ambient to black in PCSX2 blackens the rider but leaves the dirt the same to the
+/// level. Lit, sx24's dirt was 0.75 of the original's.
+fn ground_pages_wgsl(p: &Pages, dirt: [f32; 3], unlit: bool) -> String {
     let f = |v: f32| format!("{v:?}");
     let mut s = String::from(VIEW_WGSL);
     s.push_str(
@@ -6120,7 +6129,8 @@ fn ground_pages_wgsl(p: &Pages, dirt: [f32; 3]) -> String {
   let d = textureSample(detail, tiled, i.world.xz / {repeat});
   let painted = t + (d.rgb * 255.0 - t) * (d.a * 255.0 * 0.5 / 128.0);
   let texel = select(vec3f(255.0), painted, on && entry > 0);
-  let lit = select(i.sunlit * vec3f({r}, {g}, {b}) / 255.0, i.sunlit, on && entry > 0);
+  let paged = on && entry > 0;
+  let lit = select(select(i.sunlit * vec3f({r}, {g}, {b}) / 255.0, i.sunlit, paged), vec3f(1.0), {unlit} && paged);
   let out = clamp(texel * lit * (1.0 - i.fog) + view.fog_color.rgb * i.fog, vec3f(0.0), vec3f(255.0));
   return vec4f(out / 255.0, 1.0);
 }}
@@ -6134,6 +6144,7 @@ fn ground_pages_wgsl(p: &Pages, dirt: [f32; 3]) -> String {
         r = f(dirt[0]),
         g = f(dirt[1]),
         b = f(dirt[2]),
+        unlit = unlit,
     ));
     s
 }
@@ -8015,7 +8026,7 @@ mod tests {
                 faded_ground(ground_wgsl(Some(&meshed), [200.0, 180.0, 150.0]))
             }),
             ("ground meshes", ground_mesh::DRAW_WGSL.to_string()),
-            ("ground, pages", faded_ground(ground_pages_wgsl(&pages, [200.0, 180.0, 150.0]))),
+            ("ground, pages", faded_ground(ground_pages_wgsl(&pages, [200.0, 180.0, 150.0], true))),
             // Wrapped on x (MD51), so the shader reads each map's nearest copy across the seam.
             ("ground, world", {
                 let world = WorldPaint {
