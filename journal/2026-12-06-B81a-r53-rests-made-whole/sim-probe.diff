@@ -1,0 +1,46 @@
+diff --git i/crates/game-sim/src/ragdoll.rs w/crates/game-sim/src/ragdoll.rs
+index 2994ad8d8..6d0628058 100644
+--- i/crates/game-sim/src/ragdoll.rs
++++ w/crates/game-sim/src/ragdoll.rs
+@@ -1159,6 +1159,8 @@ fn collision_at(i: usize, joints: usize, collisions: usize) -> Option<usize> {
+     }
+ }
+ 
++pub static B81_PROBE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
++
+ impl Dynamics for Stepper<'_, '_, '_> {
+     fn count(&self, list: List) -> i32 {
+         match list {
+@@ -1187,6 +1189,18 @@ impl Dynamics for Stepper<'_, '_, '_> {
+     fn constrain(&mut self, i: i32, _: bool) {
+         let i = i as usize;
+         let r = &mut *self.ragdoll;
++        if B81_PROBE.load(std::sync::atomic::Ordering::Relaxed) {
++            if i == 0 {
++                for (k, bone) in r.bones.iter().enumerate() {
++                    let b = &bone.body;
++                    println!("B81 sim {k} lf {:?} lm {:?} w {:?} q {:?} v {:?} p {:?} f {:?} m {:?}", b.last_force.0, b.last_moment.0, b.rates.0, b.quat.0, b.velocity.0, b.position.0, b.force.0, b.moment.0);
++                }
++                for (k, p) in r.pins.iter().enumerate() {
++                    println!("B81 sim pin {k} hit {:?} sticky {:?}", p.hit.0, p.sticky.0);
++                }
++            }
++        }
++        let b81_was = [r.bones[6].body.quat, r.bones[7].body.quat, r.bones[6].body.position, r.bones[7].body.position];
+         if i < 4 {
+             let follow = Some((self.drive.hold_targets[i], Some(self.drive.hold_velocity)));
+             r.pins[i].solve(r.holds[i], false, follow, &mut r.bones, self.tables);
+@@ -1194,6 +1208,13 @@ impl Dynamics for Stepper<'_, '_, '_> {
+             let j = i - BEFORE_JOINTS;
+             r.pins[4 + j].solve(true, r.joints[j].wrecked, None, &mut r.bones, self.tables);
+         }
++        if B81_PROBE.load(std::sync::atomic::Ordering::Relaxed) {
++            let now = [r.bones[6].body.quat, r.bones[7].body.quat, r.bones[6].body.position, r.bones[7].body.position];
++            if format!("{b81_was:?}") != format!("{now:?}") {
++                let hit = if (4..BEFORE_JOINTS).contains(&i) || i < 4 { Vf::default() } else { r.pins.get(4 + i.wrapping_sub(BEFORE_JOINTS)).map(|p| p.hit).unwrap_or_default() };
++                println!("B81 sim con {i} hit {:?} q6 {:?} q7 {:?} p6 {:?} p7 {:?}", hit.0, now[0].0, now[1].0, now[2].0, now[3].0);
++            }
++        }
+         let (joints, collisions) = (r.joints.len(), r.collisions.len());
+         let Some(among) = self.among.as_mut() else { return };
+         if let Some(k) = collision_at(i, joints, collisions) {
