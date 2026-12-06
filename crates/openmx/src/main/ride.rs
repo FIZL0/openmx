@@ -6295,6 +6295,13 @@ async fn ride(mut args: Args, shell: Option<&mut Shell>) -> Result<Leave, String
         // as it stands now, the pause's change taken at once.
         let vibration = args.vibration && front.as_deref().is_none_or(|f| f.menu.settings.vibration);
         wreck_rumbles.resize(world.seats.len(), pad::WreckRumble::default());
+        // B83: a pause or the Vibration row turned off stops a rumble at once, not when its second
+        // is up (each pad read stops it then, [`pad::Pads::rumble`]).
+        if (!vibration || world.seats.iter().take(args.players).any(|s| s.paused))
+            && let Some(seats) = pad_seats.as_mut()
+        {
+            seats.stop_rumbles();
+        }
         for (i, (seat, rig)) in world.seats.iter_mut().zip(&mut rigs).enumerate() {
             // How a player other than the first is named in the lines below; the first's lines are
             // the ones a one-player session has always printed.
