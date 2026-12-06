@@ -3075,5 +3075,5 @@ fn r53_the_original_frame_wakes_the_truck_on_427() {
     }
     let hit = format!("{R53_TRUCK_WRAPPER:#x}<-{R53_COLLIDE_CALL:#x}");
     let rows: Vec<u32> = strikes.iter().filter(|(f, e)| *e == hit && *f >= 420).map(|(f, _)| *f).collect();
-    assert!(rows.contains(&426) || rows.contains(&427), "the collision pass strikes the truck's listener on 426 or 427: {rows:?}");
+    assert!(rows.contains(&427), "the collision pass strikes the truck's listener on 427: {rows:?}");
 }

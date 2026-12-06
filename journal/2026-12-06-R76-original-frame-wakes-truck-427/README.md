@@ -17,7 +17,7 @@ Result: fixed. The cause is found and replayed. The truck wakes on 427 in the or
   - It runs no rider animation pick (0x248a70, rand * 5 + 0x29, the draw at return 0x249098, once near row 410).
   - Without those draws the generator (words at 0x423b30 and 0x423b34) is off the capture's.
   - The bone sphere's path then differs by about 0.6 ft by row 420.
-- Replaying the whole frame from `states/r53/r53-348.ram`, with the capture's rng_state of row 400 put back before row 401, reproduces truck_vel on every row 401 to 433.
+- Replaying the whole frame from `states/r53/r53-348.ram`, with the capture's rng_state of row 400 put back before row 401, reproduces truck_vel on every row 401 to 433 (within 1e-5).
   - It is bit for bit on 427, 429, 431 and 433.
 - Seeding before 410, 411 or 361 alone is not enough: 410 and 411 are wrong, and 361 alone is wrong.
   - Seeding at 400 or 401 is right.
@@ -34,8 +34,7 @@ Result: fixed. The cause is found and replayed. The truck wakes on 427 in the or
   - New test `r53_the_original_frame_wakes_the_truck_on_427`. It pins the wake on 427 in the whole-frame replay.
   - `r53_capture` keeps the columns `rng_state` and `p2_chassis_pos`.
   - Doc of `r53_the_originals_node_update_leaves_the_truck_asleep_on_427` now points at the cause.
-- No source changes under `src/`. Nothing committed.
-- `cargo test -p game-sim --test c16_fly` passes: 23 passed, 8 ignored. The new test takes about 2 s.
+- No source changes under `src/`.- `cargo test -p game-sim --test c16_fly` passes: 23 passed, 8 ignored. The new test takes about 2 s.
 
 ## Not verified
 
@@ -43,6 +42,6 @@ Result: fixed. The cause is found and replayed. The truck wakes on 427 in the or
 - That the Sim's own bones, given the original's draws, strike the truck. The Sim does not yet draw the emitter or animation rand, so `R53_PARTS` stays at 411.
 - That seeding at 401 is the earliest useful point. Only 400 and 401 were tried near it, plus 361, 410 and 411.
 
-Next: a follow-up task to carry those draws into the Sim's R53 ride.
+Next: R77, to carry those draws into the Sim's R53 ride.
 
 result: fixed
