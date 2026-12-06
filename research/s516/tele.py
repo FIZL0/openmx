@@ -3,7 +3,7 @@ research/s516/.
 
 S76: put the human's bike somewhere else on the track, settle it, save a state.
 
-usage: python3 -B research/s76_tele.py PID X Y Z SECONDS SAVE_SLOT
+usage: python3 -B research/s516/tele.py PID X Y Z SECONDS SAVE_SLOT
 
 S89's tele.py (context/s89, for its free06 state), with the game's symbols out of kit.toml rather than
 written in: pause the game over AT-SPI (PCSX2 `PID`'s System > Pause), move the human's bike — every
@@ -52,7 +52,7 @@ def ok(a):
 
 
 def human(kind):
-    """The human player's actor of `kind` (2 the rider, 4 the vehicle) in the manager's list."""
+    """The human player's actor of `kind` in the manager's list (a boot.py image: 4 the rider, 8 the bike)."""
     node = p.read32(p.read32(p.read32(MANAGER) + 0x34) + 0x34)
     for _ in range(40):
         it = p.read32(node)
