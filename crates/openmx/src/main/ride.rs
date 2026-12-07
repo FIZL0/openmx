@@ -218,7 +218,9 @@ async fn ride(mut args: Args, shell: Option<&mut Shell>) -> Result<Leave, String
     let ground = Ground::new(track::Terrain::parse(&terrain_bytes).map_err(|e| format!("{}: {e}", place.terrain_file))?, &place.terrain);
     // Its splat, or with none its terrain's own pages, as MX vs. ATV draws its maps (MD4): a mod
     // track's, and the disc's supercross stadiums' and nationals' (P337).
-    let ground = ground.dressed(&archives, &stem, &ini::text(&scn_bytes));
+    let mut ground = ground.dressed(&archives, &stem, &ini::text(&scn_bytes));
+    // The disc's nationals only (B107): a mod track named `nat..` stays lit. Both renderers (B96).
+    ground.pages_unlit = world_mod.is_none() && (ground.stadium || (modded.is_none() && ground.national));
     if let Some(p) = &ground.pages {
         let paged = p.page_of.iter().filter(|p| p.is_some()).count();
         let detail = if p.detail.is_some() { "with" } else { "without" };
@@ -2896,8 +2898,7 @@ async fn ride(mut args: Args, shell: Option<&mut Shell>) -> Result<Leave, String
             r.loose_props(d.index as u32, &world_loose(&world_props, d.index, &d.props));
         }
         r.set_sky(sky.as_ref());
-        // The disc's nationals only (B107): a mod track named `nat..` stays lit.
-        r.pages_unlit = world_mod.is_none() && (ground.stadium || (modded.is_none() && ground.national));
+        r.pages_unlit = ground.pages_unlit;
         r.set_ground_painted(&chunks, paint, ground::DIRT)?;
         r.set_wrap(None);
         r.set_prop_fade(None);

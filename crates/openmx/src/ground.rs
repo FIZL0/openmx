@@ -75,6 +75,9 @@ pub struct Ground<'a> {
     pub stadium: bool,
     /// A national (`nat01`..), whose pages the original draws unlit too (B107, measured in R80).
     pub national: bool,
+    /// Whether its pages are drawn as they are, without the sun or ambient (B94, B107): the disc's
+    /// stadiums and nationals alone. The GPU's `pages_unlit` and the software path both read it (B96).
+    pub pages_unlit: bool,
 }
 
 impl<'a> Ground<'a> {
@@ -100,6 +103,7 @@ impl<'a> Ground<'a> {
             pages: None,
             stadium: false,
             national: false,
+            pages_unlit: false,
         }
     }
 
@@ -331,6 +335,7 @@ impl<'a> Ground<'a> {
                         lit[k] = match (&self.paint, baked) {
                             (Some(_), true) => 1.0,
                             (Some(_), false) => sunlit,
+                            (None, _) if paged && self.pages_unlit => 1.0,
                             (None, _) if paged => sunlit,
                             (None, _) => sunlit * DIRT[k] / 255.0,
                         };
