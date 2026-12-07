@@ -1248,9 +1248,24 @@ impl Flight {
         for c in &mut cars {
             c.place += at;
         }
-        let mut listeners = Listeners { plane: self, ground: Ground(ground), tables, bikes, movers: &movers, met, seam: [0, 0], props: &mut bodies, downed, cars, live };
+        let mut listeners = Listeners {
+            plane: self,
+            ground: Ground(ground),
+            tables,
+            bikes,
+            movers: &movers,
+            met,
+            seam: [0, 0],
+            props: &mut bodies,
+            downed,
+            cars,
+            live,
+            knocks: &knocks[..own],
+            sorted: Vec::new(),
+        };
         WORLD.step(dt, &mut listeners);
         let seam = listeners.seam;
+        let sorted = std::mem::take(&mut listeners.sorted);
         let pushed = listeners.props[at..].to_vec();
         let mut downed = std::mem::take(&mut listeners.downed);
         let mut cars = std::mem::take(&mut listeners.cars);
@@ -1276,6 +1291,11 @@ impl Flight {
         bodies.truncate(at);
         if let Some((set, me)) = props {
             set.pushed(&bodies);
+            // The props an awake parked car's tires' sort struck woken (B110), as a parked car's
+            // own frame wakes them ([`crate::car::Machine::step_struck_sorting`]).
+            for k in sorted {
+                set.struck(posed[k].collection, posed[k].object);
+            }
             // A plane its frame carried over a seam is that much nearer the bodies it struck
             // across one (MD254): the props' step moves it the rest of the way, or not at all.
             if let Some(area) = ground.area().filter(|_| seam != [0, 0]) {
@@ -2100,6 +2120,11 @@ struct Listeners<'a> {
     /// wreck bikes, their bodies among `props`.
     cars: Vec<crate::car::InPlane>,
     live: Vec<usize>,
+    /// The knockable props at their own places, in the parked cars' tires' sort (B110).
+    knocks: &'a [flight_search::Knock<'a>],
+    /// Which of `knocks` the parked cars' sorts struck, each once in the order struck, for the
+    /// frame to wake after the step (B110).
+    sorted: Vec<usize>,
 }
 
 impl Listeners<'_> {
@@ -2161,7 +2186,15 @@ impl Dynamics for Listeners<'_> {
     }
     fn preforce(&mut self, i: i32, dt: F) {
         if let Some(k) = self.car(i) {
-            self.car_listens(k, |c, body, plane, world, t| c.preforce(body, plane, world, dt, &t.acos, &t.curve));
+            let (knocks, mut struck) = (self.knocks, Vec::new());
+            self.car_listens(k, |c, body, plane, world, t| {
+                struck = c.preforce_sorting(body, std::slice::from_mut(plane), world, dt, &t.acos, &t.curve, knocks);
+            });
+            for s in struck {
+                if !self.sorted.contains(&s) {
+                    self.sorted.push(s);
+                }
+            }
             return;
         }
         if i > 0 {

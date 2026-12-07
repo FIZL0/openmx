@@ -3737,6 +3737,23 @@ impl InPlane {
         curve: &CurveTable,
         call: impl FnOnce(&mut dyn crate::biplane::Dynamics),
     ) {
+        self.listen_sorting(body, planes, world, acos, curve, &[], &mut Vec::new(), call);
+    }
+
+    /// [`InPlane::listen`] with `knocks` in its tires' sort, `sorted` taking which of them it struck
+    /// (B110, [`Stepping`]'s).
+    #[allow(clippy::too_many_arguments)]
+    fn listen_sorting(
+        &mut self,
+        body: &mut crate::prop_contact::Pushed,
+        planes: &mut [crate::prop_contact::Pushed],
+        world: &mut dyn crate::world::World,
+        acos: &AcosTable,
+        curve: &CurveTable,
+        knocks: &[crate::flight_search::Knock<'_>],
+        sorted: &mut Vec<usize>,
+        call: impl FnOnce(&mut dyn crate::biplane::Dynamics),
+    ) {
         // The planes' bodies, then the wreck bikes' (S510), its resolve's other sides, as its search
         // named them (InPlane::search_with_wrecks).
         let mut others = Vec::with_capacity(planes.len() + self.wrecks.len());
@@ -3754,8 +3771,8 @@ impl InPlane {
                 struck: Some((collision, movers)),
                 met: None,
                 props: &mut others,
-                knocks: &[],
-                sorted: &mut Vec::new(),
+                knocks,
+                sorted,
             };
             call(&mut s);
         });
@@ -3783,9 +3800,29 @@ impl InPlane {
     /// [`InPlane::preforce`] among several planes (F75a1): `planes` its resolve's other sides, at the
     /// places its list names them.
     pub fn preforce_among(&mut self, body: &mut crate::prop_contact::Pushed, planes: &mut [crate::prop_contact::Pushed], world: &mut dyn crate::world::World, dt: F, acos: &AcosTable, curve: &CurveTable) {
-        self.listen(body, planes, world, acos, curve, |s| s.preforce(0, dt));
+        self.preforce_sorting(body, planes, world, dt, acos, curve, &[]);
+    }
+
+    /// [`InPlane::preforce_among`] with the knockable props' `knocks` in its tires' sort (B110): the
+    /// original's sort (0x00397120) meets them awake as asleep (R83). Gives which of `knocks` it
+    /// struck, each once in the order struck, for the plane's frame to wake
+    /// ([`Machine::step_struck_sorting`]'s).
+    #[allow(clippy::too_many_arguments)]
+    pub fn preforce_sorting(
+        &mut self,
+        body: &mut crate::prop_contact::Pushed,
+        planes: &mut [crate::prop_contact::Pushed],
+        world: &mut dyn crate::world::World,
+        dt: F,
+        acos: &AcosTable,
+        curve: &CurveTable,
+        knocks: &[crate::flight_search::Knock<'_>],
+    ) -> Vec<usize> {
+        let mut sorted = Vec::new();
+        self.listen_sorting(body, planes, world, acos, curve, knocks, &mut sorted, |s| s.preforce(0, dt));
         let machine = &mut self.parked.machine;
         machine.controls.driven = machine.human;
+        sorted
     }
 
     /// Its force listener, after the plane's: tires and its list resolved against the plane's body.
