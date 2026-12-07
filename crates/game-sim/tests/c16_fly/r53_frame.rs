@@ -2,7 +2,8 @@
 //!
 //! The same sequence as `ragdoll_wrecks.rs`'s `whole_frame` (the engine tick's own order from the
 //! device update to the second frame marker, the scene root's simulate slot in the middle), minus the
-//! pads (R53's idle pads stay as the image has them) and the clock (the capture row's `dt` stands in).
+//! pads (R53's idle pads stay as the image has them). The clock is stepped on by the capture row's `dt`.
+//! Render and sound time are not run, so the frame's `rand` draws there are missing.
 
 use ps2_oracle::{Ee, addr};
 

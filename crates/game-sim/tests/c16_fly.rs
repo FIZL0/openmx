@@ -2490,7 +2490,7 @@ fn r53_capture() -> Option<Rows> {
     let file = std::io::BufReader::new(File::open(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display())));
     let keep = |c: &str| {
         ["dt", "rng_state", "truck_awake", "truck_contacts", "truck_contact0_kind", "truck_contact0_other", "truck_object", "wreck_object", "p2_reason"].contains(&c)
-            || ["plane_pos.", "truck_pos.","truck_vel.", "wreck_pos.", "wreck_vel."].iter().any(|p| c.starts_with(p))
+            || ["plane_pos.", "truck_pos.", "truck_vel.", "wreck_pos.", "wreck_vel."].iter().any(|p| c.starts_with(p))
     };
     let cap = game_sim::replay::two_p::read(file, keep).unwrap_or_else(|e| panic!("{}: {e:?}", path.display()));
     Some(Rows { first: cap.frames[0], cols: cap.columns.clone(), rows: cap.rows })

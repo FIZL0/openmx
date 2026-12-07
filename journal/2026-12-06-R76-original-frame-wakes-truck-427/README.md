@@ -19,9 +19,7 @@ Result: fixed. The cause is found and replayed. The truck wakes on 427 in the or
   - The bone sphere's path then differs by about 0.6 ft by row 420.
 - Replaying the whole frame from `states/r53/r53-348.ram`, with the capture's rng_state of row 400 put back before row 401, reproduces truck_vel on every row 401 to 433 (within 1e-5).
   - It is bit for bit on 427, 429, 431 and 433.
-- Seeding before 410, 411 or 361 alone is not enough: 410 and 411 are wrong, and 361 alone is wrong.
-  - Seeding at 400 or 401 is right.
-  - Seeding at 401 is enough.
+- Where the generator is put back matters. Before row 401 (or 400) it works. Before row 410, 411 or 361 alone it does not.
 - The capture draws many more per frame on rows 350 to 359 (11, 9, 9, 9, 5, 5, 5, ..., 3), and sometimes later (row 381: 15).
   - The whole-frame replay draws 1 per frame.
   - The extra draws come from code the whole-frame replay does not run, probably render or sound time.
