@@ -236,8 +236,18 @@ pub struct Assets {
     animations: HashMap<usize, crate::texture_anim::Animation>,
     /// A `.pst` texture's own smaller levels as the disc has them, by its index (B101a,
     /// [`Texture::parse_levels`]): what the GPU path's solid levels are made of
-    /// ([`crate::gpu::Mips::of_levels`]). None for a replaced, made or animated texture.
+    /// ([`crate::gpu::Mips::of_levels`]); an animated texture's for each frame (B104). None for a
+    /// replaced or made texture.
     levels: HashMap<usize, std::sync::Arc<Vec<Texture>>>,
+    /// The larger side of the disc's picture, by index, for each texture decoded with replacements
+    /// on (B104): a replacement's levels are counted from it, as the original counts them
+    /// ([`Assets::upscaled`]).
+    disc_sides: HashMap<usize, usize>,
+}
+
+/// The larger side of `t`, at least 1.
+fn side_of(t: &Texture) -> usize {
+    t.width.max(t.height).max(1)
 }
 
 /// The key a pack's model is loaded under ([`Assets::load_key`]): the pack's id, a colon, the
@@ -481,11 +491,19 @@ impl Assets {
                 let i = self.textures.len();
                 // The disc's own smaller levels (B101a), where the picture is still the disc's: a
                 // replacement's levels are made from it.
+                // An `.atm`'s first frame is a whole `.pst` with levels of its own too (B104).
                 let disc = key.as_ref().is_none_or(|k| *k == crate::replace::key(&texture));
-                if let Some(bytes) = bytes.as_deref().filter(|_| disc && file.to_ascii_lowercase().ends_with(".pst")) {
-                    let levels = Texture::parse_levels(bytes);
+                if let Some(bytes) = bytes.as_deref().filter(|_| disc) {
+                    let pst = if file.to_ascii_lowercase().ends_with(".atm") { crate::texture_anim::frames(bytes).first().copied() } else { Some(bytes) };
+                    let levels = pst.map(Texture::parse_levels).unwrap_or_default();
                     if !levels.is_empty() {
                         self.levels.insert(i, std::sync::Arc::new(levels));
+                    }
+                }
+                if key.is_some() {
+                    let side = if disc { Some(side_of(&texture)) } else { bytes.as_deref().and_then(|b| decode_disc_texture(file, b)).map(|t| side_of(&t)) };
+                    if let Some(side) = side {
+                        self.disc_sides.insert(i, side);
                     }
                 }
                 self.textures.push(texture);
@@ -508,16 +526,27 @@ impl Assets {
     /// texture still.
     fn take_frames(&mut self, first: usize, atm: &[u8], psm: &[u8]) {
         let Some(animator) = crate::texture_anim::Animator::of(&crate::ini::text_of(psm)) else { return };
-        let Some(more) = crate::texture_anim::frames(atm).iter().skip(1).map(|f| Texture::parse(f).ok()).collect::<Option<Vec<_>>>() else {
+        let Some(more) = crate::texture_anim::frames(atm).iter().skip(1).map(|f| Texture::parse(f).ok().map(|t| (t, *f))).collect::<Option<Vec<_>>>() else {
             return;
         };
         if more.is_empty() {
             return;
         }
         let mut frames = vec![first];
-        for texture in more {
+        for (texture, pst) in more {
+            let side = side_of(&texture);
             let (texture, key) = crate::replace::swap_keyed(texture);
+            if key.is_some() {
+                self.disc_sides.insert(self.textures.len(), side);
+            }
             let i = self.textures.len();
+            // Each frame's own levels as the disc has them (B104), as the first frame's.
+            if key.as_ref().is_none_or(|k| *k == crate::replace::key(&texture)) {
+                let levels = Texture::parse_levels(pst);
+                if !levels.is_empty() {
+                    self.levels.insert(i, std::sync::Arc::new(levels));
+                }
+            }
             self.textures.push(texture);
             if let Some(key) = key {
                 self.keys.insert(i, key);
@@ -545,6 +574,7 @@ impl Assets {
         self.textures.extend(other.textures);
         self.keys.extend(other.keys.into_iter().map(|(i, k)| (i + first, k)));
         self.levels.extend(other.levels.into_iter().map(|(i, l)| (i + first, l)));
+        self.disc_sides.extend(other.disc_sides.into_iter().map(|(i, s)| (i + first, s)));
         for (i, mut a) in other.animations {
             a.frames.iter_mut().for_each(|f| *f += first);
             self.animations.insert(i + first, a);
@@ -572,6 +602,7 @@ impl Assets {
             self.keys.remove(&t);
             self.animations.remove(&t);
             self.levels.remove(&t);
+            self.disc_sides.remove(&t);
             if let Some(t) = self.textures.get_mut(t) {
                 *t = Texture { width: 0, height: 0, rgba: Vec::new() };
             }
@@ -603,6 +634,18 @@ impl Assets {
     /// Texture `i`'s own smaller levels as the disc has them, if it has them (B101a).
     pub fn levels(&self, i: usize) -> Option<std::sync::Arc<Vec<Texture>>> {
         self.levels.get(&i).cloned()
+    }
+
+    /// How many times texture `i` halves down to the disc's size (B104): 0 for the disc's own
+    /// picture, 2 for a replacement four times as large. The original picks its level from depth
+    /// counted on the disc's size, so a replacement reads that many levels further down.
+    pub fn upscaled(&self, i: usize) -> u32 {
+        let (Some(&disc), Some(t)) = (self.disc_sides.get(&i), self.textures.get(i)) else { return 0 };
+        let (mut side, mut up) = (side_of(t), 0);
+        while side >= 2 * disc {
+            (side, up) = (side / 2, up + 1);
+        }
+        up
     }
 }
 
