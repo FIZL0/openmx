@@ -6,11 +6,12 @@ Next: check why the port's free09 ground is 10-25% brighter than the original's 
 
 ## Change
 
-- `crates/openmx/src/ground.rs`: new `national` mark (track stem starts with `nat`) and `Ground::pages_unlit()` (stadium or national).
-- `crates/openmx/src/main/ride.rs`: the renderer's `pages_unlit` switch now follows `ground.pages_unlit()`. Still off inside an MX World (`world_mod`). The disc worlds (`world_mxu`, `world_mxu_nat`) ride as worlds, so they stay lit.
+- `crates/openmx/src/ground.rs`: new `national` mark (track stem starts with `nat`).
+- `crates/openmx/src/main/ride.rs`: the renderer's `pages_unlit` switch is on for a stadium, or for a national that is a disc track (not a mod). Still off inside an MX World (`world_mod`). The disc worlds (`world_mxu`, `world_mxu_nat`) ride as worlds, so they stay lit.
+- The spec review caught that a mod track named `nat..` would have gone unlit. The `modded` check fixes that. Supercross keeps B94's rule as it was.
 - Test: `crates/openmx/tests/national_light.rs`, `nationals_dirt_is_as_bright_as_the_originals`.
   - Runs the shell on a nat01 race at R80's pose, 960x720.
-  - Measures R80's five patches. Same boxes as `research/r80/measure.sh`, read from the 960x720 shot scaled to 640x448 boxes.
+  - Measures R80's five patches. The boxes are `research/r80/measure.sh`'s, scaled up to the 960x720 shot and averaged there (no box-resize first). Its numbers matched measure.sh's within 1 level.
   - Requires each patch within 3 levels of R80's original numbers.
   - Skips without the disc.
 

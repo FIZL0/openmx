@@ -115,13 +115,6 @@ impl<'a> Ground<'a> {
         self
     }
 
-    /// Whether the original draws this track's terrain pages as they are, under no sun or ambient:
-    /// the disc's supercross stadiums (B94) and nationals (B107). Its free-ride areas draw a splat
-    /// with the light baked in, which this does not touch.
-    pub fn pages_unlit(&self) -> bool {
-        self.stadium || self.national
-    }
-
     /// [`REACH`] in this ground's samples: the radius [`Ground::draw`] is handed.
     pub fn radius(&self) -> u32 {
         (REACH / self.spacing.max(1.0e-3)).ceil() as u32
