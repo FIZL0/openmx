@@ -119,6 +119,28 @@ fn presets(said: &str) -> Vec<String> {
         .collect()
 }
 
+/// Whether the pack carries SLUS-21104's own steer clip for `machine`'s driver (F102,
+/// `Rider/Anim/<clip>.mot`); an older pack does not.
+fn carries_steer(machine: MxvatvMachine) -> bool {
+    pack_dir().join(game_render::car::mxvatv_steer_member(machine).replace('\\', "/")).is_file()
+}
+
+/// Where a driver playing its steer clip unheld roots (B72): the pack `.phy`'s pelvis box, in the
+/// model's space ([`game_render::car::origin_seat`]).
+fn pelvis_box(machine: MxvatvMachine) -> game_render::V3 {
+    let manifest = std::fs::read_to_string(pack_dir().join("mod.json")).expect("the pack's mod.json");
+    let manifest: serde_json::Value = serde_json::from_str(&manifest).expect("mod.json parses");
+    let row = manifest["cars"]
+        .as_array()
+        .expect("the pack's cars")
+        .iter()
+        .find(|c| c["car"].as_str().and_then(vehicle::mxvatv_machine) == Some(machine))
+        .unwrap_or_else(|| panic!("the pack lists no {machine:?}"));
+    let (car, phy, psg) = (row["car"].as_str().unwrap(), row["phy"].as_str().unwrap(), row["psg"].as_str().unwrap());
+    let ride = vehicle::MxvatvCarRide::read("mxvatv_cars", car, phy, psg, &mut |name| std::fs::read(pack_dir().join(name.replace('\\', "/"))).ok()).unwrap_or_else(|e| panic!("{e}"));
+    game_render::car::origin_seat(&ride.load.file.car)
+}
+
 /// A png's width and height, read off its header.
 fn png_size(path: &Path) -> (u32, u32) {
     let png = std::fs::read(path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
@@ -181,19 +203,36 @@ fn a_switched_in_car_draws_its_chassis_on_its_own_camera() {
                 .iter()
                 .map(|n| game_render::car::node_at(&model, n).or_else(|| game_render::car::node_at(&model, n.strip_suffix("_pos").unwrap())).unwrap_or_else(|| panic!("{what}: no {n}")))
                 .collect();
-            let seat = nodes[0].add(nodes[1]).add(nodes[2]).add(nodes[3]).scale(0.25).add(game_render::car::SEAT_FROM_LIMBS);
+            let held = nodes[0].add(nodes[1]).add(nodes[2]).add(nodes[3]).scale(0.25).add(game_render::car::SEAT_FROM_LIMBS);
+            // T28 (B72, F102): a car whose driver plays a steer clip unheld (all but the golf cart),
+            // SLUS-21104's own off the pack or else MX Unleashed's, sits its root at the `.phy`'s
+            // pelvis box on the model's origin instead.
+            let unheld = game_render::car::mxvatv_steer_unheld(machine) && (carries_steer(machine) || game_render::car::mxvatv_steer_clip(machine).is_some());
+            let seat = if unheld { pelvis_box(machine) } else { held };
             let pilot = format!("pilot: seat 0 {renderer} ");
             assert!(!said.lines().take(at).any(|l| l.starts_with(&pilot)), "{what}: a driver before the switch:\n{said}");
             let pilots: Vec<&str> = said.lines().filter(|l| l.starts_with(&pilot)).collect();
             assert_eq!(pilots.len(), frames.len(), "{what}: frames without a driver:\n{said}");
-            for l in &pilots {
+            // F110: the golf cart's driver, once placed in the cart, is drawn off the riding body
+            // rooted at the cart's own origin; the frames before, held in the seat.
+            let placed = said.lines().position(|l| l == "mxvatv golf cart: P1's driver is placed in the cart, drawn off the riding body");
+            let mut on_body = false;
+            for (i, l) in said.lines().enumerate() {
+                if Some(i) == placed {
+                    on_body = true;
+                }
+                if !l.starts_with(&pilot) {
+                    continue;
+                }
+                let seat = if on_body { game_render::V3 { x: 0.0, y: 0.0, z: 0.0 } } else { seat };
                 let root: [f32; 3] = after(l, "root");
                 let off = [root[0] - seat.x, root[1] - seat.y, root[2] - seat.z];
                 assert!(off.iter().all(|d| d.abs() < 1e-2), "{what}: the driver's root is not in the seat {seat:?}: {l}");
                 assert!(word(l, "of").parse::<usize>().unwrap() > 0, "{what}: nothing of the driver was drawn: {l}");
                 let middle: [f32; 3] = after(l, "middle");
-                let away = [middle[0] - seat.x, middle[1] - seat.y, middle[2] - seat.z];
-                assert!(away.iter().map(|d| d * d).sum::<f32>().sqrt() < 3.0, "{what}: the driver is not in the cab, seat {seat:?}: {l}");
+                // Whatever its root, the body is drawn in the cab, by the seat nodes' seat.
+                let away = [middle[0] - held.x, middle[1] - held.y, middle[2] - held.z];
+                assert!(away.iter().map(|d| d * d).sum::<f32>().sqrt() < 3.0, "{what}: the driver is not in the cab, seat {held:?}: {l}");
             }
 
             // Its own camera: its kind's FC_ file off the pack, the first of its presets from the
