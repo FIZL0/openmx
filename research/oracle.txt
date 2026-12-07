@@ -10075,6 +10075,12 @@ car_sort_rays_build         boot 0x003942d0 (car): the sort probe's four tire ra
 #   released when the sorted point is not over 0.1 above the terrain. Held: solid, terrain point and
 #   normal, sorted cleared.
 # car_tire_suspension: the contact path runs on solid || sorted; its bottom-out push reads solid (+0xb4), not sorted.
+# R83 — a parked car's tire contact sort meets knockable props, and a sort hit wakes a sleeping prop.
+#   Parked car 0x00e1e210 (free09, state context/states/recording2.p2m2_SaveState.eeMemory.bin), asleep,
+#   search at car +0x16c; sort 0x00397120 is the same code parked or driven. All 62 of free09's knockable
+#   props were met by a front tire (+0xb8 = 1, +0x1ac = the prop's collision object). 52 props asleep in the
+#   image woke on the sort (flag +0x116 0x10 set). The port's parked sort passes no knocks (car.rs).
+#   Not yet found: which struck-object listener call wakes it. Journal journal/2026-12-07-r83-parked-car-sort-props/README.md.
 # --- S240: the ragdoll's bones strike an awake knockable prop's f.col (crates/game-sim/src/ragdoll_scene.rs
 #   KnockedProp, WreckBikeScene::knocked; ragdoll_ride.rs Down::step_posed_among; rider.rs Down branch;
 #   tests/ragdoll_ball.rs; journal 2026-11-02-s240-bones-strike-a-ball)
