@@ -105,6 +105,69 @@ fn models_given_back_draw_again_on_the_next_frame() {
     assert!(picture(&mut gpu) == before, "the second give-back drew a different picture");
 }
 
+/// `walls` walls 4 feet square, each with a 128-texel texture of its own colour, placed 20 to a
+/// row 120 feet ahead of the origin.
+fn wall_grid(walls: usize) -> (Assets, Vec<Placement>) {
+    let mut assets = Assets::default();
+    let mut props = Vec::new();
+    for i in 0..walls {
+        let rgba = [(i * 7 % 200) as u8 + 40, (i * 13 % 200) as u8 + 40, (i * 29 % 200) as u8 + 40, 255];
+        assets.textures.push(Texture { width: 128, height: 128, rgba: rgba.repeat(128 * 128) });
+        let name = format!("wall{i}");
+        assets.models.insert(name.clone(), wall(4.0, i));
+        let (col, row) = ((i % 20) as f32, (i / 20) as f32);
+        props.push(Placement { model: name, ..at(col * 5.0 - 47.5, row * 5.0 - 47.5, 120.0) });
+    }
+    (assets, props)
+}
+
+/// T30: on a machine so busy that one texture upload outlasts the frame's upload budget, every
+/// frame after a give-back still brings back a whole model, its texture with it, and no more. A
+/// budget of zero stands for that machine without depending on the clock: before the fix, the
+/// texture went up and its model waited, so such a frame brought no model back.
+#[test]
+fn a_frame_whose_upload_outlasts_the_budget_still_brings_a_model_back() {
+    let mut gpu = match Renderer::headless() {
+        Ok(g) => g,
+        Err(why) => {
+            println!("SKIPPED: {why}");
+            return;
+        }
+    };
+    const WALLS: usize = 12;
+    let (assets, props) = wall_grid(WALLS);
+    let scene = Scene::parse("[Fog]\nColorRGB=61,68,76\nMinimumFogDistance=5000.00\nMaximumFogDistance=9000.00\n");
+    let light = Lighting::of(&scene);
+    gpu.set_scene(&scene);
+    gpu.add_props(7, &props, None);
+    gpu.set_sky(None);
+
+    let (w, h) = (160u32, 120u32);
+    let texture = gpu.offscreen(w, h);
+    let view = texture.create_view(&Default::default());
+    let camera = Camera { eye: v3(0.0, 0.0, 0.0), at: v3(0.0, 0.0, 10.0), fov: 1.2, near: 0.5, far: 2000.0, up: None };
+    let picture = |gpu: &mut Renderer| {
+        let views = [View { rect: [0, 0, w, h], camera: &camera, actors: &[] }];
+        let target = Target { view: &view, size: (w, h), frame: [0, 0, w, h], scale: 1 };
+        let drawn = gpu.render(&target, &assets, &Scene3 { views: &views, poses: &[], overlay: &[], sprites: &[], light: &light });
+        (drawn, gpu.read(&texture))
+    };
+
+    let (_, before) = picture(&mut gpu);
+    let held = gpu.uploaded();
+    gpu.give_back_models();
+    gpu.set_upload_budget(std::time::Duration::ZERO);
+    for frame in 1..=WALLS {
+        let (drawn, _) = picture(&mut gpu);
+        assert_eq!(drawn.uploads, 1, "frame {frame} after the give-back");
+        assert_eq!(gpu.uploaded().2, frame, "frame {frame}: the textures of the models back, and no more");
+    }
+    assert_eq!(gpu.uploaded(), held);
+    let (drawn, after) = picture(&mut gpu);
+    assert_eq!(drawn.uploads, 0);
+    assert!(after == before, "the picture once all are back is not the one before");
+}
+
 /// P342: the frames after a give-back upload what they draw a few milliseconds' worth at a time
 /// rather than all of it in the first — a ride of hundreds of models came back to the front in one
 /// 576 ms frame on the phone. The first frame leaves some for the next, every frame brings some
@@ -119,16 +182,7 @@ fn many_models_given_back_come_back_over_frames() {
         }
     };
     const WALLS: usize = 400;
-    let mut assets = Assets::default();
-    let mut props = Vec::new();
-    for i in 0..WALLS {
-        let rgba = [(i * 7 % 200) as u8 + 40, (i * 13 % 200) as u8 + 40, (i * 29 % 200) as u8 + 40, 255];
-        assets.textures.push(Texture { width: 128, height: 128, rgba: rgba.repeat(128 * 128) });
-        let name = format!("wall{i}");
-        assets.models.insert(name.clone(), wall(4.0, i));
-        let (col, row) = ((i % 20) as f32, (i / 20) as f32);
-        props.push(Placement { model: name, ..at(col * 5.0 - 47.5, row * 5.0 - 47.5, 120.0) });
-    }
+    let (assets, props) = wall_grid(WALLS);
     let scene = Scene::parse("[Fog]\nColorRGB=61,68,76\nMinimumFogDistance=5000.00\nMaximumFogDistance=9000.00\n");
     let light = Lighting::of(&scene);
     gpu.set_scene(&scene);
