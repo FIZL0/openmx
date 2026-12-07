@@ -35,10 +35,6 @@ fn a_ride_ending_in_a_wreck_stops_the_pads_rumble() {
     use std::path::Path;
     use std::process::{Command, Stdio};
     use std::time::Duration;
-    if let Err(e) = game_render::disc::Disc::open_configured() {
-        eprintln!("skipped: {e}");
-        return;
-    }
     let mut ff = AttributeSet::<FFEffectCode>::new();
     ff.insert(FFEffectCode::FF_RUMBLE);
     let mut keys = AttributeSet::<KeyCode>::new();
@@ -99,6 +95,10 @@ fn a_ride_ending_in_a_wreck_stops_the_pads_rumble() {
     });
     if !open {
         eprintln!("skipped: the uinput pad's js or event node did not open");
+        return;
+    }
+    if let Err(e) = game_render::disc::Disc::open_configured() {
+        eprintln!("skipped: {e}");
         return;
     }
 
