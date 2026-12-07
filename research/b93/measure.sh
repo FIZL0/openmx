@@ -25,3 +25,16 @@ crowd_low_c 60 12 335 92
 crowd_up_c 140 12 250 60
 crowd_up_in 140 12 250 53
 EOF
+# R82: crowd_up_c's 140 columns at other heights, as red y:sd/mean. up_y is its 140x12 patch moved to
+# start at row y (B93b's "rows y=64 and 68"); rows is one row at a time, across the seat edge.
+strip() {
+  printf '%-12s' "$1"
+  h="$2"
+  shift 2
+  for y in "$@"; do
+    magick "$small" -crop "140x${h}+250+${y}" +repage -format "%[fx:round(255*standard_deviation.r)]/%[fx:round(255*mean.r)]" info:- | { read -r v; printf ' %s:%s' "$y" "$v"; }
+  done
+  echo
+}
+strip up_y 12 52 56 60 64 68
+strip rows 1 60 61 62 63 64 65 66 67 68 69 70 71 72
