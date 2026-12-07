@@ -221,6 +221,10 @@ fn many_models_given_back_come_back_over_frames() {
     assert_eq!(first.uploads, WALLS, "a ride's first frame has no limit");
     let held = gpu.uploaded();
     gpu.give_back_models();
+    // The uploads to make: every model and every texture, one at a time on a machine where each
+    // upload outlasts the frame's budget (T31). Every frame brings at least one back, so the frames
+    // are bound by these, not by how many fit a budget on this machine.
+    let uploads = held.0 + held.2;
 
     let mut frames = 0;
     let mut was = gpu.uploaded();
@@ -238,7 +242,7 @@ fn many_models_given_back_come_back_over_frames() {
         if gpu.uploaded() == held {
             break after;
         }
-        assert!(frames < 2 * WALLS, "still not all back after {frames} frames");
+        assert!(frames < uploads, "still not all back after {frames} frames, {uploads} uploads to make");
     };
     println!("{WALLS} models back over {frames} frames");
     // Once all are back, the next frame has no limit and nothing to upload.
