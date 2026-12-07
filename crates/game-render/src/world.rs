@@ -794,7 +794,8 @@ impl Lighting {
 /// race viewport's far clip plane is that same end (the fog object hands its end to the viewport's
 /// far setter; the human's freeride save state reads near 2.4, far 1000), so nothing past the fog's
 /// end is drawn at all. `Full` draws the whole map from anywhere, with a light
-/// haze past the original's fog end for depth that never hides more than [`HAZE_MAX`] of a colour.
+/// haze past the original's fog end for depth that never hides more than [`HAZE_MAX`] of a colour
+/// (on a map the original's fog already reaches across, that fog itself, B101).
 /// `Far` is the original's fog and far clip with every distance [`FAR_FOG`] times as far: its look,
 /// and a real end the cull can stop at, which a world many maps across needs. `Farther` is the same
 /// [`FARTHER_FOG`] times as far (V95), between `Far` and the whole map. Only the picture changes: nothing here is read by the simulation.
@@ -802,7 +803,8 @@ impl Lighting {
 pub enum Graphics {
     /// The original's look: its fog colour, fog start and end, and its far clip.
     Original,
-    /// No fog and no draw distance: the whole map, everywhere.
+    /// No draw distance: the whole map, everywhere, under a light haze; the original's own fog on
+    /// a map that fits inside it (B101).
     #[default]
     Full,
     /// The original's fog and far clip, [`FAR_FOG`] times as far out.
@@ -915,11 +917,21 @@ impl Graphics {
     ///
     /// `Original` is the disc's: the scene's fog, and the far clip at its end. `Full` reaches past the
     /// whole map and starts its haze where the original's fog ends, at its most `span` further on.
+    /// On a map the original's fog already reaches across (`span` within its end: the supercross
+    /// stadiums, about 1,090 ft across against a fog end of 2,000), its far clip hides nothing, and
+    /// `Full` keeps that fog whole (B101): its haze is part of the stands' look, and without it
+    /// sx24's crowd was a fifth darker and its seat edge brighter than the original's.
     /// `Far` is `Original` with its start, end and reach [`FAR_FOG`] times as far, `Farther` with them
     /// [`FARTHER_FOG`] times.
     pub fn fog(self, light: &Lighting, span: f32) -> Fog {
         match self.multiple() {
             Some(k) => Fog { near: k * light.fog_near, far: k * light.fog_far, max: 1.0, reach: k * light.fog_far },
+            None if span > 0.0 && span <= light.fog_far => Fog {
+                near: light.fog_near,
+                far: light.fog_far,
+                max: 1.0,
+                reach: f32::INFINITY,
+            },
             None => Fog {
                 near: light.fog_far,
                 far: light.fog_far + span.max(1.0),
