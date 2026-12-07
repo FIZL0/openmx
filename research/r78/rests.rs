@@ -11,7 +11,7 @@
 use game_render::disc::Disc;
 use game_render::psg::Model;
 use game_render::rider::{Body, Sex};
-use game_render::skin::{self, slerp};
+use game_render::skin::slerp;
 use game_sim::math::{Mat4, mat4_to_quat};
 use game_sim::rider;
 use game_sim::trick::{Set as Stunts24, Stunts};
@@ -117,7 +117,10 @@ fn r78_the_shells_rests_beside_the_originals() {
     let mut disc = Disc::open_configured().expect("the disc");
     let (mut body, doll) = shell_body(&mut disc);
 
-    let (mut shell, mut unnormalised, mut pose_quat) = (Tally::default(), Tally::default(), Tally::default());
+    let (mut shell, mut unnormalised, mut neither, mut nodes_quat) =
+        (Tally::default(), Tally::default(), Tally::default(), Tally::default());
+    // Actors in wreck mode (`+0x47c == 2`), so the ragdoll's, out of all of them.
+    let (mut wrecked, mut seen) = (0usize, 0usize);
     let mut all: Vec<Q> = Vec::new();
     let (mut unit, mut negative, mut off) = (0usize, 0usize, 0.0f64);
     let mut slerp_ee = None;
@@ -143,22 +146,27 @@ fn r78_the_shells_rests_beside_the_originals() {
                 body.rig.set.pose.rot[node] = theirs[i];
                 body.rig.set.pose.turned[node] = true;
             }
+            seen += 1;
+            wrecked += usize::from(ee.u32_at(a + 0x47c) == 2);
             let posed = body.ragdoll_posed(&doll);
             let locals = body.rig.set.skeleton.locals(&body.rig.set.pose);
+            let nodes = body.rig.set.skeleton.nodes(&body.rig.set.pose);
             if !printed {
-                println!("part: original as stored | Body::ragdoll_posed | the same without normalising");
+                println!("part: original as stored | Body::ragdoll_posed | normalise dropped, w >= 0 kept");
             }
             for (i, &node) in doll.nodes.iter().enumerate() {
                 let q = theirs[i];
                 let ours = lanes(posed.rests[i]);
                 let rows = locals[node].0.map(|r| Vf::new(r[0], r[1], r[2], r[3]));
                 let raw = lanes(mat4_to_quat(&Mat4(rows)));
+                let kept = if raw[3] < 0.0 { raw.map(|v| -v) } else { raw };
                 if !printed {
-                    println!("{i:>2}: {q:?}\n    {ours:?}\n    {raw:?}");
+                    println!("{i:>2}: {q:?}\n    {ours:?}\n    {kept:?}");
                 }
                 shell.add(q, ours);
-                unnormalised.add(q, raw);
-                pose_quat.add(q, body.rig.set.pose.rot[node]);
+                unnormalised.add(q, kept);
+                neither.add(q, raw);
+                nodes_quat.add(q, nodes.rot[node]);
                 let len = q.iter().map(|&v| f64::from(v) * f64::from(v)).sum::<f64>().sqrt();
                 off = off.max((len - 1.0).abs());
                 unit += usize::from((q.iter().map(|v| v * v).sum::<f32>()).sqrt() == 1.0);
@@ -173,9 +181,11 @@ fn r78_the_shells_rests_beside_the_originals() {
     let n = all.len();
     assert!(n > 0, "no rider body actor in any image");
     println!("\n{n} stored rests: {unit} of length exactly 1.0 in f32, {negative} with w < 0, worst |length - 1| {off:e}");
+    println!("{wrecked} of {seen} actors read are in wreck mode");
     shell.line("Body::ragdoll_posed", n);
-    unnormalised.line("without normalising", n);
-    pose_quat.line("the pose's quaternion", n);
+    unnormalised.line("normalise dropped", n);
+    neither.line("normalise and w >= 0 dropped", n);
+    nodes_quat.line("Skeleton::nodes", n);
 
     // The other half: would the shell's own animation write the same quaternion? Its blend is
     // `skin::slerp`, in host f32; the original's is `motion_slerp`, in the PS2's.
@@ -201,5 +211,4 @@ fn r78_the_shells_rests_beside_the_originals() {
         blend.add([0, 4, 8, 12].map(|k| ee.f32_at(out + k)), slerp(t, from, to, true));
     }
     blend.line("skin::slerp vs motion_slerp", samples);
-    let _ = skin::tables();
 }
