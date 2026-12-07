@@ -1,6 +1,6 @@
 # B93: sx24 crowd is speckled in the port, flat in the original
 
-The port's sx24 crowd has more pixel speckle than the PS2 original's. The cause is the original's display set-up, which softens the whole picture. Building that softening in the port is filed as B93b.
+The port's sx24 crowd has more pixel speckle than the PS2 original's. The cause is the original's display set-up, which softens the whole picture. B93b built that softening, B101 fixed the stands' fog and cut-out mips, and B93's check now passes (section "B93 closed: the check on current code").
 
 Context: `journal/2026-12-05-B87a-supercross-stands/`. B87a ruled out seat LOD groups, the `.atm` mips and a PS2 mip-level shader trial.
 
@@ -66,19 +66,31 @@ Context: `journal/2026-12-05-B87a-supercross-stands/`. B87a ruled out seat LOD g
   - It should not check `crowd_up_c` at 10. The blend cannot reach that.
   - The upper seat edge and the darker crowd go to a follow-up, `B101`.
 
+## B93 closed: the check on current code
+
+- B93 was reopened to run its own check after B93b (display blend) and B101 (fog, cut-out mips) landed. No code change in this pass.
+- Port shot on the branch with B101 merged: `target/release/openmx --track sx24 --race --racers 1 --headless --frames 12 --shot X.png --shot-frame 5 --shot-pose 214.013,96.459,162.244,69.879,-18.339,85.000 --size 960x720 --overlay none`. Saved as `port-b93.png` in `/home/rycs/repos/openmx/context/shots/b93/`.
+- Measured with `research/b93/measure.sh`. Mean RGB and sd, original / port before (`port-b94.png`, main before B93b) / port now:
+  - `crowd_low_l`: 60,53,54 sd 3 / 49,45,46 sd 6 / 63,56,57 sd 3.
+  - `crowd_low_c`: 50,43,45 sd 3-4 / 51,46,48 sd 6 / 53,46,48 sd 4.
+  - `crowd_up_in`: 60,54,53 sd 6 / 48,44,43 sd 6-7 / 62,56,55 sd 5.
+  - `crowd_up_c`: 62,54,55 sd 10 / 61,54,57 sd 20 / 66,58,60 sd 12.
+  - Dirt unchanged (e.g. `dirt_mid_l` 86,63,44 / 87,64,46 / 87,64,46).
+- Result: both tiers match in spread (within 1-2) and mean (within 3-4; the port is a little brighter). The before shot shows the bug (sd 6 against 3, upper crowd mean 48 against 60); the shot now shows it gone.
+- Left: `crowd_up_c` sd 12 against 10 is the upper seat edge peak, still about 7% bright (see the B101 journal). Not speckle.
+
 ## Not verified
 
 - The blend was tried on a 640x448 resize of the 960x720 port shot. It was not drawn by the renderer at full size. So B93b's own shots can still differ a little.
-- `crowd_low_l` means differ (60 against 49). The upper tier's means differ too (54 against 44, rows 53-64). Both are still not explained.
+- `crowd_low_l` means differ (60 against 49). The upper tier's means differ too (54 against 44, rows 53-64). B101 explained both (fog); they now match within 3-4.
 - Only sx24 was shot.
+- The port shot was taken headless at 960x720 only; not checked at other sizes, on device or in the web build.
 
 ## Next
 
-- B93b: build the blend as a renderer switch.
-- Re-shoot at the same pose.
-- Check: lower tier sd about 4, `crowd_up_in` about 5-6. Not `crowd_up_c`.
+- Nothing for B93. The seat edge's last ~7% is in the B101 journal's Next.
 
-Next: B93b builds the blend; B101 finds the upper seat edge and the darker crowd.
+Next: none for B93; the seat edge peak is B101's Next.
 
 ## Scripts
 
