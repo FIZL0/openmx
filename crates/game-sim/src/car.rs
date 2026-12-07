@@ -3955,7 +3955,19 @@ impl<W: crate::world::World, N: FnMut(F) -> F> crate::biplane::Dynamics for Amon
     }
     fn preforce(&mut self, i: i32, dt: F) {
         match self.parked(i) {
-            Some(k) => self.listens(k, |c, body, by, world, acos, curve| c.preforce(body, by, world, dt, acos, curve)),
+            // A parked car's tires' sort meets the knockable props too (B111, as a plane's world
+            // has it, B110): which it struck join the car's, woken after the step.
+            Some(k) => {
+                let (knocks, mut struck) = (self.knocks, Vec::new());
+                self.listens(k, |c, body, by, world, acos, curve| {
+                    struck = c.preforce_sorting(body, std::slice::from_mut(by), world, dt, acos, curve, knocks);
+                });
+                for s in struck {
+                    if !self.sorted.contains(&s) {
+                        self.sorted.push(s);
+                    }
+                }
+            }
             None => self.own(|s| s.preforce(0, dt)),
         }
     }
