@@ -215,7 +215,7 @@ Result:
 ## R69: the truck is the split-screen model
 
 - R53 booted two players. In split screen the original builds the monster truck from `monstertruck\anim\monstertruck_ss.psg`, not `monstertruck.psg` (R48, one player).
-- The `_ss` model's tire box is 0.02163 ft smaller in half y and z. That gives R53's inverse inertia. Its bounds centre sits 0.02 ft higher, the same as R53's higher spawn.
+- The `_ss` model's bounds are 0.02163 ft smaller in half y and z (by the numbers, its tire boxes). That gives R53's inverse inertia. Its bounds centre sits 0.02 ft higher, the same as R53's higher spawn.
 - Not a reset or a posed model.
 - The port's shell still loads the plain model in split screen (B106).
 - R53's lone-Sim test in c16_fly still loads the plain model and passes own_inertia false (T32).
