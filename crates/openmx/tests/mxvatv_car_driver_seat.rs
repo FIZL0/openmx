@@ -472,3 +472,51 @@ fn mxvatv_golf_driver_settles_in_the_cart_to_slus_21104s_bones() {
         assert!(w < 0.01, "golf cart driver: tick {t}: bone {k} is {w:.4} ft off SLUS-21104's");
     }
 }
+
+/// F112: SLUS-21104's rider model, `Rider\Anim\mrider.psg` off MX vs. ATV's `MXVSATV.PSR` (sector
+/// 574002, 59927 bytes), copied beside its `mrider.phy`.
+const MXVATV_RIDER_MODEL: &str = "mxvatv-ps2/md37a/mrider.psg";
+
+#[test]
+fn mxvatv_rider_centres_of_mass_are_slus_21104s_mrider_model() {
+    // F112: the 18 centres of mass the golf driver's kit is built with (`car::MXVATV_RIDER_COFG`, read
+    // off MD39a's golf image, each part's body +0x1a0) are SLUS-21104's own rider files' bit for bit:
+    // `mrider.phy`'s `CG` for a `DefaultCG = F` part, and for the rest the bounding centre of the node
+    // of that name in SLUS-21104's `Rider\Anim\mrider.psg` (the model its rider body is built over),
+    // as `Body::ragdoll_rig` reads them off a model. MX Unleashed's thq1 model has other centres.
+    let kit = match Kit::load() {
+        Ok(k) => k,
+        Err(why) => return skip(&why),
+    };
+    let (rider_path, model_path) = (kit.ctx(MXVATV_RIDER_FILE), kit.ctx(MXVATV_RIDER_MODEL));
+    for p in [&rider_path, &model_path] {
+        if !p.exists() {
+            return skip(&format!("{} is not there", p.display()));
+        }
+    }
+    let mut disc = match Disc::open_configured() {
+        Ok(d) => d,
+        Err(why) => return skip(&why),
+    };
+    let mut body = body(&mut disc);
+    let model = game_render::psg::Model::parse(&std::fs::read(&model_path).unwrap()).expect("SLUS-21104's mrider.psg parses");
+    let rider_file = std::fs::read(&rider_path).unwrap();
+    let doll = body.ragdoll_rig(&model, &rider_file).expect("every part names a node");
+    assert_eq!(doll.rig.parts.len(), car::MXVATV_RIDER_COFG.len(), "mrider.phy's part count");
+    for (k, (p, want)) in doll.rig.parts.iter().zip(car::MXVATV_RIDER_COFG).enumerate() {
+        let got = [p.cofg.x(), p.cofg.y(), p.cofg.z()].map(f32::to_bits);
+        assert_eq!(got, want, "part {k}'s centre of mass off SLUS-21104's mrider.psg and mrider.phy is the image's");
+    }
+    // And the kit the game builds over the thq1 body carries them.
+    let thq1 = res(&mut disc, "thq1.res");
+    let thq1_model = game_render::psg::Model::parse(&thq1.read_suffix(&format!("{}.psg", body.geometry())).expect("the body's model")).expect("the model parses");
+    let thq1_doll = body.ragdoll_rig(&thq1_model, &rider_file).expect("every part names a node");
+    let rig = car::mxvatv_rider_rig(thq1_doll.rig.clone());
+    let mut moved = 0.0f32;
+    for ((p, q), t) in rig.parts.iter().zip(&doll.rig.parts).zip(&thq1_doll.rig.parts) {
+        assert_eq!(p.cofg.0.map(f32::to_bits), q.cofg.0.map(f32::to_bits), "the game's kit has SLUS-21104's centres");
+        let d = p.cofg.sub(t.cofg);
+        moved = moved.max((d.x() * d.x() + d.y() * d.y() + d.z() * d.z()).sqrt());
+    }
+    println!("mrider.psg: the 18 centres of mass are the image's bit for bit; thq1's are up to {moved:.3} ft off");
+}
