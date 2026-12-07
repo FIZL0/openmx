@@ -45,6 +45,12 @@ Result: fixed.
   - Another: bike at (494.0, 94.5, 689.4), saved (495.9, 92.7, 715.6), facing (1.0, 0, 0.018).
 - bike+0x1350 equals the saved pose. Card +0x40 is 1.
 
+## Why the aim's point, not the bike's own spot
+
+- The brief says "the bike's own last position". That is the writer's branch for a card without flag 0x800000.
+- Every live sx01 race card has the flag, and the RAM image shows the saved poses ahead of the bikes. So the aim's point is what the original keeps here.
+- The save-and-restore around the bike's frame is needed: without it the bike's own update keeps writing its off-track spot, and the put-back would land off the track.
+
 ## What failed
 
 - The bike addresses from an older note (0x8c9af0 and others) in s282c were AI brain objects, not bikes.
