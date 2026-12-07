@@ -415,7 +415,9 @@ impl Sim {
             return Vec::new();
         }
         let tables = &self.tables.ride;
-        self.parked_cars.iter_mut().map(|p| p.frame(world, dt, &tables.acos, &tables.curve)).collect()
+        // A sleeping car's tires' sort meets the knockable props and wakes them (B108).
+        let props = &mut self.traffic.props;
+        self.parked_cars.iter_mut().map(|p| p.frame_among(world, dt, &tables.acos, &tables.curve, Some(&mut *props))).collect()
     }
 
     /// The parked cars [`Sim::parked_cars_frame`] found at rest put to sleep, after the bikes struck
