@@ -5182,28 +5182,34 @@ impl Laps {
         self.rules.lap.flags & race_flags::OVER_TOLD != 0
     }
 
-    /// **The way back onto the track** for player `player`'s off-track reset (P403): the point of
-    /// the card's aim on the paths ([`RaceCard::aim`], which [`RaceRules::computer_aim`] moves only
-    /// while the rider is on the track, so off it the last aim it had there) and the way the path
-    /// runs from it, its height taken out. A card whose aim names no node goes back to its kept spot;
-    /// none for a player with no card, a card on no path, or a path of no length there.
-    ///
-    /// **The port's own** (see [`crate::rider::Rider::put_back_on`]): the original's race placement
-    /// of a put-back was not traced.
-    pub fn way_back(&self, player: usize) -> Option<(Vf, Vf)> {
-        let e = self.cards.iter().find(|e| e.player == player)?;
-        let mut spot = if e.card.aim.at().is_some() { e.card.aim } else { e.card.lap.kept_spot };
-        spot.at()?;
-        let mut at = e.card.lap.seen.now;
-        if !self.track.spot_point(&mut spot, &mut at) {
-            at = self.track.paths[spot.at()?.0].nodes[spot.at()?.1].points[0];
-        }
-        let mut ahead = Vf::default();
-        if !self.track.path_ahead(spot, &mut ahead) || (ahead.x() == 0.0 && ahead.z() == 0.0) {
-            return None;
-        }
-        Some((at, flat_unit(ahead)))
+    /// **Whether the course keeps player `player`'s put-back pose** (F109): once the race has started,
+    /// a card with [`race_card_flags::COMPUTER_AIM`] (every card of sx01's live race) has its bike's
+    /// saved pose ([`crate::ride::Ride::back`]) written only from what the course tells it
+    /// ([`RaceNotice::Aim`], through [`aim_back`]), never from the bike's own spot. SLUS-20767's saved
+    /// pose writer `FUN_0027e9d0` takes the told position in place of the bike's when the card's
+    /// flag `0x800000` is set (journal/2026-12-06-R81-put-back-gate); the course tells it only while
+    /// the rider is on the track ([`RaceRules::computer_aim`]), so off it the pose is the last one
+    /// kept there.
+    pub fn keeps_back(&self, player: usize) -> bool {
+        self.rules.lap.flags & 1 != 0 && self.card(player).is_some_and(|c| c.flags & race_card_flags::COMPUTER_AIM != 0)
     }
+}
+
+/// **The put-back pose the course's aim keeps** (F109): SLUS-20767's `FUN_0027e9d0` on a card with
+/// the computer aim, handed the aim's `point` and its way `ahead`. The put-back record's clearance
+/// test ([`crate::ride::clearance`], `FUN_0027e530`) sets the point on the ground there; a spot it
+/// refuses, or ground steeper than up.y 0.8, keeps nothing (`None`). The pose is that spot, the way
+/// with its height zeroed and made unit, and the ground's normal. The original lifts the spot along
+/// the old up by the bike's `+0x13a0`, which only its constructor writes, with 0 (R81), so no lift
+/// is added; and it skips the overhead test it runs on the bike's own spot. The world must keep the
+/// spot ([`crate::world::World::keeps`]), as for the bike's own record.
+pub(crate) fn aim_back(point: Vf, ahead: Vf, world: &mut dyn crate::world::World, curve: &crate::camera::CurveTable,
+                       cache: &mut Option<Box<crate::back_search::Cache>>) -> Option<crate::ride::Back> {
+    let (spot, normal, clear) = crate::ride::clearance(point, ahead, world, curve, cache);
+    if !clear || !(F(normal.y()) > F(0.8)) || !world.keeps(spot) {
+        return None;
+    }
+    Some(crate::ride::Back { at: spot, facing: crate::ride::flat_unit(ahead), up: normal })
 }
 
 // --- the rider's statistics tracker (S319) -----------------------------------------------------------
