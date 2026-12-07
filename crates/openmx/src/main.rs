@@ -2706,6 +2706,8 @@ include!("main/world_pass.rs");
 
 include!("main/split_contact_tests.rs");
 
+include!("main/parked_car_props_tests.rs");
+
 include!("main/args.rs");
 
 include!("main/frame_timing.rs");
