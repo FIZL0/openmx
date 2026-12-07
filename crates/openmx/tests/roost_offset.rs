@@ -253,14 +253,14 @@ fn the_roost_is_drawn_off_the_blended_tire() {
     }
 }
 
-/// B98: riding straight, the roost leans to the bike's right (+x), and that is the original's own
-/// lean. The emitter sits on the tire's middle (the node's x within a few hundredths of a foot of
-/// the original's) and a straight ride's side load throws nothing sideways, but the disc's
-/// `.emt` gives the spray a sideways noise of −1 to +3 ft/s, and the original's emitter draws its
-/// noise between the two bounds, so the particles leave at +1 ft/s sideways on average. The port
-/// draws the same: the roost's mean sideways velocity is the bounds' middle.
+/// B98: riding straight, the roost stays centred behind the tire. The emitter sits on the tire's
+/// middle (the node's x within a few hundredths of a foot of the original's) and a straight ride's
+/// side load throws nothing sideways. The disc's `.emt` gives the spray a sideways noise of −1 to
+/// +3 ft/s, which the original draws as it is and so leans the roost to the bike's right; the port
+/// centres that span on the tire (a person's choice), so the particles leave with no sideways speed
+/// on average and their middle stays on the tire.
 #[test]
-fn a_straight_roost_leans_as_the_originals_file_says() {
+fn a_straight_roost_stays_centred_behind_the_tire() {
     let Some(mut disc) = disc() else { return };
     let mut fx = fx(&mut disc);
     let (mut c, r) = chassis_and_rider(&mut disc);
@@ -281,6 +281,6 @@ fn a_straight_roost_leans_as_the_originals_file_says() {
     // Off the tire: the node's own x in the bike's frame.
     let side = mean(&|p| local(place, p.at).x) - at.x;
     eprintln!("{} roost particles: mean sideways {side_speed:.3} ft/s, {side:.3} ft off the tire", made.len());
-    assert!((side_speed - (lo.x + hi.x) / 2.0).abs() < 0.25, "mean sideways speed {side_speed}");
-    assert!(side > 0.1, "the roost is {side} ft to the side");
+    assert!(side_speed.abs() < 0.25, "mean sideways speed {side_speed}");
+    assert!(side.abs() < 0.05, "the roost is {side} ft to the side of the tire");
 }

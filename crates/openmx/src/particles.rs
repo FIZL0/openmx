@@ -74,7 +74,8 @@
 //! * **Spray** (the bike's `Tire Dirt Spray`s and `Tire Chunks`, P74): on its node and its tire. While
 //!   the throttle is open, the clutch out and the tire spinning — or its side force is past
 //!   `SideForceThreshold` either way — it throws: its velocity's x is `−SideForceScale × side`, the
-//!   noise's x bounds widen by half of that each way, the noise's y bounds rise by
+//!   noise's x bounds are centred on the tire (B98: the original keeps the file's lean) and widen by
+//!   half of that each way, the noise's y bounds rise by
 //!   `f × Min/MaxVelocityNoiseYScale` and its rate is the file's times `1 + ½f`, with
 //!   `f = 1 − (speed + 1) × VelocityNoiseYRamp` held to `0..1`; and a quarter-second clock is wound.
 //!   Otherwise the clock runs down, and while it has time left the emitter runs on at the file's rate
@@ -914,7 +915,11 @@ impl SprayKeys {
         emt.velocity.x = vx;
         let f = (1.0 - (speed + 1.0) * self.ramp).clamp(0.0, 1.0);
         let (lo, hi) = base.noise;
-        emt.noise = (v3(lo.x - vx.abs() * 0.5, lo.y + f * self.min_y, lo.z), v3(hi.x + vx.abs() * 0.5, hi.y + f * self.max_y, hi.z));
+        // B98: the sideways span is centred on the tire. The disc's dirt sprays say −1..3 ft/s, which
+        // the original draws as it is, leaning the roost to the bike's right riding straight; the
+        // port keeps the span's width and drops its lean (a person's choice).
+        let half = (hi.x - lo.x) * 0.5 + vx.abs() * 0.5;
+        emt.noise = (v3(-half, lo.y + f * self.min_y, lo.z), v3(half, hi.y + f * self.max_y, hi.z));
         emt.rate = (base.rate.0 + base.rate.0 * f * 0.5, base.rate.1 + base.rate.1 * f * 0.5);
     }
 }
