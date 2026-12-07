@@ -28,6 +28,8 @@ Mean grey of 640x448 rows 62-75, cols 250-390, at the `research/b87/pose.py` sta
   - Rows 64, 68 and 69 still +4.
 - Port after both steps: 54 53 53 53 53 55 58 62 65 70 78 86 92 94
   - Worst is +3, at rows 64, 68 and 69.
+- The brief's numbers (54,67,72,80,88 against 51,63,68,77,85) are the 4th and 9th-12th of these, rows 65 and 70-73 here. Those now read 53,65,70,78,86: +2,+2,+2,+1,+1.
+- The offset B93 noted on the seats and crowd is this same even +2-3 on all models. The round-down moves the crowd patches toward the original too (below).
 
 Per-row RGB showed an even +2 to +3 on all three channels. It was not one colour.
 
