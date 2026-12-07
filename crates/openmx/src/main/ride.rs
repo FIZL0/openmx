@@ -2257,7 +2257,17 @@ async fn ride(mut args: Args, shell: Option<&mut Shell>) -> Result<Leave, String
         Some(shell) => (&mut shell.window, &mut shell.seats, Some(&mut shell.front)),
         None => {
             own = match args.headless {
-                true => (None, None),
+                // T27: but a pad named with `--pad` is opened all the same, and read once so it holds
+                // its `--pads` seat from the first tick even under a tape (which reads no seats), so
+                // a headless ride can rumble it (tests/ride_end_rumble.rs).
+                true => (
+                    None,
+                    args.pad.as_deref().map(|p| {
+                        let mut seats = open_seats(&args, Some(p), args.wiring.clone());
+                        seats.frame(&|_| false);
+                        seats
+                    }),
+                ),
                 false => (
                     Some(Screen::open(args.renderer, &args.display, args.size, args.scale, "openmx — freeride")?),
                     Some(open_seats(&args, args.pad.as_deref(), args.wiring.clone())),
