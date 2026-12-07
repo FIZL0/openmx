@@ -12,6 +12,10 @@
 //!   speed with the wheel swept left and right; the driver's pelvis stays in its box and its wrists
 //!   and ankles by the wheel and the floor. No image of SLUS-21104's holds a moving golf cart's
 //!   driver, so this is the port's own behaviour, not a proof against the original's bones.
+//! - `..._rides_on_slus_21104s_mrider_phy_in_the_shell` (F111): openmx-mods' import-atv copies the
+//!   disc's `Rider\Anim\mrider.phy` into the `mxvatv_cars` pack; a headless free09 golf cart ride
+//!   on that pack says its driver rides on it, not on MX Unleashed's. It skips with no disc and
+//!   with no such pack in this checkout's `mods/machines/`.
 
 use game_render::car;
 use game_render::disc::{Disc, Res};
@@ -238,4 +242,50 @@ fn mxvatv_golf_driver_stays_in_the_seat_on_a_moving_steering_cart() {
     // Measured: 0.001 ft and 0.371 ft; the image at rest has its wrists up to 0.33 ft off.
     assert!(worst_pelvis < 0.05, "the pelvis left its box by {worst_pelvis} ft");
     assert!(worst_limb < 0.45, "a wrist or ankle is {worst_limb} ft off its hold");
+}
+
+/// **The golf cart's driver rides on SLUS-21104's own `mrider.phy` in the shell** (F111): with an
+/// `mxvatv_cars` pack that carries `Rider/Anim/mrider.phy` (openmx-mods' import-atv since F111) in
+/// this checkout's `mods/machines/`, a headless free09 ride switched into the golf cart says its
+/// driver is built off that file. Where the context has MD37a's copy off the disc, the pack's is
+/// the same bytes.
+#[test]
+fn mxvatv_golf_driver_rides_on_slus_21104s_mrider_phy_in_the_shell() {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let pack = root.join("mods/machines/mxvatv_cars");
+    let phy = pack.join("Rider/Anim/mrider.phy");
+    if !pack.join("mod.json").is_file() {
+        return skip("no mods/machines/mxvatv_cars (openmx-mods' import-atv cars makes it)");
+    }
+    if !phy.is_file() {
+        return skip("the mxvatv_cars pack has no Rider/Anim/mrider.phy (built before openmx-mods' F111)");
+    }
+    if let Err(why) = Disc::open_configured() {
+        return skip(&why);
+    }
+    if let Some(md37a) = Kit::load().ok().map(|k| k.ctx("mxvatv-ps2/md37a/mrider.phy")).filter(|p| p.exists()) {
+        assert!(std::fs::read(&phy).unwrap() == std::fs::read(&md37a).unwrap(), "the pack's mrider.phy is not SLUS-21104's ({})", md37a.display());
+    }
+    // Idle sticks, Cross held (the gas), switched into the golf cart at tick 30.
+    let report = format!("0079ffbf7f7f7f7f000000000000ff{}", "00".repeat(17));
+    let mut tape = String::from("# game-sim pad tape: 90 frames\nformat 1\ntape F111 golf cart\n");
+    for _ in 0..90 {
+        tape += &format!("frame 0x3d08850a 0x{report} -\n");
+    }
+    tape += "switch 30 mxvatv_car\n";
+    let dir = std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join("f111-golf-driver");
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("golf.tape");
+    std::fs::write(&path, tape).unwrap();
+    let out = std::process::Command::new(env!("CARGO_BIN_EXE_openmx"))
+        .current_dir(&root)
+        .args(["--headless", "--track", "free09", "--frames", "90", "--steady-clock", "--mods", "mods", "--mxvatv-car", "golfcart"])
+        .args(["--play", path.to_str().unwrap()])
+        .output()
+        .expect("the shell runs");
+    let said = String::from_utf8_lossy(&out.stdout).to_string();
+    assert!(out.status.success(), "the shell failed: {}\n{said}", String::from_utf8_lossy(&out.stderr));
+    let line = said.lines().find(|l| l.starts_with("mxvatv golf cart: ")).unwrap_or_else(|| panic!("no golf cart driver line:\n{said}"));
+    println!("{line}");
+    assert!(line.ends_with("on SLUS-21104's mrider.phy off mxvatv_cars"), "{line}");
 }
