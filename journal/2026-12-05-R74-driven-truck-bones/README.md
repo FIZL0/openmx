@@ -21,6 +21,14 @@ result: fixed
 
 - Nothing new. The walk-up route was not needed.
 
+## 12-06: shipped
+
+- The person answered "Ship them" to the held change. It was held because research tasks change no product.
+- The two earlier commits from wip/R74 (the test and the research/b71/boot.py note) were cherry-picked unchanged onto task/R74. Nothing on main had touched those files since.
+- `cargo test -p openmx --test car_driver_seat` passes 4/4 on this branch.
+  - The driven-truck image was present, so nothing was skipped.
+  - 22 bones found at 0x6280a0, phase 0.5, root (0.25, 4.25, 0.5).
+
 ## Not verified
 
 - Whether the walk-up prompt works with the truck once the flag is set (only the pause item was used).
