@@ -73,6 +73,8 @@ pub struct Ground<'a> {
     pub pages: Option<Pages>,
     /// A supercross stadium (`sx01`..), whose pages the original draws unlit (B94).
     pub stadium: bool,
+    /// A national (`nat01`..), whose pages the original draws unlit too (B107, measured in R80).
+    pub national: bool,
 }
 
 impl<'a> Ground<'a> {
@@ -97,6 +99,7 @@ impl<'a> Ground<'a> {
             paint: None,
             pages: None,
             stadium: false,
+            national: false,
         }
     }
 
@@ -108,6 +111,7 @@ impl<'a> Ground<'a> {
         self.paint = paint.splat;
         self.pages = paint.pages;
         self.stadium = track.to_ascii_lowercase().starts_with("sx");
+        self.national = track.to_ascii_lowercase().starts_with("nat");
         self
     }
 

@@ -2886,7 +2886,8 @@ async fn ride(mut args: Args, shell: Option<&mut Shell>) -> Result<Leave, String
             r.loose_props(d.index as u32, &world_loose(&world_props, d.index, &d.props));
         }
         r.set_sky(sky.as_ref());
-        r.pages_unlit = world_mod.is_none() && ground.stadium;
+        // The disc's nationals only (B107): a mod track named `nat..` stays lit.
+        r.pages_unlit = world_mod.is_none() && (ground.stadium || (modded.is_none() && ground.national));
         r.set_ground_painted(&chunks, paint, ground::DIRT)?;
         r.set_wrap(None);
         r.set_prop_fade(None);
