@@ -50,6 +50,8 @@ use std::sync::Arc;
 
 #[path = "c16_fly/r53_doll.rs"]
 mod r53_doll;
+#[path = "c16_fly/r53_frame.rs"]
+mod r53_frame;
 
 /// The capture of the tape's playback (watch/c16-fly.toml).
 const CAPTURE: &str = "capture/c16/fly.csv";
@@ -2487,8 +2489,8 @@ fn r53_capture() -> Option<Rows> {
     let path = ctx(R53_CAPTURE)?;
     let file = std::io::BufReader::new(File::open(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display())));
     let keep = |c: &str| {
-        ["dt", "truck_awake", "truck_contacts", "truck_contact0_kind", "truck_contact0_other", "truck_object", "wreck_object", "p2_reason"].contains(&c)
-            || ["plane_pos.", "truck_pos.", "truck_vel.", "wreck_pos.", "wreck_vel."].iter().any(|p| c.starts_with(p))
+        ["dt", "rng_state", "truck_awake", "truck_contacts", "truck_contact0_kind", "truck_contact0_other", "truck_object", "wreck_object", "p2_reason"].contains(&c)
+            || ["plane_pos.", "truck_pos.","truck_vel.", "wreck_pos.", "wreck_vel."].iter().any(|p| c.starts_with(p))
     };
     let cap = game_sim::replay::two_p::read(file, keep).unwrap_or_else(|e| panic!("{}: {e:?}", path.display()));
     Some(Rows { first: cap.frames[0], cols: cap.columns.clone(), rows: cap.rows })
@@ -2987,9 +2989,11 @@ fn r53_bones_beside_the_original() {
 /// wreck body's velocity stays on the capture's within 1e-3 ft/s on every row 389..=433, and the
 /// truck's through 426, yet nothing wakes the truck after row 410 (no enable `0x398c50`) and its
 /// velocity holds still 427..=433, where the capture's changes on 427, 429, 431 and 433. So the
-/// node update replayed alone does not move the truck there: either other code in the frame does,
-/// or the replay's P2 bones (the capture has no bone columns to check them by) are not the
-/// capture's by then (R76). The Sim sleeping there ([`R53_PARTS`]) follows this replay.
+/// node update replayed alone does not move the truck there. R76 found why
+/// ([`r53_the_original_frame_wakes_the_truck_on_427`]): a P2 bone's sphere strikes the truck in
+/// this very node update, but only with the original's generator draws (the frame's emitter and
+/// rider animation), which this replay has not run. The Sim sleeping there ([`R53_PARTS`])
+/// follows this replay.
 #[test]
 fn r53_the_originals_node_update_leaves_the_truck_asleep_on_427() {
     const NODE_UPDATE: u32 = 0x0026_f800;
@@ -3037,4 +3041,82 @@ fn r53_the_originals_node_update_leaves_the_truck_asleep_on_427() {
         }
     }
     assert_eq!(stills, [427, 429, 431, 433], "the replay's truck holds still where the capture's moves");
+}
+
+/// Where the replay hands the original its generator back (R76): the capture's `rng_state` of row 400.
+const R53_SEED_AT: u32 = 401;
+/// The truck's body wrapper (the enable's argument), and the call in `collide_against_search`
+/// (`0x11a9d0`) that reaches the struck object's listener `physics_object_struck` (`0x15ad40`).
+const R53_TRUCK_WRAPPER: u32 = 0x0133_a020;
+const R53_COLLIDE_CALL: u32 = 0x0011_accc;
+
+/// **What moves the original's truck on row 427 is P2's ragdoll** (R76): a bone's sphere collider
+/// (class 5, vtable `0x451cd0`) strikes the truck's mesh in the node update's collision pass
+/// (`0x26f800` → `0x2708a0` → `0x11a9d0`, which calls the truck's listener `0x15ad40`; its enable
+/// is `0x15b790`). The node update replayed alone (above) misses it, since its generator has gone
+/// astray: the frame's particle emitter (`0x150540`) and the riders' animation pick (`0x248a70`)
+/// draw `rand`, and the original's draws on rows 350..=400 come from further code the replay does
+/// not run. Replaying the whole frame ([`r53_frame::whole_frame`], the root's simulate slot
+/// between the device update and the second marker) from `r53-348.ram`, with the generator put
+/// back to the capture's before row 401, wakes the truck on 427 and matches its velocity on every
+/// row to 433, exactly on 427, 429, 431 and 433.
+#[test]
+fn r53_the_original_frame_wakes_the_truck_on_427() {
+    let Some(cap) = r53_capture() else { return };
+    let Some(mut ee) = r53_image() else { return };
+    let truck = ee.u32_at(R53_TRUCK + 0x160);
+    let mut clock = f64::from(ee.u32_at(addr("wall_ticks").unwrap())) * 100.0;
+    let events = std::rc::Rc::new(std::cell::RefCell::new(Vec::<String>::new()));
+    {
+        let ev = events.clone();
+        let at = 0x0015_ad40u32;
+        ee.hooks.insert(
+            at,
+            Box::new(move |ee: &mut Ee| {
+                let (args, ra, sp, stack) = ([ee.r(4), ee.r(5), ee.r(6)], ee.r(31), ee.r(29), ee.stack);
+                ev.borrow_mut().push(format!("{:#x}<-{ra:#x}", args[0]));
+                ee.stack = (sp as u32 - 0x40) & !0xf;
+                ee.call(at, &args, &[], 100_000_000);
+                (ee.stack, ee.pc) = (stack, at);
+                ee.set(29, sp);
+                ee.set(31, ra);
+            }),
+        );
+    }
+    let mut strikes = Vec::new();
+    let mut moved = Vec::new();
+    for f in R53_FROM + 1..=433 {
+        events.borrow_mut().clear();
+        if f == R53_SEED_AT {
+            // The original's draws on rows 350..=400 come from code the replay does not run
+            // (the capture's own draws are more); the row before 401 gives its generator back.
+            let s = cap.text(f - 1, "rng_state").parse::<u64>().unwrap();
+            ee.set_u32(0x0042_3b30, s as u32);
+            ee.set_u32(0x0042_3b34, (s >> 32) as u32);
+        }
+        let before = quad(&ee, truck + 0x70);
+        r53_frame::whole_frame(&mut ee, f, cap.f(f, "dt"), &mut clock);
+        if f < R53_SEED_AT {
+            continue;
+        }
+        let v = quad(&ee, truck + 0x70);
+        let want = r53_row(&cap, f, "truck_vel");
+        if [427, 429, 431, 433].contains(&f) {
+            assert_eq!(three(v), three(want), "row {f}: truck_vel {:?} vs the capture's {:?}", v.0, want.0);
+        } else {
+            assert!((0..3).all(|i| (v.0[i] - want.0[i]).abs() < 1e-5), "row {f}: truck_vel {:?} vs the capture's {:?}", v.0, want.0);
+        }
+        if f >= 427 && three(v) != three(before) {
+            moved.push(f);
+        }
+        for e in events.borrow().iter() {
+            strikes.push((f, e.clone()));
+        }
+    }
+    for f in [427, 429, 431, 433] {
+        assert!(moved.contains(&f), "row {f}: the replay's truck did not move");
+    }
+    let hit = format!("{R53_TRUCK_WRAPPER:#x}<-{R53_COLLIDE_CALL:#x}");
+    let rows: Vec<u32> = strikes.iter().filter(|(f, e)| *e == hit && *f >= 420).map(|(f, _)| *f).collect();
+    assert!(rows.contains(&427), "the collision pass strikes the truck's listener on 427: {rows:?}");
 }
