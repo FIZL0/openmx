@@ -1,10 +1,10 @@
 # B110: an awake parked car in a plane's world meets the props in its tires' sort
 
-An awake parked car stepped in a lone plane's world now has the knockable props in its tires'
-sort, and the plane's frame wakes each prop the sort struck, as the ground lane does since B108.
+An awake parked car stepped in a plane's world (one plane alone, or split screen's two planes
+together) now has the knockable props in its tires' sort. The plane's frame wakes each prop the sort
+struck, as the ground lane does since B108.
 
-Next: the same for a parked car in two planes' joint world and in a driven car's world (both still
-sort with no props; filed as a follow-up).
+Next: the same in a driven car's world (B111).
 
 ## What I did
 
@@ -22,6 +22,12 @@ sort with no props; filed as a follow-up).
     `own` of `posed`, no seam copies). Its car preforce uses `preforce_sorting` and collects the
     struck ones. After the step and `set.pushed`, each one is woken with `PropSet::struck`.
 - After: the new test passes, and so do B108's four tests and B102's two (`after.txt`).
+- The spec review pointed out that two planes flying together (`frames_together`) still gave the
+  car no props. I fixed that the same way in `Together`, using `own` (the props at their own
+  places), and added `an_awake_parked_truck_in_two_planes_world_wakes_a_prop_under_it`.
+  - Before: with the previous commit's `flight.rs`, the lone-plane test passed and the two-planes
+    test failed with "the awake truck's sort in two planes' world wakes its prop (0, 0)".
+  - After: both tests pass, and so do B102's two.
 
 ## Choices
 
@@ -34,6 +40,6 @@ sort with no props; filed as a follow-up).
 
 - A parked car near a wrapping world's seam: it does not see the props across the seam in its sort.
   The ground lane (B108) has the same limit. No test covers it.
-- Two planes' world (`frames_together`) and the driven car's world (`AmongCars`): these still sort
-  with no props. That is outside this task's check, so I filed it as a follow-up.
+- The driven car's world (`AmongCars`) still sorts with no props. That is not a plane's world, so
+  it is filed as B111.
 - The full gate runs in `done`.
