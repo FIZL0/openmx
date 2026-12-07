@@ -2381,7 +2381,7 @@ impl Machine {
         noise: &mut impl FnMut(F) -> F,
     ) {
         let physics = crate::biplane::World { iterations: 1, rate: F(115.0) };
-        physics.step(dt, &mut Stepping { m: self, car, world, acos, curve, noise, struck: None, met: None, props: &mut [], knocks: &[] });
+        physics.step(dt, &mut Stepping { m: self, car, world, acos, curve, noise, struck: None, met: None, props: &mut [], knocks: &[], sorted: &mut Vec::new() });
     }
 
     /// Once a frame before the substeps: the controls, the centre of mass's travel, and the probes.
@@ -2782,6 +2782,9 @@ struct Stepping<'a, W, N> {
     props: &'a mut [crate::prop_contact::Pushed],
     /// The knockable props' meshes, in its tires' sort as in its search (S335).
     knocks: &'a [crate::flight_search::Knock<'a>],
+    /// Which of `knocks` its tires' sort struck (B108), each once in the order struck: the props
+    /// whose listeners the original's sort calls, for its step to wake.
+    sorted: &'a mut Vec<usize>,
 }
 
 impl<W: crate::world::World, N: FnMut(F) -> F> crate::biplane::Dynamics for Stepping<'_, W, N> {
@@ -2792,8 +2795,14 @@ impl<W: crate::world::World, N: FnMut(F) -> F> crate::biplane::Dynamics for Step
         match &mut self.struck {
             None => self.m.preforce(self.car, self.world, dt, self.curve),
             Some((c, _)) => {
-                let knocks = self.knocks;
-                self.m.preforce_with(self.car, self.world, dt, self.curve, |m, world| m.sort_contacts_knocking(self.car, c, world, knocks))
+                let (knocks, sorted) = (self.knocks, &mut *self.sorted);
+                self.m.preforce_with(self.car, self.world, dt, self.curve, |m, world| {
+                    for k in m.sort_contacts_struck(self.car, c, world, knocks) {
+                        if !sorted.contains(&k) {
+                            sorted.push(k);
+                        }
+                    }
+                })
             }
         }
     }
@@ -3452,12 +3461,29 @@ impl Parked {
     /// it to sleep after the riders' frames ([`Parked::sleep`]), so a wreck bike that strikes it in
     /// the same frame does not keep it awake (S486).
     pub fn frame(&mut self, world: &mut dyn crate::world::World, dt: F, acos: &AcosTable, curve: &CurveTable) -> bool {
+        self.frame_among(world, dt, acos, curve, None)
+    }
+
+    /// [`Parked::frame`] with the knockable props of `props` in its tires' sort (B108): asleep in its
+    /// preforce ([`Parked::preforce_asleep_among`]), awake in its step's
+    /// ([`Machine::step_struck_sorting`]).
+    pub fn frame_among(
+        &mut self,
+        world: &mut dyn crate::world::World,
+        dt: F,
+        acos: &AcosTable,
+        curve: &CurveTable,
+        props: Option<&mut crate::prop_set::PropSet>,
+    ) -> bool {
         if !self.awake() {
-            self.preforce_asleep(world, dt, curve);
+            self.preforce_asleep_among(world, dt, curve, props);
             return false;
         }
         let Parked { car, machine, collision, .. } = self;
-        machine.step_struck(car, &mut Through(world), collision, dt, acos, curve, &mut |_| F::ZERO);
+        match props.filter(|set| !set.is_empty()) {
+            Some(set) => machine.step_struck_sorting(car, &mut Through(world), collision, dt, acos, curve, &mut |_| F::ZERO, set),
+            None => machine.step_struck(car, &mut Through(world), collision, dt, acos, curve, &mut |_| F::ZERO),
+        }
         machine.at_rest(car)
     }
 
@@ -3488,6 +3514,21 @@ impl Parked {
     pub fn preforce_asleep(&mut self, world: &mut dyn crate::world::World, dt: F, curve: &CurveTable) {
         let Parked { car, machine, collision, .. } = self;
         machine.preforce_with(car, &mut Through(world), dt, curve, |m, world| m.sort_contacts(car, collision, world));
+    }
+
+    /// [`Parked::preforce_asleep`] with the knockable props of `props` in its tires' sort (B108,
+    /// [`Machine::sort_contacts_waking`]): a prop under a sort ray takes its tire's contact, and a
+    /// sleeping one is woken, as R83's run of the original's sort on the sleeping truck has it.
+    pub fn preforce_asleep_among(
+        &mut self,
+        world: &mut dyn crate::world::World,
+        dt: F,
+        curve: &CurveTable,
+        props: Option<&mut crate::prop_set::PropSet>,
+    ) {
+        let Some(set) = props else { return self.preforce_asleep(world, dt, curve) };
+        let Parked { car, machine, collision, .. } = self;
+        machine.preforce_with(car, &mut Through(world), dt, curve, |m, world| m.sort_contacts_waking(car, collision, world, set));
     }
 
     /// Its hull as the riders' bikes meet it, awake or asleep ([`Machine::hull`]), for seat `seat`.
@@ -3714,6 +3755,7 @@ impl InPlane {
                 met: None,
                 props: &mut others,
                 knocks: &[],
+                sorted: &mut Vec::new(),
             };
             call(&mut s);
         });
@@ -3820,6 +3862,8 @@ struct AmongCars<'a, W, N> {
     met: Option<&'a mut crate::flight::Met>,
     props: &'a mut [crate::prop_contact::Pushed],
     knocks: &'a [crate::flight_search::Knock<'a>],
+    /// Which of `knocks` the car's tires' sort struck (B108, [`Stepping`]'s).
+    sorted: &'a mut Vec<usize>,
     cars: &'a mut [InPlane],
     live: Vec<usize>,
     at: usize,
@@ -3839,6 +3883,7 @@ impl<W: crate::world::World, N: FnMut(F) -> F> AmongCars<'_, W, N> {
             met: self.met.as_deref_mut(),
             props: &mut *self.props,
             knocks: self.knocks,
+            sorted: &mut *self.sorted,
         };
         call(&mut s);
     }
@@ -4091,11 +4136,56 @@ impl Machine {
         car: &Car,
         world: &mut impl crate::world::World,
         collision: &mut Collision,
+        met: Option<&mut crate::flight::Met>,
+        dt: F,
+        acos: &AcosTable,
+        curve: &CurveTable,
+        noise: &mut impl FnMut(F) -> F,
+    ) {
+        self.step_met_sorting(car, world, collision, met, dt, acos, curve, noise, &[], &mut Vec::new());
+    }
+
+    /// **[`Machine::step_struck`] with the knockable props of `set` in its tires' sort alone** (B108):
+    /// a woken parked car's frame, whose search meets no props but whose preforce runs the original's
+    /// sort (0x00397120), which meets them and wakes each one it struck
+    /// ([`Machine::sort_contacts_waking`]). They are woken after its step.
+    #[allow(clippy::too_many_arguments)]
+    pub fn step_struck_sorting(
+        &mut self,
+        car: &Car,
+        world: &mut impl crate::world::World,
+        collision: &mut Collision,
+        dt: F,
+        acos: &AcosTable,
+        curve: &CurveTable,
+        noise: &mut impl FnMut(F) -> F,
+        set: &mut crate::prop_set::PropSet,
+    ) {
+        let shapes = std::sync::Arc::clone(&set.shapes);
+        let posed = crate::flight::knocks(set, &shapes);
+        let knocks: Vec<crate::flight_search::Knock<'_>> = posed.iter().map(|p| p.knock).collect();
+        let mut sorted = Vec::new();
+        self.step_met_sorting(car, world, collision, None, dt, acos, curve, noise, &knocks, &mut sorted);
+        for k in sorted {
+            set.struck(posed[k].collection, posed[k].object);
+        }
+    }
+
+    /// [`Machine::step_met`] with `knocks` in its tires' sort alone, `sorted` taking which of them it
+    /// struck (B108).
+    #[allow(clippy::too_many_arguments)]
+    fn step_met_sorting(
+        &mut self,
+        car: &Car,
+        world: &mut impl crate::world::World,
+        collision: &mut Collision,
         mut met: Option<&mut crate::flight::Met>,
         dt: F,
         acos: &AcosTable,
         curve: &CurveTable,
         noise: &mut impl FnMut(F) -> F,
+        knocks: &[crate::flight_search::Knock<'_>],
+        sorted: &mut Vec<usize>,
     ) {
         let movers = match met.as_deref_mut().filter(|m| strikes_bikes(m)) {
             Some(m) => search_met(collision, &mut self.body, &mut *world, dt, &[], m).0,
@@ -4106,7 +4196,7 @@ impl Machine {
         }
         self.touching = collision.record.touching;
         let physics = crate::biplane::World { iterations: 1, rate: F(115.0) };
-        physics.step(dt, &mut Stepping { m: self, car, world, acos, curve, noise, struck: Some((collision, &movers)), met, props: &mut [], knocks: &[] });
+        physics.step(dt, &mut Stepping { m: self, car, world, acos, curve, noise, struck: Some((collision, &movers)), met, props: &mut [], knocks, sorted });
         collision.record.search_ground = self.searches_terrain(world);
     }
 
@@ -4238,22 +4328,41 @@ impl Machine {
         let live: Vec<usize> = cars.iter().enumerate().filter(|(_, c)| c.stepped).map(|(k, _)| k).collect();
         self.touching = collision.record.touching;
         let physics = crate::biplane::World { iterations: 1, rate: F(115.0) };
+        let mut sorted = Vec::new();
         if live.is_empty() {
             let met = met.as_deref_mut();
             physics.step(
                 dt,
-                &mut Stepping { m: self, car, world, acos, curve, noise, struck: Some((collision, &movers)), met, props: &mut bodies, knocks: &knocks },
+                &mut Stepping {
+                    m: self,
+                    car,
+                    world,
+                    acos,
+                    curve,
+                    noise,
+                    struck: Some((collision, &movers)),
+                    met,
+                    props: &mut bodies,
+                    knocks: &knocks,
+                    sorted: &mut sorted,
+                },
             );
         } else {
             let met = met.as_deref_mut();
             let props = &mut bodies;
-            physics.step(dt, &mut AmongCars { m: self, car, world, acos, curve, noise, collision, movers: &movers, met, props, knocks: &knocks, cars: &mut cars, live, at });
+            let sorted = &mut sorted;
+            physics.step(dt, &mut AmongCars { m: self, car, world, acos, curve, noise, collision, movers: &movers, met, props, knocks: &knocks, sorted, cars: &mut cars, live, at });
+        }
+        // Each prop its tires' sort struck is woken, in the order struck (B108): the original's sort
+        // calls the struck object's listeners on every hit.
+        for k in sorted {
+            props.set.struck(posed[k].collection, posed[k].object);
         }
         collision.record.search_ground = self.searches_terrain(world);
         // A car asleep and not stepped still probes its ground (B102, as a plane's lane has it:
-        // [`Parked::preforce_asleep`]).
+        // [`Parked::preforce_asleep`]), the props in its tires' sort (B108).
         for c in cars.iter_mut().filter(|c| !c.stepped && !c.parked.awake()) {
-            c.parked.preforce_asleep(&mut *world, dt, curve);
+            c.parked.preforce_asleep_among(&mut *world, dt, curve, Some(&mut *props.set));
         }
         // What its resolve did to the parked cars' bodies, where each really is (S499).
         for (c, b) in cars.iter_mut().zip(&bodies[at..]) {
@@ -4619,6 +4728,44 @@ impl Machine {
         world: &mut impl crate::world::World,
         knocks: &[crate::flight_search::Knock<'_>],
     ) {
+        self.sort_contacts_struck(car, collision, world, knocks);
+    }
+
+    /// **[`Machine::sort_contacts_waking`] with the props of `set`** (B108): R83's run of the
+    /// original's sort (0x00397120) on recording2's parked truck, asleep, meets every knockable prop
+    /// in its list as it meets a scenery mesh, and calls the struck prop's listeners, which wake a
+    /// sleeping one. Each prop of `set` with a collidable mesh is in its scene, asleep or awake
+    /// ([`crate::flight::knocks`]), and each one its rays struck is woken in the order they struck
+    /// ([`crate::prop_set::PropSet::struck`]), as the riding bike's wheel probe wakes them.
+    pub fn sort_contacts_waking(
+        &mut self,
+        car: &Car,
+        collision: &mut Collision,
+        world: &mut impl crate::world::World,
+        set: &mut crate::prop_set::PropSet,
+    ) {
+        if set.is_empty() {
+            return self.sort_contacts(car, collision, world);
+        }
+        let shapes = std::sync::Arc::clone(&set.shapes);
+        let posed = crate::flight::knocks(set, &shapes);
+        let knocks: Vec<crate::flight_search::Knock<'_>> = posed.iter().map(|p| p.knock).collect();
+        let struck = self.sort_contacts_struck(car, collision, world, &knocks);
+        for k in struck {
+            set.struck(posed[k].collection, posed[k].object);
+        }
+    }
+
+    /// [`Machine::sort_contacts_knocking`], and which of `knocks` its rays struck, each once in the
+    /// order they struck ([`flight_search::Scene::knocks_struck`]): the props whose listeners the
+    /// original's sort calls (B108).
+    pub fn sort_contacts_struck(
+        &mut self,
+        car: &Car,
+        collision: &mut Collision,
+        world: &mut impl crate::world::World,
+        knocks: &[crate::flight_search::Knock<'_>],
+    ) -> Vec<usize> {
         use crate::contact_search::Search;
         use crate::flight_search::{self, Scene};
         let rays = sort_rays(self.wheels.each_ref().map(|w| w.mount), &car.tires);
@@ -4626,7 +4773,7 @@ impl Machine {
         let world: &mut dyn crate::world::World = world;
         let (field, props, trees) = flight_search::near_world(world, &rays, &node, &mut collision.nearby);
         if props.is_none() && trees.is_none() && knocks.is_empty() {
-            return;
+            return Vec::new();
         }
         let bounds = field.as_deref().map(|f| {
             let (lo, hi) = (f.min(), f.max());
@@ -4639,6 +4786,7 @@ impl Machine {
         for hit in scene.rays(true) {
             self.wheels[sorted_tire(hit.from)].set_contact(hit.point, hit.normal);
         }
+        scene.knocks_struck().to_vec()
     }
 }
 

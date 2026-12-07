@@ -1258,9 +1258,11 @@ impl Flight {
             c.place -= at;
         }
         // A car asleep and not stepped still probes its ground (B97, B102:
-        // [`crate::car::Parked::preforce_asleep`]), the Sim's lane and the shell's alike.
+        // [`crate::car::Parked::preforce_asleep`]), the Sim's lane and the shell's alike; the props in
+        // its tires' sort (B108).
         for c in cars.iter_mut().filter(|c| !c.stepped && !c.parked.awake()) {
-            c.parked.preforce_asleep(&mut *listeners.ground.0, dt, &tables.curve);
+            let set = props.as_mut().map(|(set, _)| &mut **set);
+            c.parked.preforce_asleep_among(&mut *listeners.ground.0, dt, &tables.curve, set);
         }
         if let Some(m) = listeners.met {
             m.cars = cars;
@@ -2925,9 +2927,10 @@ pub fn frames_together_props_in(
     WORLD.step(dt, &mut listeners);
     let seams = listeners.seams;
     // A car asleep and not stepped still probes its ground (B102, as a lone plane's lane has it:
-    // [`crate::car::Parked::preforce_asleep`]).
+    // [`crate::car::Parked::preforce_asleep`]), the props in its tires' sort (B108).
     for c in cars.iter_mut().filter(|c| !c.stepped && !c.parked.awake()) {
-        c.parked.preforce_asleep(&mut *ground, dt, &tables.curve);
+        let set = props.as_mut().map(|(set, _)| &mut **set);
+        c.parked.preforce_asleep_among(&mut *ground, dt, &tables.curve, set);
     }
     // The parked cars back in the met that held them (F75a1), at their places in its wrecks.
     for (c, place) in cars.iter_mut().zip(car_places) {
