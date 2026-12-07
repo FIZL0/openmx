@@ -29,7 +29,6 @@ Prefixes: `D` disc · `R` decompilation · `C` the frame and captures · `F` ari
 ### Critical: flaky tests and breakages, side by side with the work below
 
 - [ ] **T29** (follow-up, critical) make the test `models_given_back_draw_again_on_the_next_frame` robust: it failed under load in B102's merge gate and passed alone. Find what it races (wall-clock time, shared ports or files, other processes) and remove that, rather than widening a timeout (filed 2026-12-06) | test: models_given_back_draw_again_on_the_next_frame
-- [ ] **T30** (follow-up, critical) make the test `many_models_given_back_come_back_over_frames` robust: it failed under load in B102's merge gate and passed alone. Find what it races (wall-clock time, shared ports or files, other processes) and remove that, rather than widening a timeout (filed 2026-12-06) | test: many_models_given_back_come_back_over_frames
 ### Next: the buggy and monster truck fixes, side by side
 
 - [ ] **B105** (follow-up, high) Fix the release of Release: bump the version where the project keeps it, per its versioning rules, move CHANGELOG.md's Unreleased entries under the new version heading, commit to main so the release workflow tags and… (V152): no release appeared after the merge. Read the workflow's failure log (gh run view --log-failed), fix it and publish the release.

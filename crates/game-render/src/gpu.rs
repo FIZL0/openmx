@@ -4067,6 +4067,16 @@ impl Renderer {
         let_go
     }
 
+    /// Set the upload budget a [`Renderer::give_back_models`] left (T30): a test's zero stands for
+    /// a machine where every upload outlasts [`LAZY_UPLOADS_A_FRAME`], without waiting on the clock.
+    /// No change once the frames have brought everything back.
+    #[doc(hidden)]
+    pub fn set_upload_budget(&mut self, budget: std::time::Duration) {
+        if self.upload_budget.is_some() {
+            self.upload_budget = Some(budget);
+        }
+    }
+
     /// Give the GPU back a streamed world's ground but its stand-in (P307: the iPhone app in the
     /// background, after [`Renderer::give_back_models`]): every other piece's chunks, the vertex pages
     /// past the last the stand-in's are on, and the paint's page arrays, each map back on its far

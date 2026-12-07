@@ -105,6 +105,71 @@ fn models_given_back_draw_again_on_the_next_frame() {
     assert!(picture(&mut gpu) == before, "the second give-back drew a different picture");
 }
 
+/// `walls` walls 4 feet square, each with a 128-texel texture of its own colour, placed 20 to a
+/// row 120 feet ahead of the origin.
+fn wall_grid(walls: usize) -> (Assets, Vec<Placement>) {
+    let mut assets = Assets::default();
+    let mut props = Vec::new();
+    for i in 0..walls {
+        let rgba = [(i * 7 % 200) as u8 + 40, (i * 13 % 200) as u8 + 40, (i * 29 % 200) as u8 + 40, 255];
+        assets.textures.push(Texture { width: 128, height: 128, rgba: rgba.repeat(128 * 128) });
+        let name = format!("wall{i}");
+        assets.models.insert(name.clone(), wall(4.0, i));
+        let (col, row) = ((i % 20) as f32, (i / 20) as f32);
+        props.push(Placement { model: name, ..at(col * 5.0 - 47.5, row * 5.0 - 47.5, 120.0) });
+    }
+    (assets, props)
+}
+
+/// T30: on a machine so busy that one texture upload outlasts the frame's upload budget, every
+/// frame after a give-back still brings something back: a wall's texture in one frame, the wall's
+/// model in the next (the budget stops between them, B62). A budget of zero stands for that
+/// machine without depending on the clock; `many_models_given_back_come_back_over_frames` failed
+/// under load when it counted only models.
+#[test]
+fn a_frame_whose_upload_outlasts_the_budget_still_brings_something_back() {
+    let mut gpu = match Renderer::headless() {
+        Ok(g) => g,
+        Err(why) => {
+            println!("SKIPPED: {why}");
+            return;
+        }
+    };
+    const WALLS: usize = 12;
+    let (assets, props) = wall_grid(WALLS);
+    let scene = Scene::parse("[Fog]\nColorRGB=61,68,76\nMinimumFogDistance=5000.00\nMaximumFogDistance=9000.00\n");
+    let light = Lighting::of(&scene);
+    gpu.set_scene(&scene);
+    gpu.add_props(7, &props, None);
+    gpu.set_sky(None);
+
+    let (w, h) = (160u32, 120u32);
+    let texture = gpu.offscreen(w, h);
+    let view = texture.create_view(&Default::default());
+    let camera = Camera { eye: v3(0.0, 0.0, 0.0), at: v3(0.0, 0.0, 10.0), fov: 1.2, near: 0.5, far: 2000.0, up: None };
+    let picture = |gpu: &mut Renderer| {
+        let views = [View { rect: [0, 0, w, h], camera: &camera, actors: &[] }];
+        let target = Target { view: &view, size: (w, h), frame: [0, 0, w, h], scale: 1 };
+        let drawn = gpu.render(&target, &assets, &Scene3 { views: &views, poses: &[], overlay: &[], sprites: &[], light: &light });
+        (drawn, gpu.read(&texture))
+    };
+
+    let (_, before) = picture(&mut gpu);
+    let held = gpu.uploaded();
+    gpu.give_back_models();
+    gpu.set_upload_budget(std::time::Duration::ZERO);
+    for wall in 1..=WALLS {
+        let (drawn, _) = picture(&mut gpu);
+        assert_eq!((drawn.uploads, gpu.uploaded().0, gpu.uploaded().2), (0, wall - 1, wall), "wall {wall}'s texture alone");
+        let (drawn, _) = picture(&mut gpu);
+        assert_eq!((drawn.uploads, gpu.uploaded().0, gpu.uploaded().2), (1, wall, wall), "then wall {wall}'s model");
+    }
+    assert_eq!(gpu.uploaded(), held);
+    let (drawn, after) = picture(&mut gpu);
+    assert_eq!(drawn.uploads, 0);
+    assert!(after == before, "the picture once all are back is not the one before");
+}
+
 /// P342: the frames after a give-back upload what they draw a few milliseconds' worth at a time
 /// rather than all of it in the first — a ride of hundreds of models came back to the front in one
 /// 576 ms frame on the phone. The first frame leaves some for the next, every frame brings some
@@ -119,16 +184,7 @@ fn many_models_given_back_come_back_over_frames() {
         }
     };
     const WALLS: usize = 400;
-    let mut assets = Assets::default();
-    let mut props = Vec::new();
-    for i in 0..WALLS {
-        let rgba = [(i * 7 % 200) as u8 + 40, (i * 13 % 200) as u8 + 40, (i * 29 % 200) as u8 + 40, 255];
-        assets.textures.push(Texture { width: 128, height: 128, rgba: rgba.repeat(128 * 128) });
-        let name = format!("wall{i}");
-        assets.models.insert(name.clone(), wall(4.0, i));
-        let (col, row) = ((i % 20) as f32, (i / 20) as f32);
-        props.push(Placement { model: name, ..at(col * 5.0 - 47.5, row * 5.0 - 47.5, 120.0) });
-    }
+    let (assets, props) = wall_grid(WALLS);
     let scene = Scene::parse("[Fog]\nColorRGB=61,68,76\nMinimumFogDistance=5000.00\nMaximumFogDistance=9000.00\n");
     let light = Lighting::of(&scene);
     gpu.set_scene(&scene);
@@ -152,17 +208,22 @@ fn many_models_given_back_come_back_over_frames() {
     gpu.give_back_models();
 
     let mut frames = 0;
+    let mut was = gpu.uploaded();
     let after = loop {
         let (drawn, after) = picture(&mut gpu);
         frames += 1;
-        assert!(drawn.uploads > 0, "frame {frames} after the give-back brought nothing back");
+        // A model or only its texture: under load one texture upload can spend the frame's budget,
+        // and the model then waits for the next frame (B62, T30).
+        let now = gpu.uploaded();
+        assert!(now != was, "frame {frames} after the give-back brought nothing back");
+        was = now;
         if frames == 1 {
             assert!(drawn.uploads < WALLS, "the first frame back uploaded all {WALLS} models");
         }
         if gpu.uploaded() == held {
             break after;
         }
-        assert!(frames < WALLS, "still not all back after {frames} frames");
+        assert!(frames < 2 * WALLS, "still not all back after {frames} frames");
     };
     println!("{WALLS} models back over {frames} frames");
     // Once all are back, the next frame has no limit and nothing to upload.
