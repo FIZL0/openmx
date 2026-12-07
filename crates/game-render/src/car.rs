@@ -712,9 +712,11 @@ pub const GOLF_FOOT_POINTS: [ps2_float::Vf; 2] = [
 
 /// Each of the rider's 18 parts' centre of mass in its node's frame, in `mrider.phy`'s order, as
 /// SLUS-21104's part records hold them (MD39a golf.ee.bin, each part's body `+0x1a0`): the file's `CG`
-/// for a `DefaultCG = F` part, and SLUS-21104's own rider model's bounding centre for the rest, which
-/// MX Unleashed's thq1 model has otherwise (the head, the shoulders, the arms, the hands and the feet
-/// by up to 0.37 ft).
+/// for a `DefaultCG = F` part, and for the rest the bounding centre of that node in SLUS-21104's own
+/// rider model, `Rider\Anim\mrider.psg` (F112: `Body::ragdoll_rig` over that model and SLUS-21104's
+/// `mrider.phy` gives these bit for bit), which MX Unleashed's thq1 model has otherwise (the head, the
+/// shoulders, the arms, the hands and the feet by up to 0.42 ft). Kept here as numbers since the car
+/// pack carries no `mrider.psg`.
 pub const MXVATV_RIDER_COFG: [[u32; 3]; 18] = [
     [0x0000_0000, 0x390f_a400, 0x392d_8c00],
     [0x0000_0000, 0x3e32_8d87, 0x3e1c_4956],
@@ -820,10 +822,10 @@ impl GolfDriver {
         GolfDriver { riding, main_rest: None }
     }
 
-    /// **One tick**: the first poses the bones where `posed` has them under the request's frame and
-    /// runs the riding entry (`Riding::step`, the pelvis box its one box); every one after runs the
-    /// actor's mode machine and steps the world with the five `boxes` (centre and half-size each, in
-    /// the request's order), the spring pulling each bone to `posed`.
+    /// **One tick**: the actor's mode machine (the first tick's riding entry poses the bones where
+    /// `posed` has them under the request's frame), then the world stepped with the five `boxes`
+    /// (centre and half-size each, in the request's order) on every tick, the first included (F112),
+    /// the spring pulling each bone to `posed`.
     pub fn step(
         &mut self,
         kit: &game_sim::ragdoll_ride::Kit,
@@ -844,12 +846,6 @@ impl GolfDriver {
         let rig_rest = kit.rig.parts.get(MAIN).map_or(UNIT_W, |p| p.rest);
         let main_rest = self.main_rest.unwrap_or(rig_rest);
         self.main_rest = Some(rests[MAIN]);
-        if !self.riding.placed() {
-            let first = game_sim::ragdoll_body::Request { bike_box: Some(boxes[0]), ..*r };
-            self.riding.step(kit, Some(posed), &first, 0, dt, world);
-            self.riding.actor.ragdoll.world = GOLF_RIDE_WORLD;
-            return;
-        }
         let now = game_sim::ragdoll_ride::nodes(kit, Some(posed), &r.frame);
         let mut points = [UNIT_W; PARTS];
         for ((p, b), part) in points.iter_mut().zip(&now).zip(&kit.rig.parts) {
@@ -858,13 +854,22 @@ impl GolfDriver {
             *p = start.position;
         }
         let skeleton = game_sim::ragdoll_body::Skeleton { points, rests, main_rest };
+        // The first tick's riding entry poses every bone still where the skeleton has it (an unplaced
+        // body has no drawn matrices to move from), as `Riding::step`'s entry does.
+        let mut entry = GolfEntry { kit, now: &now, first: !self.riding.placed() };
+        if entry.first {
+            self.riding.actor.clip = 0;
+        }
         // As the actor's own update (`Actor::tick`, F110): the look clocks, the mode machine while the
-        // request is live, the physics, then the tail's impact. The riding body's own random numbers,
-        // where its riding entry left them. (The request carries no effect or fade.)
+        // request is live, the physics, then the tail's impact. The riding body's own random numbers.
+        // (The request carries no effect or fade.) The first tick is no different (F112): SLUS-21104's
+        // riding entry (atv 0x004eef40) puts its own world in (actor `+0x544`, `+0x54c`: 27 a second)
+        // and turns the pelvis box on and, with the actor's five-box switch `+0x4f0` set (1 in MD39a's
+        // golf image), the other four too, so its first physics step already holds all five.
         self.riding.stepped_with_rng(kit, |actor, rng| {
             actor.look.tick(dt);
             if r.live {
-                actor.mode(dt, r, &skeleton, &kit.wrecks, &mut *world, rng, &mut game_sim::ragdoll_body::Nothing);
+                actor.mode(dt, r, &skeleton, &kit.wrecks, &mut *world, rng, &mut entry);
             } else {
                 actor.placed = false;
             }
@@ -911,6 +916,36 @@ impl GolfDriver {
             }
             tail(actor);
         });
+    }
+}
+
+/// The golf cart's driver's outside on its first tick (F112): the riding entry poses every bone still
+/// at `now` (the skeleton under the request's frame) and resets it there, as `Riding::step`'s entry
+/// does for a body with no drawn matrices yet. Every other pose (a later entry, a repose) is none.
+struct GolfEntry<'a> {
+    kit: &'a game_sim::ragdoll_ride::Kit,
+    now: &'a [game_sim::ragdoll_pose::Bone],
+    first: bool,
+}
+
+impl game_sim::ragdoll_body::Outside for GolfEntry<'_> {
+    fn pose(&mut self, ragdoll: &mut game_sim::ragdoll::Ragdoll, dt: ps2_float::F, carried: bool) {
+        use game_sim::ragdoll::PARTS;
+        use game_sim::ragdoll_pose::{Start, pose_all, reset};
+        if !self.first || carried {
+            return;
+        }
+        let t = &self.kit.tables;
+        let mut starts = [Start::default(); PARTS];
+        let mut drawn = [game_sim::math::Mat4([ps2_float::Vf::ZERO; 4]); PARTS];
+        pose_all(
+            self.now.iter().zip(&self.kit.rig.parts).zip(drawn.iter_mut().zip(starts.iter_mut())).map(|((b, p), (d, s))| (b, p.cofg, d, s)),
+            true,
+            dt,
+            &t.acos,
+            &t.curve,
+        );
+        reset(ragdoll.bones.iter_mut().map(|b| &mut b.body).zip(starts.iter()));
     }
 }
 
