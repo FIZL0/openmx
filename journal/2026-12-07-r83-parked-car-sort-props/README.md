@@ -24,7 +24,7 @@ Next: B108.
 - Contact: all 62 of free09's knockable props were tried, one at a time.
   - The truck was parked 30 ft aside with the game's own store, put-back and wake calls, which gather its list. It was then put to sleep, and the prop's listed distance set to 0.
   - Its machine matrix (car +0x5c0) was set level with the front right tire's sort ray over the prop.
-  - The tire took the contact every time, 62 of 62. Tire +0xb8 = 1, +0x1ac = the prop's collision object.
+  - All 62 were gathered into the list, and the tire took the contact every time, 62 of 62. Tire +0xb8 = 1, +0x1ac = the prop's collision object.
 - Wake: 52 props were asleep in the image (collidable +0x116 bit 0x10 clear).
   - Each one went into the truck's own list (entry 0, distance 0), with no park calls.
   - The sort met all 52. All 52 woke (flag 0x10 set, for example 0x04 to 0x14).
@@ -42,6 +42,8 @@ Next: B108.
 ## Not verified
 
 - No state or PCSX2 run has a prop naturally under a parked car. The placement was poked in the interpreter.
+- Both runs set the prop's listed distance to 0 by hand. So "meets" holds for a prop the gather has measured as near. Any cull by that distance was not tested.
+- A whole parked frame was not run. The probe calls 0x00397120 directly. That a parked car reaches it rests on B97a.
 - Only the monster truck was run. Buggy and baja share `car_preforce`, but were not run.
 - Which listener call wakes the prop was not separated. The search's own call (`collide_against_search` 0x0011a9d0) was not ruled out.
 - The port's behaviour was read from the code, not run.
