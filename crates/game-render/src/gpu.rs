@@ -261,12 +261,14 @@ struct MaterialUniform {
 /// its coverage reads its own levels (V58, V85) and takes none.
 /// `over` is how many of the texture's largest levels a phone's [`TEXTURE_CAP`] left out
 /// ([`upload_model_mips`]): the shader counts the original's level from the full size.
-fn lod_uniform(s: &Surface, over: u32) -> [f32; 4] {
+/// `up` is how many times a replaced texture halves to the disc's size ([`Assets::upscaled`], B104):
+/// bits 6-9, so the original's level, counted on the disc's size, reads that many levels down.
+fn lod_uniform(s: &Surface, over: u32, up: u32) -> [f32; 4] {
     let l = s.lod;
     if !l.reads_levels() || s.keep_coverage {
         return [0.0; 4];
     }
-    let flags = l.nearest as u32 | (l.fixed as u32) << 1 | over.min(15) << 2;
+    let flags = l.nearest as u32 | (l.fixed as u32) << 1 | over.min(15) << 2 | up.min(15) << 6;
     [l.levels as f32, l.k as f32 / 16.0, (1u32 << l.l.min(3)) as f32, flags as f32]
 }
 
@@ -4430,7 +4432,7 @@ impl Renderer {
             shading: key.shading.0 as u32,
             coverage: key.keep_coverage as u32 | if key.pipeline.blend == Blend::Add { ADDITIVE } else { 0 },
             below,
-            lod: lod_uniform(surface, over),
+            lod: lod_uniform(surface, over, texture.map_or(0, |t| assets.upscaled(t))),
         };
         let buffer = |uniform: MaterialUniform| {
             self.device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
@@ -6696,8 +6698,9 @@ fn node_matrix(i: u32) -> mat4x4f {
     if ((flags & 1u) != 0u) {
       level = min(floor(level + 0.5), material.lod.x);
     }
-    // Counted on the uploaded top, where a phone's cap left the largest levels out.
-    level = max(level - f32(flags >> 2u), 0.0);
+    // Counted on the uploaded top, where a phone's cap left the largest levels out, and a replaced
+    // texture's (B104) is larger than the disc's.
+    level = max(level - f32((flags >> 2u) & 15u) + f32((flags >> 6u) & 15u), 0.0);
     let grow = exp2(max(level - screen, 0.0));
     t = textureSampleGrad(tex, samp, i.uv, gx * grow, gy * grow) * 255.0;
   } else {
@@ -6718,7 +6721,9 @@ fn node_matrix(i: u32) -> mat4x4f {
       lit = lit - i.sun * h;
     }
   }
-  let out = clamp(t.rgb * lit * (1.0 - i.fog) + view.fog_color.rgb * i.fog, vec3f(0.0), vec3f(255.0));
+  // B104: rounded down at each step, as the GS's whole-number modulate (`texel * colour >> 7`) and
+  // fog drop the fraction; to the nearest, sx24's stands read 3-5 greys over the original.
+  let out = clamp(floor(floor(t.rgb * lit) * (1.0 - i.fog) + view.fog_color.rgb * i.fog), vec3f(0.0), vec3f(255.0));
   // An additive material's colour, `Cs * As`, added over what is drawn by its blend (V127).
   if ((material.coverage & 2u) != 0u) {
     return vec4f(out / 255.0 * (t.a / 255.0), t.a / 255.0);
@@ -6973,12 +6978,14 @@ mod tests {
     fn a_materials_level_rule_reaches_the_shader() {
         let rails = crate::scene::TextureLod { levels: 2, fixed: false, l: 0, k: -113, nearest: true };
         let s = Surface { lod: rails, ..Surface::default() };
-        assert_eq!(lod_uniform(&s, 0), [2.0, -113.0 / 16.0, 1.0, 1.0]);
-        assert_eq!(lod_uniform(&Surface { lod: crate::scene::TextureLod { fixed: true, nearest: false, l: 2, ..rails }, ..s }, 0), [2.0, -113.0 / 16.0, 4.0, 2.0]);
+        assert_eq!(lod_uniform(&s, 0, 0), [2.0, -113.0 / 16.0, 1.0, 1.0]);
+        assert_eq!(lod_uniform(&Surface { lod: crate::scene::TextureLod { fixed: true, nearest: false, l: 2, ..rails }, ..s }, 0, 0), [2.0, -113.0 / 16.0, 4.0, 2.0]);
         // A phone's cap leaving one level out is counted off in the shader.
-        assert_eq!(lod_uniform(&s, 1), [2.0, -113.0 / 16.0, 1.0, 5.0]);
-        assert_eq!(lod_uniform(&Surface { keep_coverage: true, ..s }, 0), [0.0; 4]);
-        assert_eq!(lod_uniform(&Surface::default(), 0), [0.0; 4]);
+        assert_eq!(lod_uniform(&s, 1, 0), [2.0, -113.0 / 16.0, 1.0, 5.0]);
+        // B104: a replacement four times the disc's size reads two levels further down.
+        assert_eq!(lod_uniform(&s, 0, 2), [2.0, -113.0 / 16.0, 1.0, 129.0]);
+        assert_eq!(lod_uniform(&Surface { keep_coverage: true, ..s }, 0, 2), [0.0; 4]);
+        assert_eq!(lod_uniform(&Surface::default(), 0, 0), [0.0; 4]);
     }
 
     #[test]
