@@ -95,14 +95,25 @@ fn models_given_back_draw_again_on_the_next_frame() {
     assert_eq!(gpu.give_back_models(), held);
     assert_eq!(gpu.uploaded(), (0, 0, 0), "nothing left on the GPU");
 
-    let after = picture(&mut gpu);
-    assert_eq!(gpu.uploaded(), held, "uploaded again as drawn");
+    // The frames after a give-back upload under a few milliseconds' budget (P342): on a busy
+    // machine the first frame back may bring back only some of the walls (T29). Every such frame
+    // brings back at least one upload, so the frames are counted, not timed.
+    let mut back_again = |gpu: &mut Renderer| {
+        for _ in 0..FRAMES_TO_COME_BACK {
+            let after = picture(gpu);
+            if gpu.uploaded() == held {
+                return after;
+            }
+        }
+        panic!("not all uploaded again after {FRAMES_TO_COME_BACK} frames: {:?} of {held:?}", gpu.uploaded());
+    };
+    let after = back_again(&mut gpu);
     let differ = before.iter().zip(&after).filter(|(a, b)| a != b).count();
     assert_eq!(differ, 0, "{differ} bytes differ after the give-back");
 
     // And again: a second time away is the same as the first.
     gpu.give_back_models();
-    assert!(picture(&mut gpu) == before, "the second give-back drew a different picture");
+    assert!(back_again(&mut gpu) == before, "the second give-back drew a different picture");
 }
 
 /// `walls` walls 4 feet square, each with a 128-texel texture of its own colour, placed 20 to a
@@ -169,6 +180,10 @@ fn a_frame_whose_upload_outlasts_the_budget_still_brings_something_back() {
     assert_eq!(drawn.uploads, 0);
     assert!(after == before, "the picture once all are back is not the one before");
 }
+
+/// The most frames three walls take to come back after a give-back: each budgeted frame uploads at
+/// least one texture or model, and there are six.
+const FRAMES_TO_COME_BACK: usize = 12;
 
 /// P342: the frames after a give-back upload what they draw a few milliseconds' worth at a time
 /// rather than all of it in the first — a ride of hundreds of models came back to the front in one
