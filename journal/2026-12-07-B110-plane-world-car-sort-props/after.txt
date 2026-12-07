@@ -1,0 +1,31 @@
+   Compiling game-sim v0.26.0 (/home/rycs/runs/openmx/s2/crates/game-sim)
+   --> crates/ps2-oracle/src/ee.rs:754:26
+754 |                 let (sb, tb) = (self.fpr[fs], self.fpr[ft]);
+    --> crates/game-sim/src/tiles.rs:1532:13
+1532 |         use crate::camera::UntamedScene as _;
+    --> crates/game-sim/src/tiles.rs:1541:13
+1541 |         use crate::camera::UntamedScene as _;
+   --> crates/game-sim/src/handling/anim.rs:241:9
+241 |     let mut key = |m: &mut _, at: u32| if narrow { narrow_key(m, t, at) } else { key(m, t, at) };
+  --> crates/game-sim/src/noise.rs:43:13
+43 |         let mut gradient = |rng: &mut Rng| F::from(rng.rand() % 512 - 256) / F(256.0);
+   Compiling game-render v0.26.0 (/home/rycs/runs/openmx/s2/crates/game-render)
+    Finished `test` profile [optimized + debuginfo] target(s) in 24.96s
+     Running tests/asleep_car_preforce_flown.rs (target/debug/deps/asleep_car_preforce_flown-579bd8182d7b04e5)
+running 2 tests
+test a_sleeping_truck_in_a_driven_cars_world_probes_as_on_the_ground ... ok
+test a_sleeping_truck_in_two_planes_world_probes_as_on_the_ground ... ok
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.13s
+     Running tests/awake_parked_car_sort_props.rs (target/debug/deps/awake_parked_car_sort_props-d41d327dae0809fb)
+running 1 test
+test an_awake_parked_truck_in_a_planes_world_wakes_a_prop_under_it ... ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.18s
+     Running tests/parked_car_sort_props.rs (target/debug/deps/parked_car_sort_props-4aa3ee1b4fb0d631)
+running 4 tests
+test an_awake_parked_trucks_frame_wakes_a_prop_under_it ... ok
+test a_sleeping_trucks_preforce_wakes_a_prop_under_it ... ok
+test a_driven_cars_sort_wakes_a_sleeping_prop ... ok
+test a_parked_trucks_sort_meets_and_wakes_a_sleeping_prop_as_the_original ... ok
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.22s
+
+[exited with code 0]

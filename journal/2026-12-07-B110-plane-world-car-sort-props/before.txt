@@ -1,0 +1,27 @@
+   |             help: remove this `mut`
+
+   Compiling game-render v0.26.0 (/home/rycs/runs/openmx/s2/crates/game-render)
+warning: `game-sim` (lib) generated 4 warnings (run `cargo fix --lib -p game-sim` to apply 2 suggestions)
+    Finished `test` profile [optimized + debuginfo] target(s) in 36.19s
+     Running tests/awake_parked_car_sort_props.rs (target/debug/deps/awake_parked_car_sort_props-d41d327dae0809fb)
+
+running 1 test
+test an_awake_parked_truck_in_a_planes_world_wakes_a_prop_under_it ... FAILED
+
+failures:
+
+---- an_awake_parked_truck_in_a_planes_world_wakes_a_prop_under_it stdout ----
+
+thread 'an_awake_parked_truck_in_a_planes_world_wakes_a_prop_under_it' (3681968) panicked at crates/game-sim/tests/awake_parked_car_sort_props.rs:260:9:
+0x11bcae0: the awake truck's sort in the plane's world wakes its prop (0, 0)
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    an_awake_parked_truck_in_a_planes_world_wakes_a_prop_under_it
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.16s
+
+error: test failed, to rerun pass `-p game-sim --test awake_parked_car_sort_props`
+
+[exited with code 0]
