@@ -823,10 +823,14 @@ async fn ride(mut args: Args, shell: Option<&mut Shell>) -> Result<Leave, String
             // and the bikes never strike it (F26).
             names.extend(m.car_physics().into_iter().flat_map(|k| [k.rays().to_string(), k.hull().to_string()]));
             names.extend(m.models()[..vehicle::LIVERIES].iter().map(|n| format!("{}\\anim\\{n}.psg", m.dir())));
+            // B106: split screen builds the cars' physics off their split-screen models.
+            if args.players > 1 {
+                names.extend((0..vehicle::LIVERIES).map(|l| format!("{}\\anim\\{}.psg", m.dir(), m.physics_model(l, args.players))));
+            }
         }
         names.into_iter().filter_map(|n| Some((n.clone(), res.read(&res.find_suffix(&n)?.name).ok()?))).collect()
     });
-    lot.cars = vehicle::car_kit(&mut |name: &str| car_files.iter().find(|(n, _)| n == name).map(|(_, b)| b.clone()));
+    lot.cars = vehicle::car_kit_for(args.players.max(1), &mut |name: &str| car_files.iter().find(|(n, _)| n == name).map(|(_, b)| b.clone()));
     // And the machines the original parks in play (P378, [`vehicle::in_play`]): a world's each tile's,
     // moved by its offset.
     lot.in_play = match (&world_mod, &machines) {
@@ -3624,7 +3628,8 @@ async fn ride(mut args: Args, shell: Option<&mut Shell>) -> Result<Leave, String
         let read = &mut |n: &str| machine_res.as_ref()?.read_suffix(n).ok();
         // A Restart puts each car back from its store once more (S500): the store the ride before
         // ended with, where a driven car recorded its safe spot (S501).
-        let mut in_play = vehicle::InPlay::settled_from(&lot.in_play, &flying, read, &mut sim, &tables.ride, args.restarts, &args.stores);
+        // B106: in split screen off the cars' split-screen models.
+        let mut in_play = vehicle::InPlay::settled_for(args.players.max(1), &lot.in_play, &flying, read, &mut sim, &tables.ride, args.restarts, &args.stores);
         in_play.racing = args.race.is_some();
         // And the fliers (F80, free06's helicopter, free10's plane), for the AI riders to sweep.
         let in_play = in_play.with_fliers(&lot.in_play, &lot.in_play_ground, &flying, read, &mut sim, &tables.ride);

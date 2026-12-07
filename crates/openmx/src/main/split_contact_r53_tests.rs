@@ -456,10 +456,11 @@ mod r53 {
         let plane = Plane::read_bytes(&machines.read_suffix(phy::BIPLANE_PHY).expect("biplane.phy"));
         let rays = Rays::of(&track::Rays::parse(&machines.read_suffix(flight_search::BIPLANE_RAYS).expect("biplanem.col")).expect("its rays"));
         let hull = track::Mesh::parse(&machines.read_suffix(game_sim::flight::HULL).expect("biplanef.col")).expect("its hull");
-        use game_sim::car::{Car, CarModel, Kind as CarKind, Parked};
+        use game_sim::car::{Car, Kind as CarKind, Parked};
         let kind = CarKind::MonsterTruck;
         let car = Arc::new(Car::read_bytes(&machines.read_suffix(kind.phy()).expect("the truck's .phy"), kind));
-        let model = CarModel::read(&machines.read_suffix("monstertruck\\anim\\monstertruck.psg").expect("the truck's model")).expect("its model");
+        // B106: the model the shell builds a split-screen truck off, monstertruck_ss, as R53's is (R69).
+        let model = crate::vehicle::CarRide::for_players(crate::vehicle::Machine::Monster, 0, 2, None, &mut |n| machines.read_suffix(n).ok()).expect("the truck").model;
         let truck_rays = track::Rays::parse(&machines.read_suffix(kind.rays()).expect("the truck's rays")).expect("its rays");
         let truck_hull = Arc::new(track::Mesh::parse(&machines.read_suffix(kind.hull()).expect("the truck's hull")).expect("its hull"));
         let tables = Arc::new(Tables::build());
@@ -559,6 +560,63 @@ mod r53 {
         for (k, (l, s)) in lone.iter().zip(&split).enumerate() {
             assert_eq!(s.awake, l.awake, "row {}: the truck awake in split screen {}, in a lone Sim {}", row(k), s.awake, l.awake);
             assert_eq!(s.truck, l.truck, "row {}: the truck at {:?} in split screen, {:?} in a lone Sim", row(k), s.truck.map(f32::from_bits), l.truck.map(f32::from_bits));
+        }
+    }
+
+    /// B106: in split screen the shell builds a car's physics off its `_ss` model, as the original
+    /// builds R53's truck (R69): the monster truck's own and in-play copies take
+    /// `monstertruck_ss`'s bounds, and a one-player ride keeps `monstertruck`'s. The plane's and
+    /// the helicopter's `_ss` models stand them at the same height (their models' bounds' centre,
+    /// all their physics reads off a model), so the fliers need no split-screen pick.
+    #[test]
+    fn split_screen_monster_truck_is_built_off_monstertruck_ss() {
+        use crate::vehicle::{CarRide, InPlay, Machine, Spawn};
+        assert_eq!(Machine::Monster.physics_model(0, 2), "monstertruck_ss");
+        assert_eq!(Machine::Monster.physics_model(1, 2), "monstertruck2_ss");
+        assert_eq!(Machine::Monster.physics_model(0, 1), "monstertruck");
+        assert_eq!(Machine::Monster.physics_model(1, 1), "monstertruck2");
+        let Ok(mut disc) = Disc::open_configured() else {
+            skip("no disc configured");
+            return;
+        };
+        let name = disc.entries().iter().find(|e| e.name.eq_ignore_ascii_case("machine.res")).expect("machine.res").name.clone();
+        let machines = disc.res(&name).expect("machine.res");
+        let read = &mut |n: &str| machines.read_suffix(n).ok();
+        let model = |n: &str, read: &mut dyn FnMut(&str) -> Option<Vec<u8>>| game_sim::car::CarModel::read(&read(n).expect(n)).expect(n);
+        let plain = model("monstertruck\\anim\\monstertruck.psg", read);
+        let ss = model("monstertruck\\anim\\monstertruck_ss.psg", read);
+        assert_ne!(plain.bounds, ss.bounds, "the two models' bounds differ");
+        let built = |players: usize, read: &mut dyn FnMut(&str) -> Option<Vec<u8>>| CarRide::for_players(Machine::Monster, 0, players, None, read).expect("the truck").model;
+        assert_eq!(built(2, read), ss, "a split-screen truck is built off monstertruck_ss");
+        assert_eq!(built(3, read), ss, "so is one on a ride of three");
+        assert_eq!(built(1, read), plain, "a one-player truck is built off monstertruck");
+        assert_eq!(CarRide::new(Machine::Monster, 0, None, read).expect("the truck").model, plain, "CarRide::new is one player's");
+        let kit = |players: usize, read: &mut dyn FnMut(&str) -> Option<Vec<u8>>| {
+            crate::vehicle::car_kit_for(players, read).into_iter().find(|c| c.machine == Machine::Monster && c.livery == 0).expect("the kit's truck").model
+        };
+        assert_eq!(kit(2, read), ss, "the split-screen garage's truck");
+        assert_eq!(kit(1, read), plain, "the one-player garage's truck");
+        // The truck the original parks in play (free09's), settled on a flat floor.
+        let tables = game_sim::ride::Tables::build();
+        let spots = [(0, Machine::Monster, Spawn { at: Vf::new(0.0, 0.0, 0.0, 1.0), facing: Vf::new(0.0, 0.0, 1.0, 0.0) })];
+        let in_play = |players: usize, read: &mut dyn FnMut(&str) -> Option<Vec<u8>>| {
+            let mut floor = game_sim::world::Flat { y: F(0.0), ..Default::default() };
+            let mut parked = InPlay::settled_for(players, &spots, &vec![false; players], read, &mut floor, &tables, 0, &[]);
+            let mut sim = Sim::new(0xb106);
+            parked.hand_to(&mut sim, &vec![crate::vehicle::Kind::Bike; players]);
+            sim.parked_cars.first().map(|p| p.model.bounds)
+        };
+        assert_eq!(in_play(2, read), Some(ss.bounds), "the split-screen in-play truck");
+        assert_eq!(in_play(1, read), Some(plain.bounds), "the one-player in-play truck");
+        // The fliers: every one of their `_ss` models stands them as their own does.
+        for (a, b) in [
+            ("biplane\\anim\\biplane.psg", "biplane\\anim\\biplane_ss.psg"),
+            ("biplane\\anim\\biplane2.psg", "biplane\\anim\\biplane2_ss.psg"),
+            ("helicopter\\anim\\kiowa.psg", "helicopter\\anim\\kiowa_ss.psg"),
+            ("helicopter\\anim\\kiowa2.psg", "helicopter\\anim\\kiowa2_ss.psg"),
+        ] {
+            let lift = |n: &str, read: &mut dyn FnMut(&str) -> Option<Vec<u8>>| game_sim::flight::spawn_lift(&read(n).expect(n)).expect(n);
+            assert_eq!(lift(a, read), lift(b, read), "{a} and {b} stand the flier at the same height");
         }
     }
 }

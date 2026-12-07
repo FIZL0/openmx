@@ -1,0 +1,20 @@
+...
+    Finished `test` profile [optimized + debuginfo] target(s) in 2m 01s
+     Running unittests src/main.rs (target/debug/deps/openmx-df0cd08d1d03ea3c)
+running 1 test
+biplane\anim\biplane.psg: lift 3.6154737 vs biplane\anim\biplane_ss.psg: lift 3.6154737 (Some("Biplane"))
+helicopter\anim\kiowa.psg: lift 5.885306 vs helicopter\anim\kiowa_ss.psg: lift 5.885306 (Some("Kiowa"))
+monstertruck\anim\monstertruck2.psg: lift 6.3906054 vs monstertruck\anim\monstertruck2_ss.psg: lift 6.412238 (Some("MonsterTruck"))
+monstertruck\anim\monstertruck_ss.psg: lift 6.412238 vs monstertruck\anim\monstertruck2_ss.psg: lift 6.412238 (Some("MonsterTruck"))
+thread 'split_contact::r53::split_screen_truck_probe' (483197) panicked at crates/openmx/src/main/split_contact_r53_tests.rs:583:9:
+assertion `left == right` failed: the shell's split-screen truck is built from the _ss model
+  left: NodeBox { centre: Vf([1.5258789e-5, 6.3906054, -0.29383326, 0.0]), half_extent: Vf([7.247997, 6.3503366, 9.48869, 1.0]) }
+ right: NodeBox { centre: Vf([1.5497208e-5, 6.412238, -0.31546688, 0.0]), half_extent: Vf([7.247997, 6.3287034, 9.467057, 1.0]) }
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+test split_contact::r53::split_screen_truck_probe ... FAILED
+failures:
+failures:
+    split_contact::r53::split_screen_truck_probe
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 410 filtered out; finished in 0.08s
+error: test failed, to rerun pass `-p openmx --bin openmx`
+[exited with code 0]

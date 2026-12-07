@@ -247,6 +247,18 @@ impl Machine {
         }
     }
 
+    /// The model its physics is built from, in livery `livery`, on a ride of `players` (B106): the
+    /// livery's own with one player, its split-screen twin (`_ss`) with two or more. The original's
+    /// machine placement hands the factory skin 0 or 1 when the session event's player count is 1,
+    /// and 2 or 3 otherwise, and the factory builds the machine, physics and all, off that skin's
+    /// model. Only the monster truck's twin differs much: its bounds are 0.022 ft shorter in half y
+    /// and z, which moves its inertia and its bounds' centre (R69). What is drawn stays the
+    /// livery's own model ([`crate::car_draw`]).
+    pub fn physics_model(self, livery: usize, players: usize) -> &'static str {
+        let split = if players > 1 { LIVERIES } else { 0 };
+        self.models()[livery % LIVERIES + split]
+    }
+
     /// The shell's machine for it, where the port has one: what the bays draw and offer. Every
     /// machine since S245, the cars too.
     pub fn kind(self) -> Option<Kind> {
@@ -495,7 +507,8 @@ pub fn with_mxvatv_record_on(flight: Flight, record: Option<&flight::MxvatvRecor
 }
 
 /// How many liveries the disc has of each machine: the factory's skins 0 and 1. Its 2 and 3 are the
-/// same two in split-screen textures, which the port does not need.
+/// same two in split-screen textures, which the port does not draw; a split-screen car's physics
+/// is built off them ([`Machine::physics_model`], B106).
 pub const LIVERIES: usize = 2;
 
 /// The livery copy `copy` of a machine wears, as an index into [`Machine::models`]. The original
@@ -2876,9 +2889,17 @@ impl CarRide {
     /// member's bytes by name), parked at `bay`. An error for a machine that is no car, or a disc
     /// without the car's files.
     pub fn new(machine: Machine, copy: usize, bay: Option<Spawn>, read: &mut dyn FnMut(&str) -> Option<Vec<u8>>) -> Result<CarRide, String> {
+        CarRide::for_players(machine, copy, 1, bay, read)
+    }
+
+    /// [`CarRide::new`] on a ride of `players`: with two or more its physics is built off the
+    /// livery's split-screen model ([`Machine::physics_model`], B106), as the original's is.
+    pub fn for_players(
+        machine: Machine, copy: usize, players: usize, bay: Option<Spawn>, read: &mut dyn FnMut(&str) -> Option<Vec<u8>>,
+    ) -> Result<CarRide, String> {
         let kind = machine.car_physics().ok_or_else(|| format!("{machine:?} is not a car"))?;
         let phy = read(kind.phy()).ok_or_else(|| format!("machine.res has no {}", kind.phy()))?;
-        let name = format!("{}\\anim\\{}.psg", machine.dir(), machine.models()[livery(copy)]);
+        let name = format!("{}\\anim\\{}.psg", machine.dir(), machine.physics_model(livery(copy), players));
         let psg = read(&name).ok_or_else(|| format!("machine.res has no {name}"))?;
         let model = game_sim::car::CarModel::read(&psg).map_err(|e| format!("{name}: {e}"))?;
         let rays = read(kind.rays()).and_then(|col| match game_sim::track::Rays::parse(&col) {
@@ -3248,10 +3269,16 @@ impl World for Through<'_> {
 /// The cars the disc has, the buggy, the monster truck and the baja, each in every livery (copy `n`
 /// is livery `n`'s), those whose files `read` finds: what a [`Lot`] keeps ([`Lot::cars`]).
 pub fn car_kit(read: &mut dyn FnMut(&str) -> Option<Vec<u8>>) -> Vec<CarRide> {
+    car_kit_for(1, read)
+}
+
+/// [`car_kit`] for a ride of `players`: with two or more each car's physics off its split-screen
+/// model ([`CarRide::for_players`], B106).
+pub fn car_kit_for(players: usize, read: &mut dyn FnMut(&str) -> Option<Vec<u8>>) -> Vec<CarRide> {
     let mut out = Vec::new();
     for m in [Machine::Buggy, Machine::Monster, Machine::Baja] {
         for copy in 0..LIVERIES {
-            match CarRide::new(m, copy, None, read) {
+            match CarRide::for_players(m, copy, players, None, read) {
                 Ok(c) => out.push(c),
                 Err(e) => eprintln!("cars: {e}"),
             }
@@ -3489,6 +3516,17 @@ impl InPlay {
         spots: &[(usize, Machine, Spawn)], flying: &[bool], read: &mut dyn FnMut(&str) -> Option<Vec<u8>>, world: &mut dyn World,
         tables: &game_sim::ride::Tables, restarts: usize, carried: &[(Kind, game_sim::car::Store)],
     ) -> InPlay {
+        InPlay::settled_for(1, spots, flying, read, world, tables, restarts, carried)
+    }
+
+    /// **The same on a ride of `players`** (B106): with two or more, each car's physics is built
+    /// off its split-screen model ([`CarRide::for_players`]), as the original's split screen
+    /// builds R53's truck off `monstertruck_ss` (R69).
+    #[allow(clippy::too_many_arguments)]
+    pub fn settled_for(
+        players: usize, spots: &[(usize, Machine, Spawn)], flying: &[bool], read: &mut dyn FnMut(&str) -> Option<Vec<u8>>, world: &mut dyn World,
+        tables: &game_sim::ride::Tables, restarts: usize, carried: &[(Kind, game_sim::car::Store)],
+    ) -> InPlay {
         // Each car takes the carried store of its own place among the cars of its kind.
         let mut seen: Vec<Kind> = Vec::new();
         let parked = spots
@@ -3496,7 +3534,7 @@ impl InPlay {
             .filter(|(slot, ..)| !flying.get(*slot).copied().unwrap_or(false))
             .filter_map(|&(_, m, spot)| {
                 let kind = m.car_kind()?;
-                let c = CarRide::new(m, 0, None, read).map_err(|e| eprintln!("parked: {e}")).ok()?;
+                let c = CarRide::for_players(m, 0, players, None, read).map_err(|e| eprintln!("parked: {e}")).ok()?;
                 let (Some(rays), Some(hull)) = (c.rays, c.hull) else {
                     eprintln!("parked: {} has no collision files, not parked", m.section());
                     return None;
