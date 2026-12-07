@@ -259,12 +259,14 @@ struct MaterialUniform {
 /// [`MaterialUniform::lod`] of a material's [`TextureLod`]: its levels (0: no floor), `K / 16`,
 /// `2^L`, and bit 1 for the nearest level, bit 2 for the level fixed at `K / 16`. A cut-out that keeps
 /// its coverage reads its own levels (V58, V85) and takes none.
-fn lod_uniform(s: &Surface) -> [f32; 4] {
+/// `over` is how many of the texture's largest levels a phone's [`TEXTURE_CAP`] left out
+/// ([`upload_model_mips`]): the shader counts the original's level from the full size.
+fn lod_uniform(s: &Surface, over: u32) -> [f32; 4] {
     let l = s.lod;
     if !l.reads_levels() || s.keep_coverage {
         return [0.0; 4];
     }
-    let flags = l.nearest as u32 | (l.fixed as u32) << 1;
+    let flags = l.nearest as u32 | (l.fixed as u32) << 1 | over.min(15) << 2;
     [l.levels as f32, l.k as f32 / 16.0, (1u32 << l.l.min(3)) as f32, flags as f32]
 }
 
@@ -4389,6 +4391,14 @@ impl Renderer {
     fn make_material(&mut self, assets: &Assets, texture: Option<usize>, surface: &Surface) -> GpuMaterial {
         let key = MaterialKey::of(texture, surface);
         let keep = mip_keep(surface);
+        let over = texture.and_then(|t| assets.textures.get(t)).map_or(0, |t| {
+            let cap = TEXTURE_CAP.load(std::sync::atomic::Ordering::Relaxed) as usize;
+            let (mut side, mut over) = (t.width.max(t.height).max(1), 0);
+            while cap > 0 && side > cap && side > 1 {
+                (side, over) = (side / 2, over + 1);
+            }
+            over
+        });
         let view = match texture {
             Some(t) => self
                 .textures
@@ -4410,7 +4420,7 @@ impl Renderer {
             shading: key.shading.0 as u32,
             coverage: key.keep_coverage as u32 | if key.pipeline.blend == Blend::Add { ADDITIVE } else { 0 },
             below,
-            lod: lod_uniform(surface),
+            lod: lod_uniform(surface, over),
         };
         let buffer = |uniform: MaterialUniform| {
             self.device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
@@ -6676,6 +6686,8 @@ fn node_matrix(i: u32) -> mat4x4f {
     if ((flags & 1u) != 0u) {
       level = min(floor(level + 0.5), material.lod.x);
     }
+    // Counted on the uploaded top, where a phone's cap left the largest levels out.
+    level = max(level - f32(flags >> 2u), 0.0);
     let grow = exp2(max(level - screen, 0.0));
     t = textureSampleGrad(tex, samp, i.uv, gx * grow, gy * grow) * 255.0;
   } else {
@@ -6951,10 +6963,12 @@ mod tests {
     fn a_materials_level_rule_reaches_the_shader() {
         let rails = crate::scene::TextureLod { levels: 2, fixed: false, l: 0, k: -113, nearest: true };
         let s = Surface { lod: rails, ..Surface::default() };
-        assert_eq!(lod_uniform(&s), [2.0, -113.0 / 16.0, 1.0, 1.0]);
-        assert_eq!(lod_uniform(&Surface { lod: crate::scene::TextureLod { fixed: true, nearest: false, l: 2, ..rails }, ..s }), [2.0, -113.0 / 16.0, 4.0, 2.0]);
-        assert_eq!(lod_uniform(&Surface { keep_coverage: true, ..s }), [0.0; 4]);
-        assert_eq!(lod_uniform(&Surface::default()), [0.0; 4]);
+        assert_eq!(lod_uniform(&s, 0), [2.0, -113.0 / 16.0, 1.0, 1.0]);
+        assert_eq!(lod_uniform(&Surface { lod: crate::scene::TextureLod { fixed: true, nearest: false, l: 2, ..rails }, ..s }, 0), [2.0, -113.0 / 16.0, 4.0, 2.0]);
+        // A phone's cap leaving one level out is counted off in the shader.
+        assert_eq!(lod_uniform(&s, 1), [2.0, -113.0 / 16.0, 1.0, 5.0]);
+        assert_eq!(lod_uniform(&Surface { keep_coverage: true, ..s }, 0), [0.0; 4]);
+        assert_eq!(lod_uniform(&Surface::default(), 0), [0.0; 4]);
     }
 
     #[test]
