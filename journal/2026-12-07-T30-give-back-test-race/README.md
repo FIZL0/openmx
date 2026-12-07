@@ -22,7 +22,8 @@ Made `many_models_given_back_come_back_over_frames` robust. It failed under load
 - `crates/game-render/src/gpu.rs`: kept the hidden `Renderer::set_upload_budget(Duration)`. Once everything is back it changes nothing. A test can set the budget left by a give-back to zero. That stands for a machine where every upload outlasts the budget, with no clock.
 - `crates/game-render/tests/give_back.rs`: new test `a_frame_whose_upload_outlasts_the_budget_still_brings_something_back`. It uses 12 walls and a zero budget. Frames take turns: a wall's texture alone (0 models uploaded), then its model. Then the picture equals the one before.
 - `crates/game-render/tests/give_back.rs`: the wall setup moved into a `wall_grid` helper, shared by the tests.
-- No timeout was widened.
+- No time limit was widened. The one limit made wider is the frame cap (WALLS to 2×WALLS), a count of frames: it is what the worst case, a texture and its model a frame each, needs.
+- The real 4 ms budget stays in the original test on purpose: it checks P342's real behaviour. Load only makes its first-frame check ("the first frame back uploaded all 400 models") easier to pass. The zero-budget test covers the slow machine without the clock.
 
 ## Result
 
