@@ -2201,14 +2201,14 @@ fn r48_fly(to: u32) -> Option<(Vec<R48Tick>, Vf, Vf)> {
 /// (something woke it after the load, and it slept again mid-bounce). A woken body takes that up
 /// where it stopped, so the Sim's push is held to the original's only from the same truck.
 fn r48_seat_truck(ee: &Ee, parked: &mut game_sim::car::Parked) {
-    seat_truck(ee, R48_TRUCK, parked, true);
+    seat_truck(ee, R48_TRUCK, parked);
 }
 
 /// [`r48_seat_truck`] off the truck record `t` (R53's truck is at another address). The tires'
 /// mounts are not taken off the image but checked against it: the Sim's come off the placed model
 /// as the original's do (S512, [`game_sim::car::Machine::new`]). So are the inertia and the
-/// collision object's copy of it when `own_inertia`; otherwise they are taken off the image.
-fn seat_truck(ee: &Ee, t: u32, parked: &mut game_sim::car::Parked, own_inertia: bool) {
+/// collision object's copy of it.
+fn seat_truck(ee: &Ee, t: u32, parked: &mut game_sim::car::Parked) {
     let word = |at: u32| F(ee.f32_at(at));
     let flag = |at: u32| ee.u32_at(at) != 0;
     let m = &mut parked.machine;
@@ -2217,13 +2217,8 @@ fn seat_truck(ee: &Ee, t: u32, parked: &mut game_sim::car::Parked, own_inertia: 
     body.enabled = flag(b);
     let collider = &mut parked.collision.collider;
     let want = quad(ee, ee.u32_at(t + 0x170) + 0x80);
-    if own_inertia {
-        assert_eq!(body.inv_inertia.to_bits()[..3], quad(ee, b + 0x120).to_bits()[..3], "the truck's inverse inertia");
-        assert_eq!(collider.inv_inertia.to_bits()[..3], want.to_bits()[..3], "the truck's collision object's inverse inertia");
-    } else {
-        body.inv_inertia = quad(ee, b + 0x120);
-        collider.inv_inertia = want;
-    }
+    assert_eq!(body.inv_inertia.to_bits()[..3], quad(ee, b + 0x120).to_bits()[..3], "the truck's inverse inertia");
+    assert_eq!(collider.inv_inertia.to_bits()[..3], want.to_bits()[..3], "the truck's collision object's inverse inertia");
     for (v, o) in [
         (&mut body.last_position, 0x50),
         (&mut body.position, 0x60),
@@ -2553,7 +2548,8 @@ fn r53_ride_held(to: u32, held: u32, look: &mut dyn FnMut(u32, &Ee, &game_sim::r
         let res = disc.res("machine.res").ok()?;
         let kind = Kind::MonsterTruck;
         let car = Car::read_bytes(&res.read(kind.phy()).ok()?, kind);
-        let model = CarModel::read(&res.read("monstertruck\\anim\\monstertruck.psg").ok()?).ok()?;
+        // R53 is a two-player boot: the original builds a split-screen truck off its _ss model (R69).
+        let model = CarModel::read(&res.read("monstertruck\\anim\\monstertruck_ss.psg").ok()?).ok()?;
         let rays = track::Rays::parse(&res.read(kind.rays()).ok()?).ok()?;
         let hull = track::Mesh::parse(&res.read(kind.hull()).ok()?).ok()?;
         (car, model, rays, hull)
@@ -2590,10 +2586,8 @@ fn r53_ride_held(to: u32, held: u32, look: &mut dyn FnMut(u32, &Ee, &game_sim::r
         let t = &tables.ride;
         let mut truck = Parked::settled(Arc::new(car), &model, Rays::of(&rays), Arc::new(hull), world, Vf::new(4688.0, 135.0, 3838.0, 1.0), Vf::new(0.0, 0.0, -1.0, 0.0), &t.acos, &t.curve);
         assert!(!truck.awake(), "the truck settled and asleep");
-        // R53's truck's inertia is 0.3-0.5% off the placed model's (R48's truck's, to the bit) and it
-        // spawned 0.02 ft higher: it was built off other bounds, not rounded differently. Its mounts
-        // are the Sim's; its inertia is taken off the image until that is found (S512).
-        seat_truck(&ee, R53_TRUCK, &mut truck, false);
+        // Its mounts and inertia are the Sim's, checked against the image's (S512, R69).
+        seat_truck(&ee, R53_TRUCK, &mut truck);
         sim.park_cars(vec![truck]);
         {
             // P2's bones (S510c), entered on the wreck: late in a tick they strike the truck.
@@ -2633,7 +2627,7 @@ fn r53_ride_held(to: u32, held: u32, look: &mut dyn FnMut(u32, &Ee, &game_sim::r
                 // original's by an ulp at their second touch (tick 373, row 374), and bones held past
                 // it would meet a truck that is not the original's (0.0005 ft on row 387, bone 16).
                 // The wreck bike is left the Sim's: with the truck seated every held row to 427 is 0.
-                seat_truck(&orig, R53_TRUCK, &mut sim.parked_cars[0], false);
+                seat_truck(&orig, R53_TRUCK, &mut sim.parked_cars[0]);
             }
             orig.call(NODE_UPDATE, &[u64::from(R53_NODE)], &[cap.f(t + 1, "dt")], 2_000_000_000);
             // The pose the bones' joints pull to (B74): the shell poses it each tick from the rider's
