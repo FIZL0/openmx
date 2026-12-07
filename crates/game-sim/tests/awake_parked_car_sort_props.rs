@@ -260,3 +260,41 @@ fn an_awake_parked_truck_in_a_planes_world_wakes_a_prop_under_it() {
         assert!(awake(&set, theirs), "{prop:#x}: the awake truck's sort in the plane's world wakes its prop {theirs:?}");
     });
 }
+
+/// **The same in two planes' joint world** (B110): split screen's two planes flown together 600 ft
+/// over the woken truck ([`flight::frames_together_props`], the cars handed in as the shell's world
+/// pass does, [`game_sim::wreck_plane::search_downed_parked_by`]): the prop under its tires wakes.
+#[test]
+fn an_awake_parked_truck_in_two_planes_world_wakes_a_prop_under_it() {
+    with_truck(|ee, world, parked, set, plane| {
+        let (prop, matrix) = sleeping_props(ee).into_iter().find_map(|p| Some((p, original(ee, p)?))).expect("a prop the original's sort meets");
+        let theirs = port_prop(&set, quad(ee, prop + col::CENTRE), F(ee.f32_at(prop + col::REACH))).unwrap();
+        let acos = AcosTable::build();
+        let tables = game_sim::Sim::new(0x5241).tables;
+        let over = parked.machine.body.position;
+        let facing = Vf::new(0.0, 0.0, 1.0, 0.0);
+        let (mut one, mut two) = (plane.clone(), plane);
+        one.place(over.add(Vf::new(0.0, 600.0, 0.0, 0.0)), facing, &acos);
+        two.place(over.add(Vf::new(60.0, 600.0, 0.0, 0.0)), facing, &acos);
+        let mut p = parked.clone();
+        let mut set = set.clone();
+        p.machine.body.enabled = true;
+        p.machine.matrix = matrix;
+        assert!(!awake(&set, theirs), "{prop:#x}: the port's prop {theirs:?} asleep before");
+        let mut cars = vec![p];
+        let (mut m1, mut m2) = (Met::default(), Met::default());
+        let ins: Vec<Vec<_>> = [&one, &two].iter().map(|f| game_sim::parked_wreck::cars_in_plane(&cars, 2, f.body.position, &*world)).collect();
+        let (_downed, wrecked) = game_sim::wreck_plane::search_downed_parked_by(&mut [], &[&one, &two], &ins, F(DT), world, &mut [&mut m1, &mut m2]);
+        assert!(wrecked.iter().all(|s| !s), "no wreck bike strikes it");
+        m1.cars = std::mem::take(&mut cars).into_iter().enumerate().map(|(k, p)| InPlane::new(p, k)).collect();
+        {
+            let mut fleet = [
+                flight::Fly { flight: &mut one, pad: Default::default(), met: Some(&mut m1), bikes: &[] },
+                flight::Fly { flight: &mut two, pad: Default::default(), met: Some(&mut m2), bikes: &[] },
+            ];
+            let _ = flight::frames_together_props(F(DT), &mut fleet, world, &tables.ride, Some((&mut set, &[0, 1])));
+        }
+        assert!(m1.cars[0].stepped, "the woken truck steps in the planes' world");
+        assert!(awake(&set, theirs), "{prop:#x}: the awake truck's sort in two planes' world wakes its prop {theirs:?}");
+    });
+}
