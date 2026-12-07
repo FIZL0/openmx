@@ -1080,6 +1080,8 @@ impl Body {
         bound.clip.pose(0.0, &bound.joints, &mut pose);
         let locals = skeleton.locals(&pose);
         let world = skeleton.compose(&locals);
+        // B103: each rest is the joint's quaternion as it stands, as in `ragdoll_posed`.
+        let joints = skeleton.nodes(&pose);
         let row = |r: [f32; 4], w: f32| Vf::new(r[0], r[1], r[2], w);
 
         let ini = game_sim::phy::Ini::parse_bytes(rider_file);
@@ -1099,16 +1101,12 @@ impl Body {
                 }
             };
             let m = world[node].0;
-            let rows = locals[node].0.map(|r| row(r, r[3]));
-            let q = game_sim::math::mat4_to_quat(&game_sim::math::Mat4(rows));
-            let (x, y, z, w) = (q.x(), q.y(), q.z(), q.w());
-            let n = (x * x + y * y + z * z + w * w).sqrt();
-            let k = if w < 0.0 { -1.0 / n } else { 1.0 / n };
+            let [x, y, z, w] = joints.rot[node];
             parts.push(RigPart {
                 local: row(locals[node].0[3], 1.0),
                 cofg,
                 bone: Placed { at: row(m[3], 1.0), forward: row(m[2], 0.0), up: row(m[1], 0.0) },
-                rest: Vf::new(x * k, y * k, z * k, w * k),
+                rest: Vf::new(x, y, z, w),
             });
             nodes.push(node);
         }
@@ -1127,16 +1125,14 @@ impl Body {
         let locals = skeleton.locals(&self.rig.set.pose);
         let world = skeleton.compose(&locals);
         let row = |r: [f32; 4], w: f32| Vf::new(r[0], r[1], r[2], w);
+        // B103: a rest is the joint's quaternion as it stands (the pose's own for a turned joint), as
+        // the original reads its joint record: no normalise, no w sign rule.
+        let nodes = skeleton.nodes(&self.rig.set.pose);
         let mut posed = game_sim::ragdoll_ride::Posed::default();
         for &node in &doll.nodes {
-            let (Some(m), Some(local)) = (world.get(node), locals.get(node)) else { break };
-            let rows = local.0.map(|r| row(r, r[3]));
-            let q = game_sim::math::mat4_to_quat(&game_sim::math::Mat4(rows));
-            let (x, y, z, w) = (q.x(), q.y(), q.z(), q.w());
-            let n = (x * x + y * y + z * z + w * w).sqrt();
-            let k = if w < 0.0 { -1.0 / n } else { 1.0 / n };
+            let (Some(m), Some(&[x, y, z, w])) = (world.get(node), nodes.rot.get(node)) else { break };
             posed.bones.push(Placed { at: row(m.0[3], 1.0), forward: row(m.0[2], 0.0), up: row(m.0[1], 0.0) });
-            posed.rests.push(Vf::new(x * k, y * k, z * k, w * k));
+            posed.rests.push(Vf::new(x, y, z, w));
         }
         posed
     }
