@@ -2449,7 +2449,9 @@ const R53_WAKE: u32 = 358;
 /// `p2_reason` reads 0 from row 444.
 const R53_LAST: u32 = 442;
 /// The first row the Sim parts from the capture ([`r53_the_sim_parts_from_the_original_on_the_bounce`]):
-/// none while P2 is down, so the row after [`R53_LAST`]. P2's bones, posed on the rests of the
+/// none while P2 is down, written as the row after [`R53_LAST`]. The search cannot look further: the
+/// ride ends where P2 gets up (its wreck body gone), so this says "no parting through 442", not
+/// where a later part would be. P2's bones, posed on the rests of the
 /// original's whole frame and render (B112, [`r53_frame::drawn_frame`]), strike the truck late on
 /// 426 as the original's, which moves on 427. With the original's node update alone beside the ride
 /// (no emitter draws, no rider animation pick) they missed it, and the Sim parted on 427 (R76); with
