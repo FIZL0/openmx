@@ -4069,6 +4069,7 @@ impl Renderer {
 
     /// Set the upload budget a [`Renderer::give_back_models`] left (T30): a test's zero stands for
     /// a machine where every upload outlasts [`LAZY_UPLOADS_A_FRAME`], without waiting on the clock.
+    /// No change once the frames have brought everything back.
     #[doc(hidden)]
     pub fn set_upload_budget(&mut self, budget: std::time::Duration) {
         if self.upload_budget.is_some() {
@@ -4318,10 +4319,6 @@ impl Renderer {
             return Some(self.model(assets, name));
         };
         let mut waits = false;
-        // The frame's first model goes up whole, its textures and itself, however long they take
-        // (T30): else a frame whose one texture upload outlasts the budget brings no model back.
-        let first = !up.began;
-        let spent = |up: &FrameUploads| !first && up.spent();
         for m in 0..loaded.model.materials.len().max(1) {
             let Some(t) = loaded.textures.get(m).copied().flatten().filter(|&t| t < assets.textures.len()) else { continue };
             let keep = mip_keep(&loaded.surfaces.get(m).copied().unwrap_or_default());
@@ -4331,7 +4328,7 @@ impl Renderer {
             let texture = &assets.textures[t];
             let slow = keep > SOLID_MIPS || texture.width * texture.height > MIPS_IN_THE_FRAME;
             // Asking the thread copies the texture: not once the budget is spent.
-            if slow && spent(up) && !self.mips_off.asked.contains(&(t, keep)) {
+            if slow && up.spent() && !self.mips_off.asked.contains(&(t, keep)) {
                 up.left = true;
                 return None;
             }
@@ -4343,7 +4340,7 @@ impl Renderer {
                 }
                 Some(Err(())) | None => None,
             };
-            if spent(up) {
+            if up.spent() {
                 if let Some(mips) = mips {
                     self.mips_off.asked.insert((t, keep));
                     self.mips_off.made.insert((t, keep), mips);
@@ -4355,7 +4352,7 @@ impl Renderer {
             let mips = mips.unwrap_or_else(|| Mips::of_assets(assets, t, keep));
             self.textures.insert((t, keep), upload_model_mips(&self.device, &self.queue, &mips));
         }
-        if waits || spent(up) {
+        if waits || up.spent() {
             up.left = true;
             return None;
         }
