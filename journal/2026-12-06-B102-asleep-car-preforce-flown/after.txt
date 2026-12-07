@@ -1,0 +1,3 @@
+test a_sleeping_truck_in_two_planes_world_probes_as_on_the_ground ... ok
+test a_sleeping_truck_in_a_driven_cars_world_probes_as_on_the_ground ... ok
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.11s

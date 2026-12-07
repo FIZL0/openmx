@@ -1,0 +1,11 @@
+test a_sleeping_truck_in_a_driven_cars_world_probes_as_on_the_ground ... FAILED
+test a_sleeping_truck_in_two_planes_world_probes_as_on_the_ground ... FAILED
+thread 'a_sleeping_truck_in_a_driven_cars_world_probes_as_on_the_ground' (640481) panicked at crates/game-sim/tests/asleep_car_preforce_flown.rs:135:9:
+assertion `left == right` failed: driven car's world frame 0: the tires' probe normals and normals as the car sees them
+  left: [[[1006691596, 1065352697, 0], [1006572498, 1065352118, 1007223011]], [[0, 1065353216, 0], [3097454524, 1065352627, 1007222648]], [[1006695740, 1065352696, 0], [1006580784, 1065352117, 1007223010]], [[0, 1065353216, 0], [3097454524, 1065352627, 1007222648]]]
+ right: [[[1006698849, 1065352696, 0], [1006576345, 1065352058, 1007685442]], [[0, 1065353216, 0], [3098136565, 1065352566, 1007685098]], [[1006702992, 1065352695, 0], [1006584633, 1065352057, 1007685442]], [[0, 1065353216, 0], [3098136565, 1065352566, 1007685098]]]
+thread 'a_sleeping_truck_in_two_planes_world_probes_as_on_the_ground' (640482) panicked at crates/game-sim/tests/asleep_car_preforce_flown.rs:135:9:
+assertion `left == right` failed: two planes' world frame 0: the tires' probe normals and normals as the car sees them
+  left: [[[1006691596, 1065352697, 0], [1006572498, 1065352118, 1007223011]], [[0, 1065353216, 0], [3097454524, 1065352627, 1007222648]], [[1006695740, 1065352696, 0], [1006580784, 1065352117, 1007223010]], [[0, 1065353216, 0], [3097454524, 1065352627, 1007222648]]]
+ right: [[[1006698849, 1065352696, 0], [1006576345, 1065352058, 1007685442]], [[0, 1065353216, 0], [3098136565, 1065352566, 1007685098]], [[1006702992, 1065352695, 0], [1006584633, 1065352057, 1007685442]], [[0, 1065353216, 0], [3098136565, 1065352566, 1007685098]]]
+test result: FAILED. 0 passed; 2 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.08s
