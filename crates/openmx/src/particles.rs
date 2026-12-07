@@ -38,7 +38,7 @@
 //! particle's start velocity, before the noise. The original's track system is built with no wind and
 //! nothing sets it, so on the disc's tracks it adds nothing ([`PlaneFx::wind`]).
 //!
-//! **A bike tire's emitters are centred** (B98): their `.emt`'s sideways place and noise are moved to
+//! **The bike's rear tire emitters are centred** (B98): their `.emt`'s sideways place and noise are moved to
 //! sit evenly either side of the tire when the list is loaded, where the original draws the files'
 //! one-sided spans and leans the roost to one side ([`centre_sideways`]).
 //!
@@ -923,15 +923,15 @@ impl SprayKeys {
     }
 }
 
-/// Whether `node` is one of the bike's tire emitter nodes (`RearTire_Particle01`,
-/// `FrontTire_Particle01`).
-pub fn on_a_bike_tire(node: &str) -> bool {
-    node.to_ascii_lowercase().ends_with("tire_particle01")
+/// Whether `node` is the bike's rear tire emitter node (`RearTire_Particle01`; no other vehicle
+/// has it).
+pub fn on_the_bikes_rear_tire(node: &str) -> bool {
+    node.eq_ignore_ascii_case("RearTire_Particle01")
 }
 
 /// **B98: centred on the tire.** The `.emt`'s sideways place (its extent's x) and sideways noise
-/// moved to sit evenly either side of the emitter, their widths kept. The disc's bike tire files are
-/// one-sided — the dirt sprays' noise −1..3 ft/s, the rear dust spray's place −0.5..0 ft and noise
+/// moved to sit evenly either side of the emitter, their widths kept. The disc's rear tire files are
+/// one-sided — the dirt spray's noise −1..3 ft/s, the dust spray's place 0 to −0.5 ft and noise
 /// 0..1 ft/s — which the original draws as they are, so its roost leans to one side riding straight;
 /// the port drops the lean (a person's choice).
 pub fn centre_sideways(emt: &mut Emt) {
@@ -1362,8 +1362,8 @@ impl PlaneFx {
                 skipped.push((e.name.clone(), format!("{}: no group {:?}", e.kind, emt.group)));
                 continue;
             };
-            // B98: a bike tire's emitters leave from the tire's middle.
-            if e.node.as_deref().is_some_and(on_a_bike_tire) {
+            // B98: the bike's rear tire emitters leave from the tire's middle.
+            if e.node.as_deref().is_some_and(on_the_bikes_rear_tire) {
                 centre_sideways(&mut emt);
             }
             // The collision model's entry turns the ground on for its emitter after reading the `.emt`.
