@@ -620,7 +620,7 @@ impl Sim {
             self.ticks += 1;
             return crate::rider::Frame { seam, ..crate::rider::Frame::default() };
         }
-        self.race_ride(0, dt);
+        let back_kept = self.race_ride(0, dt);
         // The bike's body rays against the cars (S137), gathered as the rider-against-rider contacts
         // are, before the bike is stepped.
         let cars = self.car_contacts(0, world, dt);
@@ -650,7 +650,7 @@ impl Sim {
             said
         };
         self.props_put_back_on(0, said.respawned);
-        self.race_bike(0, controls.clutch);
+        self.race_bike(0, controls.clutch, back_kept);
         // The bike's particle emitters, after the bike (S328c).
         self.dust_frame(0, dt);
         // Its tyre tracks' manager pass, beside the emitters (S448).
@@ -775,7 +775,8 @@ impl Sim {
         if frame.laps.cards.iter().any(|(i, n)| *i < players && lap(n) && self.levers_of(*i).is_none()) {
             self.traffic.props.put_back_due = true;
         }
-        let put_back = self.off_too_long(&frame.laps.cards, players, world);
+        self.aims_kept(&frame.laps.cards, players, world);
+        let put_back = self.off_too_long(&frame.laps.cards, players);
         let mut all: Vec<&mut Rider> = std::iter::once(&mut self.rider).chain(self.others.iter_mut().map(|p| &mut p.rider)).collect();
         for &(i, hit) in frame.caught.iter().filter(|(i, _)| *i < players) {
             race::push(&mut all[i].ride.chassis, hit.push);
@@ -816,29 +817,49 @@ impl Sim {
         put_back
     }
 
+    /// **The course's aims keep the put-back pose** (F109): each [`race::RaceNotice::Aim`] the race
+    /// handler told a rider of this Sim whose card the course keeps the pose for
+    /// ([`race::Laps::keeps_back`]) writes the bike's saved pose ([`ride::Ride::back`]) from the
+    /// aim's point and way, when the spot is fit ([`race::aim_back`]); else the last one stays.
+    /// SLUS-20767's course update calls the bike's listener with them (`FUN_0027e9d0`).
+    fn aims_kept(&mut self, said: &[(usize, race::RaceNotice)], players: usize, world: &mut dyn World) {
+        for &(i, n) in said.iter().filter(|(i, _)| *i < players) {
+            let race::RaceNotice::Aim { point, ahead } = n else { continue };
+            if !self.race.as_deref().and_then(|r| r.laps.as_deref()).is_some_and(|l| l.keeps_back(i)) {
+                continue;
+            }
+            let curve = &self.tables.ride.curve;
+            let rider = if i == 0 { &mut self.rider } else { &mut self.others[i - 1].rider };
+            if let Some(back) = race::aim_back(point, ahead, world, curve, &mut rider.ride.back_search) {
+                rider.ride.back = back;
+            }
+        }
+    }
+
     /// **Too long off the track** (P403): each rider of this Sim whose card the race handler told
-    /// [`race::RaceNotice::OffTooLong`] is put back onto the track ([`Rider::put_back_on`], at
-    /// [`race::Laps::way_back`] set down on the world's ground there), unless the card has
-    /// [`race::card_flags::NO_LINE`] — SLUS-20767's bike listener's `OffTooLong` slot asks for the
-    /// reset unless its card has `0x10`. A human's put-back puts the props back as a poof does (S475).
+    /// [`race::RaceNotice::OffTooLong`] is put back ([`Rider::put_back_on`]) at the bike's saved
+    /// pose ([`ride::Ride::back`]), unless the card has [`race::card_flags::NO_LINE`] — SLUS-20767's
+    /// bike listener's `OffTooLong` slot asks for the reset unless its card has `0x10`, and the reset
+    /// sets the bike down at its saved pose (R79). In a race the course's aims keep that pose
+    /// ([`Sim::aims_kept`], F109): the last fit spot it told while the rider was on the track. A bike
+    /// with no pose kept yet is left where it is. A human's put-back puts the props back as a poof
+    /// does (S475).
     ///
     /// The AI riders too (F105): the listener is every bike's, so a computer card
     /// ([`race::COMPUTER_CARD`], which has the off-track limit) is put back the same way; its brain
     /// reads its bike where the put-back left it on its next think. Answers the players put back.
-    fn off_too_long(&mut self, said: &[(usize, race::RaceNotice)], players: usize, world: &mut dyn World) -> Vec<usize> {
+    fn off_too_long(&mut self, said: &[(usize, race::RaceNotice)], players: usize) -> Vec<usize> {
         let mut put_back = Vec::new();
         for &(i, _) in said.iter().filter(|(i, n)| *i < players && *n == race::RaceNotice::OffTooLong) {
             let Some(laps) = self.race.as_deref().and_then(|r| r.laps.as_deref()) else { break };
             if laps.card(i).is_none_or(|c| c.flags & race::card_flags::NO_LINE != 0) {
                 continue;
             }
-            let Some((at, facing)) = laps.way_back(i) else { continue };
-            let (ground, up) = world.ground(at);
-            if ground.y() <= world::NO_GROUND {
+            let rider = if i == 0 { &mut self.rider } else { &mut self.others[i - 1].rider };
+            let back = rider.ride.back;
+            if back == ride::Back::default() {
                 continue;
             }
-            let back = ride::Back { at: Vf::new(at.x(), ground.y(), at.z(), at.w()), facing, up };
-            let rider = if i == 0 { &mut self.rider } else { &mut self.others[i - 1].rider };
             if rider.put_back_on(back) {
                 self.props_put_back_on(i, true);
                 put_back.push(i);
@@ -859,17 +880,32 @@ impl Sim {
     /// Player `i`'s bike is starting its frame of `dt`: its race card's statistics tracker's odometer
     /// goes on by the bike's forward speed as the frame finds it ([`race::Laps::ride`], S386), as the
     /// original's bike update does before its physics.
-    fn race_ride(&mut self, i: usize, dt: F) {
+    ///
+    /// F109: answers the bike's saved pose when the course keeps it ([`race::Laps::keeps_back`]),
+    /// for [`Sim::race_bike`] to hand back after the frame.
+    fn race_ride(&mut self, i: usize, dt: F) -> Option<ride::Back> {
         let speed = race::odometer_speed(&self.rider_of(i).ride);
-        if let Some(laps) = self.race.as_mut().and_then(|r| r.laps.as_mut()) {
-            laps.ride(i, dt, speed);
-        }
+        let laps = self.race.as_mut().and_then(|r| r.laps.as_mut())?;
+        laps.ride(i, dt, speed);
+        laps.keeps_back(i).then(|| self.rider_of(i).ride.back)
     }
 
     /// Player `i`'s bike has had its frame, on `clutch` for a lever: its race card's statistics
     /// tracker counts on ([`race::Laps::bike`], S319), as the original's bike update does after its
     /// physics.
-    fn race_bike(&mut self, i: usize, clutch: F) {
+    ///
+    /// F109: `kept`, the saved pose [`Sim::race_ride`] answered, goes back on the bike: on a card
+    /// the course keeps the pose for, the original writes it only from the course's aim
+    /// ([`Sim::aims_kept`]), and the frame's own record update off the bike's spot
+    /// ([`ride::Ride::keep_back`]) does not count. Not in a cannonball: the original's writer keeps
+    /// that branch off the wreck bike whatever the card's flag (`bike+0xc84` = 0xd).
+    fn race_bike(&mut self, i: usize, clutch: F, kept: Option<ride::Back>) {
+        if let Some(back) = kept {
+            let rider = if i == 0 { &mut self.rider } else { &mut self.others[i - 1].rider };
+            if rider.state.wreck != Some(trick::Wreck::CANNONBALL) {
+                rider.ride.back = back;
+            }
+        }
         let r = self.rider_of(i);
         let b = race::BikeCounts { preload_timer: r.ride.air.preload_timer, clutch, wreck_entries: r.state.entries };
         if let Some(laps) = self.race.as_mut().and_then(|r| r.laps.as_mut()) {
@@ -1080,7 +1116,7 @@ impl Sim {
             // An AI rider's levers are the bike's controls (S323); its brain thinks after the frame.
             let c = &self.levers_of(i).unwrap_or(*c);
             rode[i] = *c;
-            self.race_ride(i, dt);
+            let back_kept = self.race_ride(i, dt);
             let kept = self.lend_rng(i);
             let tables = &self.tables;
             let pose = &mut |r: &mut rider::Rider| pose(i, r, c);
@@ -1098,7 +1134,7 @@ impl Sim {
             self.dust_frame(i, dt);
             // Its tyre tracks' manager pass, beside the emitters (S448).
             self.tracks_switch(i);
-            self.race_bike(i, c.clutch);
+            self.race_bike(i, c.clutch, back_kept);
             if let Some(b) = &bump {
                 self.bumped(b);
                 self.traffic.props.pushed(&b.props);
@@ -1224,7 +1260,7 @@ impl Sim {
             self.lend_parked(i, &*world);
             let c = self.levers_of(i).unwrap_or(pads[i]);
             rode[i] = c;
-            self.race_ride(i, dt);
+            let back_kept = self.race_ride(i, dt);
             let kept = self.lend_rng(i);
             let p = &mut self.others[i - 1];
             let frame = p.rider.frame_bumped(&p.phy, &self.tables, &c, dt, world, &rivals, bump.as_mut());
@@ -1235,7 +1271,7 @@ impl Sim {
             self.parked_back_in_plane(i);
             self.think(i, dt, world);
             self.dust_frame(i, dt);
-            self.race_bike(i, c.clutch);
+            self.race_bike(i, c.clutch, back_kept);
             if let Some(b) = &bump {
                 self.bumped(b);
                 self.traffic.props.pushed(&b.props);
