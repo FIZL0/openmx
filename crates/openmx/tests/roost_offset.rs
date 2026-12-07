@@ -253,14 +253,18 @@ fn the_roost_is_drawn_off_the_blended_tire() {
     }
 }
 
-/// B98: riding straight, the roost leans to the bike's right (+x), and that is the original's own
-/// lean. The emitter sits on the tire's middle (the node's x within a few hundredths of a foot of
-/// the original's) and a straight ride's side load throws nothing sideways, but the disc's
-/// `.emt` gives the spray a sideways noise of −1 to +3 ft/s, and the original's emitter draws its
-/// noise between the two bounds, so the particles leave at +1 ft/s sideways on average. The port
-/// draws the same: the roost's mean sideways velocity is the bounds' middle.
+/// The rear tire's light dust plume, on the same node as the roost.
+const DUST: &str = "Rear Tire Dust Spray";
+
+/// B98: riding straight, the rear tire's sprays stay centred behind the tire. The emitter sits on
+/// the tire's middle (the node's x within a few hundredths of a foot of the original's) and a
+/// straight ride's side load throws nothing sideways. The disc's files are one-sided — the roost's
+/// sideways noise −1..3 ft/s, the dust plume's place −0.5..0 ft and noise 0..1 ft/s — which the
+/// original draws as they are, leaning both to one side; the port centres those spans on the tire
+/// (a person's choice), widths kept, so the particles leave with no sideways speed on average and
+/// their middle stays on the tire.
 #[test]
-fn a_straight_roost_leans_as_the_originals_file_says() {
+fn a_straight_roost_stays_centred_behind_the_tire() {
     let Some(mut disc) = disc() else { return };
     let mut fx = fx(&mut disc);
     let (mut c, r) = chassis_and_rider(&mut disc);
@@ -269,18 +273,25 @@ fn a_straight_roost_leans_as_the_originals_file_says() {
     let at = node.point(v3(0.0, 0.0, 0.0));
     assert!((at.x - ORIGINAL.x).abs() < 0.03, "the node {at:?} is off the tire's middle");
     let roost = fx.entries.iter().position(|e| e.name == ROOST).unwrap();
-    let (lo, hi) = fx.entries[roost].emt.noise;
-    assert_eq!((lo.x, hi.x), (-1.0, 3.0), "the disc's roost noise");
+    let dust = fx.entries.iter().position(|e| e.name == DUST).unwrap();
+    // The files' spans, centred with their widths kept: the roost's noise 4 ft/s wide, the dust's
+    // place half a foot and its noise 1 ft/s.
+    let x = |(lo, hi): (V3, V3)| (lo.x, hi.x);
+    assert_eq!(x(fx.entries[roost].file.noise), (-2.0, 2.0), "the roost's noise");
+    assert_eq!(x(fx.entries[dust].file.extent), (0.25, -0.25), "the dust's place");
+    assert_eq!(x(fx.entries[dust].file.noise), (-0.5, 0.5), "the dust's noise");
     // Straight along +z, side load 0: the spray's own sideways throw is nothing.
     let (_, placements) = launch(&mut fx, node, 40, 20.0);
     let place = placements.last().unwrap();
-    let made: Vec<_> = fx.particles.iter().filter(|p| p.emitter == roost).collect();
-    assert!(made.len() > 100, "{} roost particles", made.len());
-    let mean = |f: &dyn Fn(&particles::Particle) -> f32| made.iter().map(|p| f(p)).sum::<f32>() / made.len() as f32;
-    let side_speed = mean(&|p| local(place, p.at.add(p.vel)).x - local(place, p.at).x);
-    // Off the tire: the node's own x in the bike's frame.
-    let side = mean(&|p| local(place, p.at).x) - at.x;
-    eprintln!("{} roost particles: mean sideways {side_speed:.3} ft/s, {side:.3} ft off the tire", made.len());
-    assert!((side_speed - (lo.x + hi.x) / 2.0).abs() < 0.25, "mean sideways speed {side_speed}");
-    assert!(side > 0.1, "the roost is {side} ft to the side");
+    for (which, name) in [(roost, ROOST), (dust, DUST)] {
+        let made: Vec<_> = fx.particles.iter().filter(|p| p.emitter == which).collect();
+        assert!(made.len() > 50, "{} {name} particles", made.len());
+        let mean = |f: &dyn Fn(&particles::Particle) -> f32| made.iter().map(|p| f(p)).sum::<f32>() / made.len() as f32;
+        let side_speed = mean(&|p| local(place, p.at.add(p.vel)).x - local(place, p.at).x);
+        // Off the tire: the node's own x in the bike's frame.
+        let side = mean(&|p| local(place, p.at).x) - at.x;
+        eprintln!("{} {name} particles: mean sideways {side_speed:.3} ft/s, {side:.3} ft off the tire", made.len());
+        assert!(side_speed.abs() < 0.25, "{name}: mean sideways speed {side_speed}");
+        assert!(side.abs() < 0.05, "{name}: {side} ft to the side of the tire");
+    }
 }
