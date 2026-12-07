@@ -25,10 +25,10 @@ index cd262c2c1..37e36aacc 100644
  mod wreck_dust; // S422: the collision models and the foot dust on a wreck
 diff --git i/crates/game-sim/tests/ai/put_back_pose.rs w/crates/game-sim/tests/ai/put_back_pose.rs
 new file mode 100644
-index 000000000..3ccf1c99b
+index 000000000..72724d57c
 --- /dev/null
 +++ w/crates/game-sim/tests/ai/put_back_pose.rs
-@@ -0,0 +1,71 @@
+@@ -0,0 +1,72 @@
 +// ---------------------------------------------------------------------------------------------------
 +// R85: the race put-back pose (F109) against the one each bike of S282c's live sx01 race holds
 +// ---------------------------------------------------------------------------------------------------
@@ -72,10 +72,9 @@ index 000000000..3ccf1c99b
 +        .find(|&m| cards.iter().any(|&(_, c)| ee.u32_at(m + 0x34) == c) && ee.u32_at(m + 0x94) == 3)
 +        .expect("the score manager");
 +    let aim_ahead = F(f32::from_bits(ee.u32_at(mgr + 0x104)));
-+    let mut rules: RaceRules = race::supercross_rules(3);
++    let rules: RaceRules = race::supercross_rules(3);
 +    eprintln!("manager {mgr:x}: aim ahead {} (the port's supercross rules: {})", aim_ahead.0, rules.watch.aim_ahead.0);
 +    assert_eq!(aim_ahead, rules.watch.aim_ahead);
-+    rules.watch.aim_ahead = aim_ahead;
 +
 +    let mut worst = [0.0f32; 3];
 +    for (bike, at) in cards {
@@ -92,13 +91,15 @@ index 000000000..3ccf1c99b
 +        eprintln!("  seen ({:.3}, {:.3}, {:.3})", seen.x(), seen.y(), seen.z());
 +        for (k, (name, mine, off)) in [("spot", back.at, 0x3b0), ("facing", back.facing, 0x3c0), ("up", back.up, 0x3d0)].into_iter().enumerate() {
 +            let theirs = quad_at(&ee, bike + off);
-+            let apart = ((mine.x() - theirs.x()).powi(2) + (mine.y() - theirs.y()).powi(2) + (mine.z() - theirs.z()).powi(2)).sqrt();
++            let apart = ((mine.x() - theirs.x()).powi(2) + (mine.y() - theirs.y()).powi(2) + (mine.z() - theirs.z()).powi(2) + (mine.w() - theirs.w()).powi(2)).sqrt();
 +            worst[k] = worst[k].max(apart);
 +            eprintln!("  {name}: port {:?}\n  {name}: game {:?}\n  {name}: apart {apart:.6}", mine.to_bits().map(f32::from_bits), theirs.to_bits().map(f32::from_bits));
 +        }
 +    }
 +    eprintln!("worst: spot {} ft, facing {}, up {}", worst[0], worst[1], worst[2]);
 +    assert!(worst[0] < 0.01, "spots part by {} ft", worst[0]);
++    // Facing and up are unit vectors, held far tighter than the spot.
++    assert!(worst[1] < 1e-5 && worst[2] < 1e-5, "facing parts by {}, up by {}", worst[1], worst[2]);
 +}
 diff --git i/crates/game-sim/tests/ai/race_sx01.rs w/crates/game-sim/tests/ai/race_sx01.rs
 index 184a00501..80d89c284 100644

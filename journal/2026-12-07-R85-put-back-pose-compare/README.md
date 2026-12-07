@@ -1,6 +1,6 @@
 # R85: the race put-back pose matches the original exactly
 
-Result: fixed.
+Result: fixed (the comparison is done; the poses match; no product change needed).
 
 ## What was checked
 
@@ -34,6 +34,7 @@ Spots (bike address, then x, y, z):
 ## What was done
 
 - Test written and run: `cargo test -p game-sim --test ai r85 -- --nocapture`. It passed.
+- The review found it only failed on a wrong spot. It now fails on facing or up too (w included), and passed again.
 - Not landed. Research tasks may not change code.
 - The whole change is saved as `test.patch` in this folder. Apply it with `git apply`.
 - `race::aim_back` is crate-private, so the patch makes it `pub`.
