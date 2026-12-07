@@ -1,0 +1,44 @@
+diff --git i/crates/game-render/src/gpu.rs w/crates/game-render/src/gpu.rs
+index 5eb807336..79629c9b7 100644
+--- i/crates/game-render/src/gpu.rs
++++ w/crates/game-render/src/gpu.rs
+@@ -1706,7 +1706,7 @@ pub fn mip_keep(s: &Surface) -> u8 {
+         s.cutoff.max(2)
+     } else if s.cutoff == 0 && s.depth_cutoff == 0 && !s.blend && !s.additive {
+         SOLID_MIPS
+-    } else if s.blend && !s.additive && (s.cutoff > 0 || s.depth_cutoff > 0) {
++    } else if std::env::var_os("R82_REPAINT").is_none() && s.blend && !s.additive && (s.cutoff > 0 || s.depth_cutoff > 0) {
+         SOLID_MIPS
+     } else {
+         0
+@@ -1894,7 +1894,7 @@ impl Mips {
+                 })
+         };
+         match levels {
+-            Some(levels) if cutoff == SOLID_MIPS && !levels.is_empty() && fits(levels) => {
++            Some(levels) if std::env::var_os("R82_NODISC").is_none() && cutoff == SOLID_MIPS && !levels.is_empty() && fits(levels) => {
+                 let mut out: Vec<(u32, u32, Vec<u8>)> =
+                     std::iter::once(t).chain(levels).map(|l| (l.width as u32, l.height as u32, l.rgba.clone())).collect();
+                 out.extend(solid_mips(&levels[levels.len() - 1]).into_iter().skip(1));
+@@ -4430,7 +4430,7 @@ impl Renderer {
+             shading: key.shading.0 as u32,
+             coverage: key.keep_coverage as u32 | if key.pipeline.blend == Blend::Add { ADDITIVE } else { 0 },
+             below,
+-            lod: lod_uniform(surface, over),
++            lod: if std::env::var_os("R82_NODEPTH").is_some() { [0.0; 4] } else { lod_uniform(surface, over) },
+         };
+         let buffer = |uniform: MaterialUniform| {
+             self.device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
+diff --git i/crates/game-render/src/world.rs w/crates/game-render/src/world.rs
+index 7d29e43bd..d89ad0057 100644
+--- i/crates/game-render/src/world.rs
++++ w/crates/game-render/src/world.rs
+@@ -952,7 +952,7 @@ impl Graphics {
+     pub fn fog(self, light: &Lighting, span: f32) -> Fog {
+         match self.multiple() {
+             Some(k) => Fog { near: k * light.fog_near, far: k * light.fog_far, max: 1.0, reach: k * light.fog_far },
+-            None if span > 0.0 && span <= light.fog_far => Fog {
++            None if std::env::var_os("R82_NOFOG").is_none() && span > 0.0 && span <= light.fog_far => Fog {
+                 near: light.fog_near,
+                 far: light.fog_far,
+                 max: 1.0,
