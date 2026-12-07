@@ -1,14 +1,1 @@
 <!-- What's new since the last release, for players, in plain English: one "- " line per change. tools/release.sh puts this in the release and empties it. -->
-- The supercross dirt is now as bright as on the PS2; it was drawn about a quarter too dark.
-- The supercross crowds no longer sparkle: the picture now has the PS2's soft display look, as the original does.
-- Supercross stands fade into the fog as on the PS2, and their see-through cut-outs have soft edges.
-- In a race, ride off the track and a 5-second countdown and an arrow back appear; stay off and you are put back at the last gate you crossed.
-- AI riders in a race are put back on the track too after 5 seconds off it.
-- Session markers now work for the quad, the MX vs. ATV cars and the Kiowa helicopter, each with its own set and ghosts. With markers on, the Kiowa's d-pad works the markers and the stick flies it.
-- Markers for a car in an online game now agree on every player's screen.
-- The golf cart's driver now sits and sways in the cart like a real rider.
-- Parked cars sit on their tires and react to bumps as in the original, even while asleep.
-- Rumble stops on every controller when a ride ends.
-- On the web page, the touch pad buzzes lightly on a press and at the stick's full tilt (off with the Vibration setting).
-- On the touch pad, the marker menu, camera messages and the join cue no longer sit under the face buttons.
-- Holding a diagonal with only R1 now steers as usual; the corner still does flips and 360s.
