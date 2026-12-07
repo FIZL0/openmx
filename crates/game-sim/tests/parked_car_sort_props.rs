@@ -282,6 +282,7 @@ fn a_parked_trucks_sort_meets_and_wakes_a_sleeping_prop_as_the_original() {
             p.machine.matrix = want.matrix;
             let Parked { car, machine, collision, .. } = &mut p;
             machine.sort_contacts_waking(car, collision, world, &mut set);
+            assert!(machine.wheels[want.tire].sorted, "{prop:#x}: among all the props, tire {} takes a contact", want.tire);
             assert!(want.woke, "{prop:#x}: the original's sort wakes it");
             assert!(awake(&set, theirs), "{prop:#x}: the port's sort wakes its prop {theirs:?}");
             compared += 1;
@@ -304,7 +305,25 @@ fn a_sleeping_trucks_preforce_wakes_a_prop_under_it() {
         p.preforce_asleep_among(world, F(0.03333), &CurveTable::build(), Some(&mut set));
         assert!(!p.awake(), "the truck sleeps on");
         assert!(awake(&set, theirs), "{prop:#x}: the sleeping truck's preforce wakes its prop {theirs:?}");
-        let _ = AcosTable::build();
+    });
+}
+
+/// **A woken parked car's sort wakes a sleeping prop too** (B108): the original's sort is the same
+/// code awake or asleep. The truck awake, its body far from the prop (its search strikes nothing)
+/// and its machine matrix over it: one [`Parked::frame_among`] wakes the prop through its sort alone.
+#[test]
+fn an_awake_parked_trucks_frame_wakes_a_prop_under_it() {
+    with_truck(|ee, world, parked, set| {
+        let (prop, want) = sleeping_props(ee).into_iter().find_map(|p| Some((p, original(ee, p)?))).expect("a prop the original's sort meets");
+        let theirs = port_prop(&set, quad(ee, prop + col::CENTRE), F(ee.f32_at(prop + col::REACH))).unwrap();
+        let far = parked.machine.body.position.sub(want.matrix.0[3]);
+        assert!(far.x().hypot(far.z()) > 30.0, "the truck's body stands {far:?} off the prop");
+        let mut p = parked.clone();
+        let mut set = set.clone();
+        p.machine.body.enabled = true;
+        p.machine.matrix = want.matrix;
+        p.frame_among(world, F(0.03333), &AcosTable::build(), &CurveTable::build(), Some(&mut set));
+        assert!(awake(&set, theirs), "{prop:#x}: the awake truck's frame wakes its prop {theirs:?}");
     });
 }
 

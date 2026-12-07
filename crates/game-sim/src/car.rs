@@ -3464,8 +3464,9 @@ impl Parked {
         self.frame_among(world, dt, acos, curve, None)
     }
 
-    /// [`Parked::frame`] with the knockable props of `props` in its tires' sort while it sleeps
-    /// ([`Parked::preforce_asleep_among`], B108).
+    /// [`Parked::frame`] with the knockable props of `props` in its tires' sort (B108): asleep in its
+    /// preforce ([`Parked::preforce_asleep_among`]), awake in its step's
+    /// ([`Machine::step_struck_sorting`]).
     pub fn frame_among(
         &mut self,
         world: &mut dyn crate::world::World,
@@ -3479,7 +3480,10 @@ impl Parked {
             return false;
         }
         let Parked { car, machine, collision, .. } = self;
-        machine.step_struck(car, &mut Through(world), collision, dt, acos, curve, &mut |_| F::ZERO);
+        match props.filter(|set| !set.is_empty()) {
+            Some(set) => machine.step_struck_sorting(car, &mut Through(world), collision, dt, acos, curve, &mut |_| F::ZERO, set),
+            None => machine.step_struck(car, &mut Through(world), collision, dt, acos, curve, &mut |_| F::ZERO),
+        }
         machine.at_rest(car)
     }
 
@@ -4132,11 +4136,56 @@ impl Machine {
         car: &Car,
         world: &mut impl crate::world::World,
         collision: &mut Collision,
+        met: Option<&mut crate::flight::Met>,
+        dt: F,
+        acos: &AcosTable,
+        curve: &CurveTable,
+        noise: &mut impl FnMut(F) -> F,
+    ) {
+        self.step_met_sorting(car, world, collision, met, dt, acos, curve, noise, &[], &mut Vec::new());
+    }
+
+    /// **[`Machine::step_struck`] with the knockable props of `set` in its tires' sort alone** (B108):
+    /// a woken parked car's frame, whose search meets no props but whose preforce runs the original's
+    /// sort (0x00397120), which meets them and wakes each one it struck
+    /// ([`Machine::sort_contacts_waking`]). They are woken after its step.
+    #[allow(clippy::too_many_arguments)]
+    pub fn step_struck_sorting(
+        &mut self,
+        car: &Car,
+        world: &mut impl crate::world::World,
+        collision: &mut Collision,
+        dt: F,
+        acos: &AcosTable,
+        curve: &CurveTable,
+        noise: &mut impl FnMut(F) -> F,
+        set: &mut crate::prop_set::PropSet,
+    ) {
+        let shapes = std::sync::Arc::clone(&set.shapes);
+        let posed = crate::flight::knocks(set, &shapes);
+        let knocks: Vec<crate::flight_search::Knock<'_>> = posed.iter().map(|p| p.knock).collect();
+        let mut sorted = Vec::new();
+        self.step_met_sorting(car, world, collision, None, dt, acos, curve, noise, &knocks, &mut sorted);
+        for k in sorted {
+            set.struck(posed[k].collection, posed[k].object);
+        }
+    }
+
+    /// [`Machine::step_met`] with `knocks` in its tires' sort alone, `sorted` taking which of them it
+    /// struck (B108).
+    #[allow(clippy::too_many_arguments)]
+    fn step_met_sorting(
+        &mut self,
+        car: &Car,
+        world: &mut impl crate::world::World,
+        collision: &mut Collision,
         mut met: Option<&mut crate::flight::Met>,
         dt: F,
         acos: &AcosTable,
         curve: &CurveTable,
         noise: &mut impl FnMut(F) -> F,
+        knocks: &[crate::flight_search::Knock<'_>],
+        sorted: &mut Vec<usize>,
     ) {
         let movers = match met.as_deref_mut().filter(|m| strikes_bikes(m)) {
             Some(m) => search_met(collision, &mut self.body, &mut *world, dt, &[], m).0,
@@ -4147,7 +4196,7 @@ impl Machine {
         }
         self.touching = collision.record.touching;
         let physics = crate::biplane::World { iterations: 1, rate: F(115.0) };
-        physics.step(dt, &mut Stepping { m: self, car, world, acos, curve, noise, struck: Some((collision, &movers)), met, props: &mut [], knocks: &[], sorted: &mut Vec::new() });
+        physics.step(dt, &mut Stepping { m: self, car, world, acos, curve, noise, struck: Some((collision, &movers)), met, props: &mut [], knocks, sorted });
         collision.record.search_ground = self.searches_terrain(world);
     }
 
