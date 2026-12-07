@@ -4250,6 +4250,11 @@ impl Machine {
             physics.step(dt, &mut AmongCars { m: self, car, world, acos, curve, noise, collision, movers: &movers, met, props, knocks: &knocks, cars: &mut cars, live, at });
         }
         collision.record.search_ground = self.searches_terrain(world);
+        // A car asleep and not stepped still probes its ground (B102, as a plane's lane has it:
+        // [`Parked::preforce_asleep`]).
+        for c in cars.iter_mut().filter(|c| !c.stepped && !c.parked.awake()) {
+            c.parked.preforce_asleep(&mut *world, dt, curve);
+        }
         // What its resolve did to the parked cars' bodies, where each really is (S499).
         for (c, b) in cars.iter_mut().zip(&bodies[at..]) {
             c.parked.pushed(&crate::wreck_plane::flown_of(b));

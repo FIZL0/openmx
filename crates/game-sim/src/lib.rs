@@ -594,11 +594,8 @@ impl Sim {
                 plane.frame_props_in(dt, pad, world, &self.tables.ride, &bikes, meets, &mut self.traffic.props, 0, &mut prop_movers)
             };
             let stepped: Vec<bool> = met.cars.iter().map(|c| c.stepped).collect();
+            // A car asleep and not stepped probed its ground in the plane's frame (B97, B102).
             self.parked_cars = std::mem::take(&mut met.cars).into_iter().map(|c| c.parked).collect();
-            // A car asleep and not stepped still probes its ground (B97, [`car::Parked::preforce_asleep`]).
-            for (p, _) in self.parked_cars.iter_mut().zip(&stepped).filter(|(p, s)| !**s && !p.awake()) {
-                p.preforce_asleep(world, dt, &self.tables.ride.curve);
-            }
             wreck_plane::step_downed(&mut riders, plane, downed, &mut met, dt, &*world, true);
             drop(riders);
             // The bikes the plane's resolve pushed take their chassis back; its mirrors on their
