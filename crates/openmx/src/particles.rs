@@ -38,6 +38,10 @@
 //! particle's start velocity, before the noise. The original's track system is built with no wind and
 //! nothing sets it, so on the disc's tracks it adds nothing ([`PlaneFx::wind`]).
 //!
+//! **A bike tire's emitters are centred** (B98): their `.emt`'s sideways place and noise are moved to
+//! sit evenly either side of the tire when the list is loaded, where the original draws the files'
+//! one-sided spans and leans the roost to one side ([`centre_sideways`]).
+//!
 //! **Which emitters are on** is the vehicle's particle manager's: a flag word per frame, `Wrecking`
 //! while the plane is wrecked and `NotWrecking` while it is not, and an emitter is on while none of its
 //! `Disable` bits are in it ([`Disable`]). Each type adds its own:
@@ -74,8 +78,7 @@
 //! * **Spray** (the bike's `Tire Dirt Spray`s and `Tire Chunks`, P74): on its node and its tire. While
 //!   the throttle is open, the clutch out and the tire spinning — or its side force is past
 //!   `SideForceThreshold` either way — it throws: its velocity's x is `−SideForceScale × side`, the
-//!   noise's x bounds are centred on the tire (B98: the original keeps the file's lean) and widen by
-//!   half of that each way, the noise's y bounds rise by
+//!   noise's x bounds widen by half of that each way, the noise's y bounds rise by
 //!   `f × Min/MaxVelocityNoiseYScale` and its rate is the file's times `1 + ½f`, with
 //!   `f = 1 − (speed + 1) × VelocityNoiseYRamp` held to `0..1`; and a quarter-second clock is wound.
 //!   Otherwise the clock runs down, and while it has time left the emitter runs on at the file's rate
@@ -915,13 +918,30 @@ impl SprayKeys {
         emt.velocity.x = vx;
         let f = (1.0 - (speed + 1.0) * self.ramp).clamp(0.0, 1.0);
         let (lo, hi) = base.noise;
-        // B98: the sideways span is centred on the tire. The disc's dirt sprays say −1..3 ft/s, which
-        // the original draws as it is, leaning the roost to the bike's right riding straight; the
-        // port keeps the span's width and drops its lean (a person's choice).
-        let half = (hi.x - lo.x) * 0.5 + vx.abs() * 0.5;
-        emt.noise = (v3(-half, lo.y + f * self.min_y, lo.z), v3(half, hi.y + f * self.max_y, hi.z));
+        emt.noise = (v3(lo.x - vx.abs() * 0.5, lo.y + f * self.min_y, lo.z), v3(hi.x + vx.abs() * 0.5, hi.y + f * self.max_y, hi.z));
         emt.rate = (base.rate.0 + base.rate.0 * f * 0.5, base.rate.1 + base.rate.1 * f * 0.5);
     }
+}
+
+/// Whether `node` is one of the bike's tire emitter nodes (`RearTire_Particle01`,
+/// `FrontTire_Particle01`).
+pub fn on_a_bike_tire(node: &str) -> bool {
+    node.to_ascii_lowercase().ends_with("tire_particle01")
+}
+
+/// **B98: centred on the tire.** The `.emt`'s sideways place (its extent's x) and sideways noise
+/// moved to sit evenly either side of the emitter, their widths kept. The disc's bike tire files are
+/// one-sided — the dirt sprays' noise −1..3 ft/s, the rear dust spray's place −0.5..0 ft and noise
+/// 0..1 ft/s — which the original draws as they are, so its roost leans to one side riding straight;
+/// the port drops the lean (a person's choice).
+pub fn centre_sideways(emt: &mut Emt) {
+    let centre = |(lo, hi): &mut (V3, V3)| {
+        let mid = (lo.x + hi.x) * 0.5;
+        lo.x -= mid;
+        hi.x -= mid;
+    };
+    centre(&mut emt.extent);
+    centre(&mut emt.noise);
 }
 
 /// How long a spray runs on once its tire stops throwing, seconds.
@@ -1342,6 +1362,10 @@ impl PlaneFx {
                 skipped.push((e.name.clone(), format!("{}: no group {:?}", e.kind, emt.group)));
                 continue;
             };
+            // B98: a bike tire's emitters leave from the tire's middle.
+            if e.node.as_deref().is_some_and(on_a_bike_tire) {
+                centre_sideways(&mut emt);
+            }
             // The collision model's entry turns the ground on for its emitter after reading the `.emt`.
             emt.collides |= kind == Kind::CollisionModel && e.has_collision;
             // So do a spray's and a sphere's that say `HasCollision` (P74: the tire's collision
