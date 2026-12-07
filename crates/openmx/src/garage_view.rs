@@ -411,7 +411,7 @@ fn mips_of(assets: &Assets) -> Vec<(usize, u8, Mips)> {
             let surface = loaded.surfaces.get(m).copied().unwrap_or_default();
             let keep = game_render::gpu::mip_keep(&surface);
             if !mips.iter().any(|&(at, k, _)| (at, k) == (t, keep)) {
-                mips.push((t, keep, Mips::of(&assets.textures[t], keep)));
+                mips.push((t, keep, Mips::of_assets(assets, t, keep)));
             }
         }
     }

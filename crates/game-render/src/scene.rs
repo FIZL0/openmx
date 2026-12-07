@@ -293,6 +293,49 @@ pub struct Material {
     /// that axis instead of repeated (the GS's CLAMP against its REPEAT, 0, which is also what a
     /// material that says nothing gets). Palm fronds, bark and the cut-out cowboys clamp.
     pub clamp: [bool; 2],
+    /// How the original picks which level of the texture to read ([`TextureLod`]).
+    pub lod: TextureLod,
+}
+
+/// How the GS picks the level of a material's texture it reads (B101a): `MipMap_1`, the levels it has
+/// below the full size, and the level at a pixel, `log2(depth) * 2^L + K / 16` (`lodCalculationMethod
+/// = 0`, the GS's LCM, `Q` being one over the depth in feet; 1 takes `K / 16` at every depth), kept
+/// between 0 and the last level. `minFilter` 2 and 4 read the nearest level, 3 and 5 mix two; 0 and
+/// 1 read no levels. `Default` is no levels at all.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub struct TextureLod {
+    /// `MipMap_1`.
+    pub levels: u8,
+    /// `lodCalculationMethod = 1`: the level is `K / 16` wherever it is.
+    pub fixed: bool,
+    /// `L`.
+    pub l: u8,
+    /// `K`, in sixteenths of a level.
+    pub k: i16,
+    /// `minFilter` of 2 or 4: one level read, the nearest, rather than two mixed.
+    pub nearest: bool,
+}
+
+impl TextureLod {
+    /// Whether the original reads its texture's levels at all: levels, and a `minFilter` that reads
+    /// them.
+    pub fn reads_levels(&self) -> bool {
+        self.levels > 0
+    }
+
+    /// The level the original reads `depth` feet from the eye along its view, `nearest` rounded.
+    pub fn level(&self, depth: f32) -> f32 {
+        if !self.reads_levels() {
+            return 0.0;
+        }
+        let k = self.k as f32 / 16.0;
+        let lod = match self.fixed {
+            true => k,
+            false => depth.max(1.0).log2() * (1u32 << self.l.min(3)) as f32 + k,
+        };
+        let lod = lod.clamp(0.0, self.levels as f32);
+        if self.nearest { (lod + 0.5).floor().min(self.levels as f32) } else { lod }
+    }
 }
 
 /// How a material's vertices are lit, by the family of microprogram it names.
@@ -351,6 +394,20 @@ impl Material {
                 .map(|v| [v[0], v[1], v[2], v[3]]),
             animation: get("TextureAnimation").map(|t| t.to_string()),
             clamp: [number("wrapModeHorizontal") == Some(1.0), number("wrapModeVertical") == Some(1.0)],
+            lod: {
+                let plain = |k: &str| get(k).and_then(|v| v.parse::<f32>().ok());
+                let filter = plain("minFilter").unwrap_or(0.0) as u8;
+                TextureLod {
+                    levels: match filter {
+                        2..=5 => plain("MipMap_1").unwrap_or(0.0).clamp(0.0, 6.0) as u8,
+                        _ => 0,
+                    },
+                    fixed: plain("lodCalculationMethod") == Some(1.0),
+                    l: plain("L").unwrap_or(0.0).clamp(0.0, 3.0) as u8,
+                    k: plain("K").unwrap_or(0.0).clamp(-2048.0, 2047.0) as i16,
+                    nearest: matches!(filter, 2 | 4),
+                }
+            },
         }
     }
 
@@ -519,6 +576,30 @@ mod tests {
          [StaticModels]\nNumberOfStaticModels=2\n\n[Model1]\nSLT=bale_single_02\n\
          Position=627.03,94.29,651.93\nLookVector=-0.76,-0.40,-0.51\nUpVector=-0.51,0.86,0.09\n\n\
          [Model2]\nSLT=bale_single_08\nPosition=274.51,92.74,114.97\n";
+
+    /// The stadium rails' material (B101a): two levels, the nearest one, `k = -113`, so level 0 out to
+    /// about 190 ft, 1 to about 380 ft and 2 past it, where sx24's far stands are.
+    #[test]
+    fn a_materials_texture_level_is_the_gs_rule_on_its_depth() {
+        let m = Material::parse(
+            "[ShaderPass_1]\nmicroProgramName = Vu1StripPrelit.vuo\nTextureMap_1 = redstadiumrails\n\
+             MipMap_1 = 2\nlodCalculationMethod = 0\nmagFilter = 1\nminFilter = 4\nk = -113\n",
+        );
+        assert_eq!(m.lod, TextureLod { levels: 2, fixed: false, l: 0, k: -113, nearest: true });
+        assert_eq!(m.lod.level(100.0), 0.0);
+        assert_eq!(m.lod.level(300.0), 1.0);
+        assert_eq!(m.lod.level(400.0), 2.0);
+        assert_eq!(m.lod.level(100_000.0), 2.0, "never past its last level");
+        // Two levels mixed: the level itself, not rounded.
+        let mixed = TextureLod { nearest: false, ..m.lod };
+        assert!((mixed.level(300.0) - (300f32.log2() - 113.0 / 16.0)).abs() < 1e-5);
+        // A fixed level is K / 16 at any depth; L doubles the depth's part.
+        assert_eq!(TextureLod { fixed: true, k: 16, ..m.lod }.level(400.0), 1.0);
+        assert_eq!(TextureLod { l: 1, k: -16 * 15, ..m.lod }.level(256.0), 1.0);
+        // A filter that reads no levels (or none set) reads the picture alone.
+        assert!(!Material::parse("[ShaderPass_1]\nMipMap_1 = 2\nminFilter = 1\nk = -113\n").lod.reads_levels());
+        assert!(!Material::parse("[ShaderPass_1]\nminFilter = 4\n").lod.reads_levels());
+    }
 
     #[test]
     fn a_scene_gives_a_start_a_sun_and_its_props() {
