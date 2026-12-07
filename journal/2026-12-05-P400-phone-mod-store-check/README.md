@@ -57,3 +57,9 @@ B61's fix holds on the iPhone 15 Pro.
 - The run asked what to do with the "left undone" part. Nothing was left: the check ran and passed (above).
 - The person's answer: don't test on the iPhone 15 unless absolutely necessary.
 - So no new phone run and no follow-up task. Ticked done on the check above.
+
+## Reopened again (2026-12-07)
+
+- The run asked again what to do with the "left undone" part. The person answered "File the rest as a task".
+- Nothing is left to file. The phone check ran and passed (see Store results and Log above). The person also said not to test on the iPhone 15 unless absolutely necessary.
+- So no follow-up task and no new phone run. Ticked done on the check above.
