@@ -56,8 +56,16 @@ With the Markers switch on, the d-pad works the markers. The helicopter flies on
 
 ## Not verified
 
-- That the rule plays well in the game: nothing builds it yet. F107's tests check it once it is built.
+- none beyond what F107's journal lists; F107's tests cover the build.
+
+## Outcome
+
+- F107 (commit 445f8ef01, on main) built this rule:
+  - The Kiowa's own marker set and file.
+  - The ghost helicopter.
+  - Tests in `crates/openmx/tests/markers.rs`, e.g. `each_dpad_press_in_the_kiowa_does_what_it_does_on_the_bike` and `a_kiowa_marker_puts_the_helicopter_back_and_the_spawn_stands_it_in_its_bay`.
+- So F103b closes with the decision recorded here and no further code.
 
 ## Next
 
-- Build F107 on this rule.
+- Next: none.
