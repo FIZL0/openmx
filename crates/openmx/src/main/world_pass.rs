@@ -41,8 +41,12 @@ impl<P: sim_world::World> Game for World<P> {
         let mut resting: Vec<bool> = match parked.as_mut() {
             Some(cars) if lone_plane || lone_car || planes_cars => vec![false; cars.len()],
             Some(cars) => {
-                let t = &self.seats[0].sim.tables.ride;
-                cars.iter_mut().map(|p| p.frame(&mut self.place, dt, &t.acos, &t.curve)).collect()
+                // B109: among the seats' one prop set, seat 0's until the pass takes it below
+                // (`prop_seats::Shared::take`), as a Sim's own lane frames them (B108).
+                let sim = &mut self.seats[0].sim;
+                let t = &sim.tables.ride;
+                let props = &mut sim.traffic.props;
+                cars.iter_mut().map(|p| p.frame_among(&mut self.place, dt, &t.acos, &t.curve, Some(&mut *props))).collect()
             }
             None => Vec::new(),
         };
@@ -735,7 +739,7 @@ impl<P: sim_world::World> World<P> {
         on: &[bool],
         mut held: Vec<Held>,
         struck: &mut [Vec<Vec<game_sim::contact::Contact>>],
-        props: Option<&mut game_sim::prop_seats::Shared>,
+        mut props: Option<&mut game_sim::prop_seats::Shared>,
         mut cars: Option<&mut Vec<game_sim::car::Parked>>,
         resting: &mut Vec<bool>,
     ) {
@@ -781,7 +785,7 @@ impl<P: sim_world::World> World<P> {
             drop((planes, mets));
             if let Some(tables) = tables {
                 // In the set's pass (B34a): a prop a plane wakes searches at once.
-                let (props, movers) = match props.map(|p| p.set_in()) {
+                let (props, movers) = match props.as_deref_mut().map(|p| p.set_in()) {
                     Some((set, movers)) => (Some((set, &flown[..])), movers),
                     None => (None, None),
                 };
@@ -815,10 +819,12 @@ impl<P: sim_world::World> World<P> {
                     }
                     *resting = cars.iter().zip(&stepped).map(|(p, s)| *s && p.machine.at_rest(&p.car)).collect();
                 }
-                // No plane flew to meet them: framed on their own, as a pass with no lone plane has them.
+                // No plane flew to meet them: framed on their own, as a pass with no lone plane has
+                // them, among the seats' one prop set (B109).
                 (None, Some(cars)) => {
                     let t = &self.seats[0].sim.tables.ride;
-                    *resting = cars.iter_mut().map(|p| p.frame(&mut self.place, dt, &t.acos, &t.curve)).collect();
+                    let mut set = props.map(|p| p.set_mut());
+                    *resting = cars.iter_mut().map(|p| p.frame_among(&mut self.place, dt, &t.acos, &t.curve, set.as_deref_mut())).collect();
                 }
                 _ => {}
             }
