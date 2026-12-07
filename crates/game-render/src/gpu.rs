@@ -251,6 +251,23 @@ struct MaterialUniform {
     /// Texels at or over this alpha are not drawn: the half of a material whose failing texels are
     /// drawn apart from its passing ones ([`GpuMaterial::rest`]).
     below: f32,
+    /// [`lod_uniform`]: the level of its texture the original reads at a depth, which the shader
+    /// reads no sharper than (B101a).
+    lod: [f32; 4],
+}
+
+/// [`MaterialUniform::lod`] of a material's [`TextureLod`]: its levels (0: no floor), `K / 16`,
+/// `2^L`, and bit 1 for the nearest level, bit 2 for the level fixed at `K / 16`. A cut-out that keeps
+/// its coverage reads its own levels (V58, V85) and takes none.
+/// `over` is how many of the texture's largest levels a phone's [`TEXTURE_CAP`] left out
+/// ([`upload_model_mips`]): the shader counts the original's level from the full size.
+fn lod_uniform(s: &Surface, over: u32) -> [f32; 4] {
+    let l = s.lod;
+    if !l.reads_levels() || s.keep_coverage {
+        return [0.0; 4];
+    }
+    let flags = l.nearest as u32 | (l.fixed as u32) << 1 | over.min(15) << 2;
+    [l.levels as f32, l.k as f32 / 16.0, (1u32 << l.l.min(3)) as f32, flags as f32]
 }
 
 #[repr(C)]
@@ -307,6 +324,7 @@ struct MaterialKey {
     /// Clamped at the texture's edges along u and v rather than repeated.
     clamp: [bool; 2],
     keep_coverage: bool,
+    lod: crate::scene::TextureLod,
 }
 
 impl MaterialKey {
@@ -333,6 +351,7 @@ impl MaterialKey {
             },
             clamp: s.clamp,
             keep_coverage: s.keep_coverage,
+            lod: s.lod,
         }
     }
 }
@@ -1327,7 +1346,7 @@ const MIPS_IN_THE_FRAME: usize = 256 * 256;
 /// first one asked for (B62), and what it was asked and has made.
 #[derive(Default)]
 struct MipsOff {
-    worker: Option<(std::sync::mpsc::Sender<(usize, u8, Texture)>, std::sync::mpsc::Receiver<(usize, u8, Mips)>)>,
+    worker: Option<(std::sync::mpsc::Sender<(usize, u8, Texture, Option<Arc<Vec<Texture>>>)>, std::sync::mpsc::Receiver<(usize, u8, Mips)>)>,
     asked: HashSet<(usize, u8)>,
     made: HashMap<(usize, u8), Mips>,
 }
@@ -1353,12 +1372,12 @@ impl MipsOff {
             return Err(());
         }
         if self.worker.is_none() {
-            let (ask, asked) = std::sync::mpsc::channel::<(usize, u8, Texture)>();
+            let (ask, asked) = std::sync::mpsc::channel::<(usize, u8, Texture, Option<Arc<Vec<Texture>>>)>();
             let (give, made) = std::sync::mpsc::channel();
             // Ends once the renderer drops its end, or lets this thread go (a give-back, a new ride).
             let started = std::thread::Builder::new().name("mips".into()).spawn(move || {
-                while let Ok((t, keep, texture)) = asked.recv() {
-                    if give.send((t, keep, Mips::of(&texture, keep))).is_err() {
+                while let Ok((t, keep, texture, levels)) = asked.recv() {
+                    if give.send((t, keep, Mips::of_levels(&texture, keep, levels.as_deref().map(Vec::as_slice)))).is_err() {
                         break;
                     }
                 }
@@ -1369,7 +1388,7 @@ impl MipsOff {
             self.worker = Some((ask, made));
         }
         let (ask, _) = self.worker.as_ref().expect("started above");
-        if ask.send((t, keep, assets.textures[t].clone())).is_err() {
+        if ask.send((t, keep, assets.textures[t].clone(), assets.levels(t))).is_err() {
             self.worker = None;
             return Err(());
         }
@@ -1858,6 +1877,36 @@ impl Mips {
             SOLID_MIPS => Mips(solid_mips(t)),
             _ => Mips(mips_keeping(t, cutoff)),
         }
+    }
+
+    /// [`Mips::of`], with the disc's own smaller `levels` ([`Assets::levels`]) in place of
+    /// [`solid_mips`]' box filters (B101a): the GS reads a far texture at the levels its file holds,
+    /// and they are not box filters of the picture (the stadium rails' light strip sits a row lower
+    /// at level 2). Only for [`SOLID_MIPS`], whose levels are filtered as the GS filters them, and
+    /// only where the levels halve down from `t`'s size; past the disc's smallest, box filters.
+    pub fn of_levels(t: &Texture, cutoff: u8, levels: Option<&[Texture]>) -> Mips {
+        let fits = |levels: &[Texture]| {
+            let mut size = (t.width, t.height);
+            crate::replace::whole(t)
+                && levels.iter().all(|l| {
+                    size = ((size.0 / 2).max(1), (size.1 / 2).max(1));
+                    (l.width, l.height) == size && crate::replace::whole(l)
+                })
+        };
+        match levels {
+            Some(levels) if cutoff == SOLID_MIPS && !levels.is_empty() && fits(levels) => {
+                let mut out: Vec<(u32, u32, Vec<u8>)> =
+                    std::iter::once(t).chain(levels).map(|l| (l.width as u32, l.height as u32, l.rgba.clone())).collect();
+                out.extend(solid_mips(&levels[levels.len() - 1]).into_iter().skip(1));
+                Mips(out)
+            }
+            _ => Mips::of(t, cutoff),
+        }
+    }
+
+    /// [`Mips::of_levels`] for texture `t` of `assets`, with its own levels.
+    pub fn of_assets(assets: &Assets, t: usize, cutoff: u8) -> Mips {
+        Mips::of_levels(&assets.textures[t], cutoff, assets.levels(t).as_deref().map(Vec::as_slice))
     }
 }
 
@@ -3153,7 +3202,7 @@ impl Renderer {
 
     /// A material bind group with no texture of its own, for a dropped material's place.
     fn blank_material(&self) -> wgpu::BindGroup {
-        let uniform = MaterialUniform { constant: [128.0; 4], cutoff: 0.0, shading: 0, coverage: 0, below: 256.0 };
+        let uniform = MaterialUniform { constant: [128.0; 4], cutoff: 0.0, shading: 0, coverage: 0, below: 256.0, lod: [0.0; 4] };
         let buffer = self.device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
             label: Some("dropped material"),
             contents: bytemuck::bytes_of(&uniform),
@@ -4290,7 +4339,7 @@ impl Renderer {
                 return None;
             }
             up.began = true;
-            let mips = mips.unwrap_or_else(|| Mips::of(&assets.textures[t], keep));
+            let mips = mips.unwrap_or_else(|| Mips::of_assets(assets, t, keep));
             self.textures.insert((t, keep), upload_model_mips(&self.device, &self.queue, &mips));
         }
         if waits || up.spent() {
@@ -4342,11 +4391,19 @@ impl Renderer {
     fn make_material(&mut self, assets: &Assets, texture: Option<usize>, surface: &Surface) -> GpuMaterial {
         let key = MaterialKey::of(texture, surface);
         let keep = mip_keep(surface);
+        let over = texture.and_then(|t| assets.textures.get(t)).map_or(0, |t| {
+            let cap = TEXTURE_CAP.load(std::sync::atomic::Ordering::Relaxed) as usize;
+            let (mut side, mut over) = (t.width.max(t.height).max(1), 0);
+            while cap > 0 && side > cap && side > 1 {
+                (side, over) = (side / 2, over + 1);
+            }
+            over
+        });
         let view = match texture {
             Some(t) => self
                 .textures
                 .entry((t, keep))
-                .or_insert_with(|| upload_model_mips(&self.device, &self.queue, &Mips::of(&assets.textures[t], keep)))
+                .or_insert_with(|| upload_model_mips(&self.device, &self.queue, &Mips::of_assets(assets, t, keep)))
                 .clone(),
             None => self.white.clone(),
         };
@@ -4363,6 +4420,7 @@ impl Renderer {
             shading: key.shading.0 as u32,
             coverage: key.keep_coverage as u32 | if key.pipeline.blend == Blend::Add { ADDITIVE } else { 0 },
             below,
+            lod: lod_uniform(surface, over),
         };
         let buffer = |uniform: MaterialUniform| {
             self.device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
@@ -6511,6 +6569,7 @@ struct Material {
   shading: u32,
   coverage: u32,
   below: f32,
+  lod: vec4f,
 }
 @group(1) @binding(0) var<uniform> material: Material;
 @group(1) @binding(1) var tex: texture_2d<f32>;
@@ -6613,6 +6672,24 @@ fn node_matrix(i: u32) -> mat4x4f {
     if (other.a >= material.cutoff) {
       t = vec4f(mix(fine.rgb, coarse.rgb, f), t.a);
     }
+  } else if (material.lod.x > 0.0) {
+    // B101a: no sharper than the level the original reads at this depth (`TextureLod::level`):
+    // where the screen's own level is finer, its footprint grown to that level's, in one sample.
+    let size = vec2f(textureDimensions(tex, 0));
+    let gx = dpdx(i.uv);
+    let gy = dpdy(i.uv);
+    let screen = 0.5 * log2(max(max(dot(gx * size, gx * size), dot(gy * size, gy * size)), 1e-8));
+    let flags = u32(material.lod.w);
+    let ahead = max(dot(i.at - (view.eye.xyz - view.origin.xyz), normalize(view.forward.xyz)), 1.0);
+    var level = select(log2(ahead) * material.lod.z + material.lod.y, material.lod.y, (flags & 2u) != 0u);
+    level = clamp(level, 0.0, material.lod.x);
+    if ((flags & 1u) != 0u) {
+      level = min(floor(level + 0.5), material.lod.x);
+    }
+    // Counted on the uploaded top, where a phone's cap left the largest levels out.
+    level = max(level - f32(flags >> 2u), 0.0);
+    let grow = exp2(max(level - screen, 0.0));
+    t = textureSampleGrad(tex, samp, i.uv, gx * grow, gy * grow) * 255.0;
   } else {
     t = textureSample(tex, samp, i.uv) * 255.0;
   }
@@ -6862,6 +6939,38 @@ mod tests {
         assert_eq!(mip_keep(&Surface { cutoff: 1, keep_coverage: true, ..Surface::default() }), 2);
     }
 
+    /// B101a: a solid material's levels are the disc's own where it has them, box filters under the
+    /// disc's smallest; any other material's, or levels that do not halve from the picture, are the
+    /// box filters alone.
+    #[test]
+    fn a_solid_materials_levels_are_the_discs_own() {
+        let grey = |n: usize, v: u8| Texture { width: n, height: n, rgba: [v, v, v, 255].repeat(n * n) };
+        let t = grey(8, 200);
+        let disc = [grey(4, 10), grey(2, 20)];
+        let mips = Mips::of_levels(&t, SOLID_MIPS, Some(&disc)).0;
+        let firsts: Vec<_> = mips.iter().map(|(w, h, px)| (*w, *h, px[0])).collect();
+        assert_eq!(firsts, [(8, 8, 200), (4, 4, 10), (2, 2, 20), (1, 1, 20)]);
+        let boxed = Mips::of(&t, SOLID_MIPS).0;
+        assert_eq!(Mips::of_levels(&t, SOLID_MIPS, None).0, boxed);
+        assert_eq!(Mips::of_levels(&t, SOLID_MIPS, Some(&[grey(2, 10)])).0, boxed, "a level of the wrong size");
+        assert_eq!(Mips::of_levels(&t, 0, Some(&disc)).0, Mips::of(&t, 0).0, "levels that repaint holes");
+        assert_eq!(Mips::of_levels(&t, 128, Some(&disc)).0, Mips::of(&t, 128).0, "levels that keep coverage");
+    }
+
+    /// B101a: the level the original reads at a depth reaches the shader for a material that reads
+    /// levels, and not for one that keeps its coverage (whose levels are made for it) or reads none.
+    #[test]
+    fn a_materials_level_rule_reaches_the_shader() {
+        let rails = crate::scene::TextureLod { levels: 2, fixed: false, l: 0, k: -113, nearest: true };
+        let s = Surface { lod: rails, ..Surface::default() };
+        assert_eq!(lod_uniform(&s, 0), [2.0, -113.0 / 16.0, 1.0, 1.0]);
+        assert_eq!(lod_uniform(&Surface { lod: crate::scene::TextureLod { fixed: true, nearest: false, l: 2, ..rails }, ..s }, 0), [2.0, -113.0 / 16.0, 4.0, 2.0]);
+        // A phone's cap leaving one level out is counted off in the shader.
+        assert_eq!(lod_uniform(&s, 1), [2.0, -113.0 / 16.0, 1.0, 5.0]);
+        assert_eq!(lod_uniform(&Surface { keep_coverage: true, ..s }, 0), [0.0; 4]);
+        assert_eq!(lod_uniform(&Surface::default(), 0), [0.0; 4]);
+    }
+
     #[test]
     fn an_overlay_keeps_only_what_it_touched() {
         // A 4x3 layer that filled one pixel red at (1, 1) and halved the one at (2, 2).
@@ -7033,6 +7142,7 @@ mod tests {
             depth_write: false,
             clamp: [false; 2],
             keep_coverage: false,
+            lod: Default::default(),
         };
         assets.models.insert(
             "board".into(),

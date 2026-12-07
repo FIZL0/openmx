@@ -64,6 +64,35 @@ impl Texture {
         })
     }
 
+    /// A 256-colour `.pst`'s own smaller mips, the largest first, each half the one before it
+    /// (B101a): the levels the GS reads a far texture at. They are not box filters of the picture:
+    /// the stadium rails' level 2 puts its light strip a row lower than a box filter does, and with
+    /// box levels sx24's seat edge was 7% too bright. Empty for a sixteen-colour file, a single mip, or
+    /// a chain that does not halve all the way, which has the box levels instead.
+    pub fn parse_levels(d: &[u8]) -> Vec<Texture> {
+        if d.len() < 1052 || le32(d, 4) == FOUR_BIT {
+            return Vec::new();
+        }
+        let Ok(chain) = mip_chain(d, 1032, 2) else { return Vec::new() };
+        let palette: Vec<[u8; 4]> = (0..256)
+            .map(|i| {
+                let at = 8 + 4 * unswizzle(i);
+                [d[at], d[at + 1], d[at + 2], (d[at + 3] as u32 * 2).min(255) as u8]
+            })
+            .collect();
+        let mut levels = Vec::new();
+        let (mut w, mut h) = (chain[chain.len() - 1].0, chain[chain.len() - 1].1);
+        for &(lw, lh, at) in chain.iter().rev().skip(1) {
+            if (lw, lh) != ((w / 2).max(1), (h / 2).max(1)) || (w, h) == (1, 1) {
+                return Vec::new();
+            }
+            (w, h) = (lw, lh);
+            let rgba = d[at..at + lw * lh].iter().flat_map(|&p| palette[p as usize]).collect();
+            levels.push(Texture { width: lw, height: lh, rgba });
+        }
+        levels
+    }
+
     /// Decode the first frame of an `.atm`, an animated texture: a 12-byte header (`1`, the frame
     /// count, `0`) and then that many whole `.pst` files of one size, back to back. The frames are
     /// the flag's wave or the crowd's bob; a still picture gets the first.
@@ -210,12 +239,18 @@ impl Texture {
 /// eight-bit pixels, 1 for four. Each head's byte count has to be what its size says and the chain has
 /// to grow, so a file of some other layout is refused rather than drawn as noise.
 fn largest_mip(d: &[u8], count_at: usize, per_two: usize) -> Result<(usize, usize, usize), String> {
+    mip_chain(d, count_at, per_two).map(|chain| chain[chain.len() - 1])
+}
+
+/// [`largest_mip`]'s walk, every mip's size and where its pixels start, the smallest first.
+fn mip_chain(d: &[u8], count_at: usize, per_two: usize) -> Result<Vec<(usize, usize, usize)>, String> {
     let mips = le32(d, count_at) as usize;
     if !(1..=12).contains(&mips) {
         return Err(format!("not a .pst: {mips} mips makes no sense"));
     }
     let mut at = count_at + 4;
     let mut last = (0usize, 0usize, 0usize);
+    let mut chain = Vec::with_capacity(mips);
     for i in 0..mips {
         if at + 16 > d.len() {
             return Err(format!("a .pst whose mip {i} would start past its end ({} bytes)", d.len()));
@@ -232,9 +267,10 @@ fn largest_mip(d: &[u8], count_at: usize, per_two: usize) -> Result<(usize, usiz
             ));
         }
         last = (w, h, at + 16);
+        chain.push(last);
         at += 16 + bytes;
     }
-    Ok(last)
+    Ok(chain)
 }
 
 /// Where entry `i` of a 256-colour palette really lives: the GS swaps the middle two blocks of 8 in
@@ -309,6 +345,43 @@ mod tests {
         // A mip with no width is not a texture.
         d[97..101].copy_from_slice(&0u32.to_le_bytes());
         assert!(Texture::parse(&d).is_err());
+    }
+
+    /// A 256-colour `.pst` of mips (width, height, index), the smallest first, every pixel of a mip
+    /// that index; index `i` is grey `i * 10`.
+    fn eight_bit(mips: &[(u32, u32, u8)]) -> Vec<u8> {
+        let mut d = vec![0u8; 1036];
+        d[0..4].copy_from_slice(&0x0002_0002u32.to_le_bytes());
+        d[4..8].copy_from_slice(&0x28u32.to_le_bytes());
+        for i in 0..8 {
+            d[8 + 4 * unswizzle(i)..8 + 4 * unswizzle(i) + 4].copy_from_slice(&[i as u8 * 10, i as u8 * 10, i as u8 * 10, 0x80]);
+        }
+        d[1032..1036].copy_from_slice(&(mips.len() as u32).to_le_bytes());
+        for &(w, h, p) in mips {
+            for v in [h, w, w * h, 0] {
+                d.extend(v.to_le_bytes());
+            }
+            d.extend(std::iter::repeat_n(p, (w * h) as usize));
+        }
+        d
+    }
+
+    /// The disc's own levels (B101a) are the mips under the picture, the largest first.
+    #[test]
+    fn a_textures_levels_are_its_smaller_mips_largest_first() {
+        let d = eight_bit(&[(1, 1, 3), (2, 2, 2), (4, 4, 1)]);
+        let t = Texture::parse(&d).unwrap();
+        assert_eq!((t.width, t.height, &t.rgba[0..4]), (4, 4, &[10, 10, 10, 255][..]));
+        let levels = Texture::parse_levels(&d);
+        assert_eq!(levels.iter().map(|l| (l.width, l.height)).collect::<Vec<_>>(), [(2, 2), (1, 1)]);
+        assert_eq!(&levels[0].rgba, &[20, 20, 20, 255].repeat(4));
+        assert_eq!(&levels[1].rgba, &[30, 30, 30, 255]);
+        // A long thin one halves to one texel high and keeps halving across.
+        let thin = Texture::parse_levels(&eight_bit(&[(1, 1, 1), (2, 1, 1), (4, 2, 1)]));
+        assert_eq!(thin.iter().map(|l| (l.width, l.height)).collect::<Vec<_>>(), [(2, 1), (1, 1)]);
+        // One mip, or a chain that skips a size, has none of its own.
+        assert!(Texture::parse_levels(&eight_bit(&[(4, 4, 1)])).is_empty());
+        assert!(Texture::parse_levels(&eight_bit(&[(1, 1, 3), (4, 4, 1)])).is_empty());
     }
 
     #[test]

@@ -11,7 +11,7 @@ use crate::mat::{M4, V3, v3};
 use crate::psg::{Model, Tri};
 use crate::pst::Texture;
 use crate::raster::{Batch, Frame, Mode, Shade};
-use crate::scene::{Material, Preset, Scene, Shading};
+use crate::scene::{Material, Preset, Scene, Shading, TextureLod};
 use std::collections::HashMap;
 
 /// A model with its triangles already expanded and its textures already resolved.
@@ -61,6 +61,9 @@ pub struct Surface {
     /// alpha is raised to keep the share of the picture the texture covers (V56, `eco::cut_out`;
     /// on the GPU by the mips themselves since V58).
     pub keep_coverage: bool,
+    /// The level of its texture the original reads at a depth (B101a): the GPU path's models read
+    /// no sharper than it.
+    pub lod: TextureLod,
 }
 
 impl Default for Surface {
@@ -76,6 +79,7 @@ impl Default for Surface {
             depth_write: true,
             clamp: [false; 2],
             keep_coverage: false,
+            lod: TextureLod::default(),
         }
     }
 }
@@ -126,6 +130,7 @@ impl Surface {
             depth_write: !m.no_depth_write && depth_cutoff <= 255,
             clamp: m.clamp,
             keep_coverage: false,
+            lod: m.lod,
         }
     }
 }
@@ -229,6 +234,10 @@ pub struct Assets {
     /// The animated textures' frames (B87, [`crate::texture_anim`]), by the first frame's index: the
     /// rest follow it in `textures`. The software renderer draws the first alone.
     animations: HashMap<usize, crate::texture_anim::Animation>,
+    /// A `.pst` texture's own smaller levels as the disc has them, by its index (B101a,
+    /// [`Texture::parse_levels`]): what the GPU path's solid levels are made of
+    /// ([`crate::gpu::Mips::of_levels`]). None for a replaced, made or animated texture.
+    levels: HashMap<usize, std::sync::Arc<Vec<Texture>>>,
 }
 
 /// The key a pack's model is loaded under ([`Assets::load_key`]): the pack's id, a colon, the
@@ -470,6 +479,15 @@ impl Assets {
                     continue;
                 };
                 let i = self.textures.len();
+                // The disc's own smaller levels (B101a), where the picture is still the disc's: a
+                // replacement's levels are made from it.
+                let disc = key.as_ref().is_none_or(|k| *k == crate::replace::key(&texture));
+                if let Some(bytes) = bytes.as_deref().filter(|_| disc && file.to_ascii_lowercase().ends_with(".pst")) {
+                    let levels = Texture::parse_levels(bytes);
+                    if !levels.is_empty() {
+                        self.levels.insert(i, std::sync::Arc::new(levels));
+                    }
+                }
                 self.textures.push(texture);
                 if let Some(key) = key {
                     self.keys.insert(i, key);
@@ -526,6 +544,7 @@ impl Assets {
         let first = self.textures.len();
         self.textures.extend(other.textures);
         self.keys.extend(other.keys.into_iter().map(|(i, k)| (i + first, k)));
+        self.levels.extend(other.levels.into_iter().map(|(i, l)| (i + first, l)));
         for (i, mut a) in other.animations {
             a.frames.iter_mut().for_each(|f| *f += first);
             self.animations.insert(i + first, a);
@@ -552,6 +571,7 @@ impl Assets {
         for t in taken.textures.clone() {
             self.keys.remove(&t);
             self.animations.remove(&t);
+            self.levels.remove(&t);
             if let Some(t) = self.textures.get_mut(t) {
                 *t = Texture { width: 0, height: 0, rgba: Vec::new() };
             }
@@ -575,8 +595,14 @@ impl Assets {
         at.sort_unstable();
         for &i in &at {
             self.textures[i] = texture.clone();
+            self.levels.remove(&i);
         }
         at
+    }
+
+    /// Texture `i`'s own smaller levels as the disc has them, if it has them (B101a).
+    pub fn levels(&self, i: usize) -> Option<std::sync::Arc<Vec<Texture>>> {
+        self.levels.get(&i).cloned()
     }
 }
 

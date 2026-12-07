@@ -91,7 +91,7 @@ fn what_is_behind_the_spinning_prop_shows_through_it() {
 
     assets.textures.push(Texture { width: 2, height: 2, rgba: [255, 0, 0, 255].repeat(4) });
     let red = assets.textures.len() - 1;
-    let blended = Surface { shading: Shading::Prelit, cutoff: 0, depth_cutoff: 0, blend: true, additive: false, depth_write: true, clamp: [false; 2], keep_coverage: false };
+    let blended = Surface { shading: Shading::Prelit, cutoff: 0, depth_cutoff: 0, blend: true, additive: false, depth_write: true, clamp: [false; 2], keep_coverage: false, lod: Default::default() };
     let opaque = Surface { blend: false, ..blended };
 
     let scene = Scene::parse("[Fog]\nColorRGB=61,68,76\nMinimumFogDistance=5000.00\nMaximumFogDistance=9000.00\n");
