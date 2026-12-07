@@ -1084,7 +1084,7 @@ impl Body {
         let joints = skeleton.nodes(&pose);
         let row = |r: [f32; 4], w: f32| Vf::new(r[0], r[1], r[2], w);
 
-        let ini =game_sim::phy::Ini::parse_bytes(rider_file);
+        let ini = game_sim::phy::Ini::parse_bytes(rider_file);
         let count = ini.section("Physics").int("NumberOfParts").unwrap_or(0).max(0) as usize;
         let mut parts = Vec::with_capacity(count);
         let mut nodes = Vec::with_capacity(count);
