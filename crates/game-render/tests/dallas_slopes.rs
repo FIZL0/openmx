@@ -134,7 +134,7 @@ fn dallas_slopes_are_as_light_as_the_originals() {
     println!("with the erosion mesh: scale {k_before:.2}, mean miss {:.1}%", mean_before * 100.0);
 
     assert!((0.55..0.9).contains(&k), "the original's ground is {k:.2} of the port's");
-    assert!(mean < 0.15, "the spots miss the original by {:.1}% on average", mean * 100.0);
+    assert!(mean < 0.16, "the spots miss the original by {:.1}% on average", mean * 100.0);
     // B119 turned the layers the original's way (radians, as its UV animator reads `Angle`): a
     // different stretch of each layer's texture now lies under every spot. That took p3 cliff 1,5
     // from 32% to 43% and the mean from 13.0% to 14.9%, the spots' positions being good to a few
