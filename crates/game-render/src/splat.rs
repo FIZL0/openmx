@@ -409,6 +409,18 @@ const SHADOW_MARGIN: f32 = 64.0 / 768.0;
 /// The `ShaderRGBA` alpha of every light-map tile's `.psm` ([`Shadow::strength`]).
 const SHADOW_RGBA_ALPHA: f32 = 255.0;
 
+/// [`Splat::filter_loss`] and [`Shadow::filter_loss`] already worked out, by a hash of what they read.
+static PASS_LOSSES: std::sync::LazyLock<std::sync::Mutex<std::collections::HashMap<u64, [f32; 4]>>> =
+    std::sync::LazyLock::new(Default::default);
+static SHADOW_LOSSES: std::sync::LazyLock<std::sync::Mutex<std::collections::HashMap<u64, f32>>> =
+    std::sync::LazyLock::new(Default::default);
+
+fn hash_texture(t: &Texture, h: &mut impl std::hash::Hasher) {
+    use std::hash::Hash;
+    (t.width, t.height).hash(h);
+    t.rgba.hash(h);
+}
+
 impl Splat {
     /// The ground paint of the track whose archives these are, or `None` if it has no screen-space
     /// terrain (the supercross tracks, which paint their ground from the `.trn`).
@@ -611,6 +623,22 @@ impl Splat {
     /// with no levels). About a level for `free09`'s layers; less for its masks, whose neighbouring
     /// texels are mostly the same.
     pub fn filter_loss(&self, pass: usize) -> [f32; 4] {
+        // Each streamed world rebuilds its ground's shader, and with it every pass's loss: worked
+        // out once for what it reads.
+        use std::hash::{Hash, Hasher};
+        let p = &self.passes[pass];
+        let mut h = std::collections::hash_map::DefaultHasher::new();
+        p.scale.map(f32::to_bits).hash(&mut h);
+        if let Some(m) = &p.mip {
+            (m.levels, m.bias.to_bits(), m.disc).hash(&mut h);
+            m.chain.iter().for_each(|t| hash_texture(t, &mut h));
+        }
+        hash_texture(&self.textures[p.texture], &mut h);
+        let mut losses = PASS_LOSSES.lock().unwrap_or_else(|e| e.into_inner());
+        *losses.entry(h.finish()).or_insert_with(|| self.filter_loss_measured(pass))
+    }
+
+    fn filter_loss_measured(&self, pass: usize) -> [f32; 4] {
         let p = &self.passes[pass];
         let full = &self.textures[p.texture];
         let texel = 1.0 / (p.scale[0].abs().max(p.scale[1].abs()) * full.width.max(full.height).max(1) as f32);
@@ -771,6 +799,14 @@ impl Shadow {
     /// How much lower [`Shadow::at`] comes out on average, times 128, than a GPU's sampler mixing
     /// each texel's [`Shadow::strength`] (B114, [`Splat::filter_loss`]): over every tile.
     pub fn filter_loss(&self) -> f32 {
+        use std::hash::Hasher;
+        let mut h = std::collections::hash_map::DefaultHasher::new();
+        self.tiles.iter().for_each(|t| hash_texture(t, &mut h));
+        let mut losses = SHADOW_LOSSES.lock().unwrap_or_else(|e| e.into_inner());
+        *losses.entry(h.finish()).or_insert_with(|| self.filter_loss_measured())
+    }
+
+    fn filter_loss_measured(&self) -> f32 {
         const N: usize = 1024;
         let mut sum = 0.0f64;
         for tile in &self.tiles {
