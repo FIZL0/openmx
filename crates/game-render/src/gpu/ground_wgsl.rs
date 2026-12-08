@@ -176,6 +176,40 @@ pub(super) fn near_detail_wgsl(near: Option<&crate::splat::NearDetail>) -> Strin
     )
 }
 
+/// [`near_detail_wgsl`] for a disc map in a world (F115): `mixed`, the map's lit paint, its sharp
+/// splat and baked page blended, made near or far by its leaf, in the map's own feet `q`, the eye
+/// moved into them as the pixel is. The map is read from `splat_layers` at `layer`, with gradients,
+/// as a map's block runs in non-uniform control flow. Nothing for a map with no near detail.
+pub(super) fn world_near_detail_wgsl(near: Option<&crate::splat::NearDetail>, layer: u32) -> String {
+    use crate::splat::{NEAR_DETAIL_LEAF, NEAR_DETAIL_REACH};
+    let Some(n) = near else {
+        return String::new();
+    };
+    let f = |v: f32| format!("{v:?}");
+    let v3 = |c: [f32; 3]| format!("vec3f({}, {}, {})", f(c[0]), f(c[1]), f(c[2]));
+    format!(
+        "  {{
+  let eye = view.eye.xz - (xz - q);
+  let leaf = floor(q / {leaf}) * {leaf};
+  let nearest = clamp(eye, leaf, leaf + vec2f({leaf}));
+  let detail_near = distance(vec3f(nearest.x, ground_y, nearest.y), vec3f(eye.x, view.eye.y, eye.y)) < {reach};
+  let d = textureSampleGrad(splat_layers, tiled, q / {repeat}, {layer}, gx / {repeat}, gy / {repeat}) * 255.0;
+  if detail_near {{
+  let base = floor(mixed * {near} / 128.0);
+  mixed = clamp(floor((d.rgb - base) * d.a / 128.0) + base, vec3f(0.0), vec3f(255.0));
+  }} else {{
+  mixed = floor(mixed * {far} / 128.0);
+  }}
+  }}
+",
+        leaf = f(NEAR_DETAIL_LEAF),
+        reach = f(NEAR_DETAIL_REACH),
+        repeat = f(n.repeat),
+        near = v3(n.near_colour),
+        far = v3(n.far_colour),
+    )
+}
+
 /// The ground's vertex shader, the same for every paint: the world position goes on to the paint,
 /// and the sun on the stored normal and the fog are worked out per corner.
 pub(super) const GROUND_VS_WGSL: &str = r#"struct Out { @builtin(position) clip: vec4f, @location(0) world: vec3f, @location(1) sunlit: vec3f, @location(2) fog: f32, @location(3) @interpolate(flat) fade: u32 }
@@ -534,6 +568,7 @@ fn far_paint(cell: i32, local: vec2f) -> vec3f {{
     s.push_str(&crate::splat::paint_depth_wgsl());
     s.push_str("// log2 of the pixel's depth from the original's paint camera, for the splat passes' mips (V97).\nvar<private> paint_level: f32;\n// One paint-target texel's width on the ground there, in feet (V101).\nvar<private> paint_texel_ft: f32;\n");
     s.push_str(&format!("// How much of a disc map's splat the pixel shows over its baked page (F97): 1 inside the view's sharp reach (`view.eye.w`), 0 past it.\nvar<private> sharp_mix: f32;\n{}", sharp_mix_wgsl()));
+    s.push_str("// The pixel's height, for a disc map's near detail leaves (F115).\nvar<private> ground_y: f32;\n");
     s.push_str(&format!(
         "fn inside(p: vec2f, r: vec4f) -> bool {{ return all(p >= r.xy) && all(p < r.zw); }}
 fn near1(v: f32, lo: f32, hi: f32, period: f32) -> f32 {{
@@ -606,8 +641,9 @@ fn mirror(xz: vec2f, r: vec4f) -> vec2f {{ let p = near(xz, r); return vec2f(mir
 {passes}{meshes}  let sharp = floor(clamp(frame.rgb, vec3f(0.0), vec3f(255.0)));
   mixed = mix(mixed, sharp * modulate, sharp_mix);
   }}
-  let painted = mixed;",
+{near}  let painted = mixed;",
                         detail = detail,
+                        near = world_near_detail_wgsl(sharp.splat.near.as_ref(), first + sharp.splat.textures.len() as u32),
                         meshes = match meshed && sharp.splat.meshes.is_some() {
                             true => format!("  frame = mesh_over(q + vec2f({}, {}), gx, gy, frame);\n", f(t.at[0]), f(t.at[1])),
                             false => String::new(),
@@ -655,7 +691,7 @@ fn mirror(xz: vec2f, r: vec4f) -> vec2f {{ let p = near(xz, r); return vec2f(mir
         s.push_str(&format!("fn tile{i}(xz: vec2f, gx: vec2f, gy: vec2f) -> vec3f {{\n  {body}\n}}\n"));
     }
     let n = w.tiles.len();
-    s.push_str("@fragment fn fs(i: Out) -> @location(0) vec4f {\n  let xz = i.world.xz;\n  let gx = dpdx(xz);\n  let gy = dpdy(xz);\n  paint_level = log2(max(paint_depth(i.world), 1.0));\n  paint_texel_ft = paint_texel(max(paint_depth(i.world), 1.0));\n  sharp_mix = sharp_mix_at(distance(i.world, view.eye.xyz));\n  var owner = -1;\n");
+    s.push_str("@fragment fn fs(i: Out) -> @location(0) vec4f {\n  let xz = i.world.xz;\n  let gx = dpdx(xz);\n  let gy = dpdy(xz);\n  paint_level = log2(max(paint_depth(i.world), 1.0));\n  paint_texel_ft = paint_texel(max(paint_depth(i.world), 1.0));\n  sharp_mix = sharp_mix_at(distance(i.world, view.eye.xyz));\n  ground_y = i.world.y;\n  var owner = -1;\n");
     for i in (0..n).rev() {
         s.push_str(&format!("  if inside(xz, {}) {{ owner = {i}; }}\n", rect(i)));
     }
