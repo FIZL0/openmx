@@ -63,3 +63,18 @@ B61's fix holds on the iPhone 15 Pro.
 - The run asked again what to do with the "left undone" part. The person answered "File the rest as a task".
 - Nothing is left to file. The phone check ran and passed (see Store results and Log above). The person also said not to test on the iPhone 15 unless absolutely necessary.
 - So no follow-up task and no new phone run. Ticked done on the check above.
+
+## Reopened a third time (2026-12-08)
+
+- The run asked again what to do with the "left undone" part. The person answered "File the rest as a task".
+- Nothing is left to file. The phone check passed (above). The person also asked not to test on the iPhone 15 unless absolutely necessary.
+- Why it kept coming back:
+  - The first landing (12-05) moved P400's line to plan/DONE.md as done.
+  - The runner's "landed as part" block then put an open P400 line back in plan/TODO.md.
+  - Each later `done` saw the old done line in DONE.md, said "already ticked", and left the open line in TODO.md.
+  - The runner reads an open line after a merge as "landed as part", so it asked again.
+- This time `agent-runner plan tick P400` was run in the worktree before `done`. The open line moves to DONE.md with the commit.
+- DONE.md now has two P400 lines: the 12-05 one and this one.
+- The runner bug is in agent-runner, not openmx. Done's "already ticked" check counts a DONE.md line while TODO.md has the same id open. It is not fixed or filed here.
+- Next: none for openmx.
+- Not verified: that the runner now lands P400 as ticked; that happens after this session's merge.
