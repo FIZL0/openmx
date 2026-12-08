@@ -8,3 +8,4 @@ notes = ".runner"            # the runner's own files here: git-ignore it
 auto_audit = false
 auto_release = { "every" = 20, "idle" = true }
 command_timeout = 90000
+full_every_hours = 0
