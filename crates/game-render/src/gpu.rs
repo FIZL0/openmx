@@ -5946,7 +5946,8 @@ fn ground_wgsl(paint: Option<&Splat>, dirt: [f32; 3]) -> String {
             }
             s.push_str(&format!("  t = textureSampleGrad(layer{}, tiled, uv, g[0], g[1]) * 255.0;\n", pass.texture));
             s.push_str(&format!(
-                "  src = vec4f(t.rgb * vec3f({}, {}, {}) / 128.0, min(t.a * 0.5 * {} / 128.0, 255.0));\n",
+                // B113: the GS drops the fraction after each modulate and blend (`splat::gs_round`).
+                "  src = floor(vec4f(t.rgb * vec3f({}, {}, {}) / 128.0, min(t.a * 0.5 * {} / 128.0, 255.0)));\n",
                 f(pass.rgba[0]),
                 f(pass.rgba[1]),
                 f(pass.rgba[2]),
@@ -5966,7 +5967,7 @@ fn ground_wgsl(paint: Option<&Splat>, dirt: [f32; 3]) -> String {
                         _ => f(pass.fixed),
                     };
                     s.push_str(&format!(
-                        "  frame = vec4f(clamp(({} - {}) * {alpha} / 128.0 + {}, vec3f(0.0), vec3f(255.0)), src.a);\n",
+                        "  frame = vec4f(floor(clamp(({} - {}) * {alpha} / 128.0 + {}, vec3f(0.0), vec3f(255.0))), src.a);\n",
                         pick(a),
                         pick(b),
                         pick(d)
@@ -6279,7 +6280,8 @@ fn splat_passes_wgsl(paint: &Splat, first: u32) -> String {
             first + pass.texture as u32,
         ));
         s.push_str(&format!(
-            "  src = vec4f(s.rgb * vec3f({}, {}, {}) / 128.0, min(s.a * 0.5 * {} / 128.0, 255.0));\n",
+            // B113: the GS drops the fraction after each modulate and blend (`splat::gs_round`).
+            "  src = floor(vec4f(s.rgb * vec3f({}, {}, {}) / 128.0, min(s.a * 0.5 * {} / 128.0, 255.0)));\n",
             f(pass.rgba[0]),
             f(pass.rgba[1]),
             f(pass.rgba[2]),
@@ -6299,7 +6301,7 @@ fn splat_passes_wgsl(paint: &Splat, first: u32) -> String {
                     _ => f(pass.fixed),
                 };
                 s.push_str(&format!(
-                    "  frame = vec4f(clamp(({} - {}) * {alpha} / 128.0 + {}, vec3f(0.0), vec3f(255.0)), src.a);\n",
+                    "  frame = vec4f(floor(clamp(({} - {}) * {alpha} / 128.0 + {}, vec3f(0.0), vec3f(255.0))), src.a);\n",
                     pick(a),
                     pick(b),
                     pick(d)
@@ -7091,7 +7093,8 @@ mod tests {
         };
         let s = ground_wgsl(Some(&splat), [1.0; 3]);
         assert!(s.contains("var layer0: texture_2d<f32>"), "{s}");
-        assert!(s.contains("frame = vec4f(clamp((src.rgb - frame.rgb) * src.a / 128.0 + frame.rgb"), "{s}");
+        assert!(s.contains("frame = vec4f(floor(clamp((src.rgb - frame.rgb) * src.a / 128.0 + frame.rgb"), "{s}");
+        assert!(s.contains("src = floor(vec4f(t.rgb"), "{s}");
         assert!(ground_wgsl(None, [150.0, 118.0, 86.0]).contains("let texel = vec3f(255.0)"));
     }
 

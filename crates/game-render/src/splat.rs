@@ -45,7 +45,15 @@
 //! None of this is 1:1: the mip levels are box-filtered halvings, not the disc's own, and the paint
 //! camera's pitch and field of view are fits to live readings; the target is a blur here, not a
 //! picture drawn and then read; the direction the `Angle` turns is chosen by eye; and the mesh's
-//! ground-fog parameters are not modelled.
+//! ground-fog parameters are not modelled. Each pass does drop its fraction as the GS's integer
+//! maths does ([`gs_round`], B113).
+//!
+//! What the original does when the ground reads the target back (B113, read from
+//! `Vu1TerrainRendererUseScreenSpace` and by poking its threshold in PCSX2): near the rider the
+//! colour is `TerrainColor` 128, times one, and the fog is none (it starts past about 370 feet).
+//! `DetailReplacementColor` (116 on free09) is only for nodes far off, whose level-of-detail number
+//! falls under the terrain's 360. Its 16-bit frame does drop about 4 levels on average (dither,
+//! then 5 bits a channel), which the port does not copy either.
 
 use crate::disc::Res;
 use crate::ground_mesh::GroundMeshes;
@@ -447,8 +455,9 @@ impl Splat {
                 t[1] as f32 * p.rgba[1] / 128.0,
                 t[2] as f32 * p.rgba[2] / 128.0,
                 (t[3] as f32 * 0.5 * p.rgba[3] / 128.0).min(255.0),
-            ];
-            frame = blend(src, frame, p.blend, p.fixed);
+            ]
+            .map(gs_round);
+            frame = blend(src, frame, p.blend, p.fixed).map(gs_round);
         }
         frame
     }
@@ -457,6 +466,14 @@ impl Splat {
     pub fn light(&self, x: f32, z: f32) -> Option<f32> {
         self.shadow.as_ref()?.at(x, z)
     }
+}
+
+/// The GS's integer step after a modulate or a blend (B113): it shifts the product right by 7, which
+/// drops the fraction, so each of the paint's passes loses up to a level. Over free09's eight passes
+/// this is 1.2 of the 6.5 points the port's paint was brighter than the original's (R86).
+#[inline]
+pub fn gs_round(c: f32) -> f32 {
+    c.floor()
 }
 
 /// One GS blend: `(A - B) * C / 128 + D`, writing the source's alpha into the frame's. Without a
@@ -626,6 +643,18 @@ mod tests {
         // to 64. Sand blends (0 - 200) * 64 / 128 + 200 = 100 red, (200 - 0) * 64 / 128 + 0 = 100
         // blue. The detail multiplies by 96 * 255 / 128 / 128 = 1.494: 149.4 -> 149.
         assert_eq!(s.paint(10.0, 20.0), [149, 0, 149]);
+    }
+
+    #[test]
+    fn each_pass_drops_its_fraction_as_the_gs_does() {
+        // B113. Grass red 201 under a half mask: (0 - 201) * 64 / 128 + 201 = 100.5, which the GS
+        // keeps as 100; the detail then makes 100 * 191 / 128 = 149.2 -> 149. Kept as floats it
+        // would be 100.5 * 191.25 / 128 = 150.2 -> 150.
+        let s = Splat::parse(PSM, |n| match n {
+            "grass" => Some(flat([201, 0, 0, 255])),
+            _ => layers(n),
+        });
+        assert_eq!(s.paint(10.0, 20.0)[0], 149);
     }
 
     #[test]
