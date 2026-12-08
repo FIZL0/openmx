@@ -199,7 +199,7 @@ fn splat() -> Splat {
         reads: (true, false),
         mip: None,
     };
-    Splat { textures: vec![layer], passes: vec![pass], shadow: None, meshes: None }
+    Splat { textures: vec![layer], passes: vec![pass], shadow: None, meshes: None, near: None }
 }
 
 /// The disc map in a world, as `worlds::look` makes it: a page baked from the splat (here its

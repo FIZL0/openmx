@@ -530,8 +530,10 @@ impl Renderer {
             let read = (&self.samplers[&CLAMPED], self.anisotropy);
             ground_mesh::GpuMeshes::new(&self.device, &self.queue, &self.sampler, read, m)
         });
+        // B117b: the ground's own near detail map, one more after the layers (a lone track's only).
+        let near = paint.and_then(|p| p.near.as_ref()).filter(|_| pages.is_none() && world.is_none());
         // The light map and the sun's shadow maps (V108) besides.
-        if layers.len() + 2 + if meshes.is_some() { 2 } else { 0 } > max {
+        if layers.len() + usize::from(near.is_some()) + 2 + if meshes.is_some() { 2 } else { 0 } > max {
             return Err(format!(
                 "the ground's paint has {} textures and this device samples {max} at once",
                 layers.len()
@@ -553,7 +555,7 @@ impl Renderer {
             sampler_entry(1),
             texture_entry(2, true, wgpu::TextureViewDimension::D2),
         ];
-        for i in 0..layers.len() {
+        for i in 0..layers.len() + usize::from(near.is_some()) {
             entries.push(texture_entry(3 + i as u32, true, wgpu::TextureViewDimension::D2));
         }
         if pages.is_some() {
@@ -588,6 +590,9 @@ impl Renderer {
             Some(p) => (0..layers.len()).map(|i| upload_splat_layer(&self.device, &self.queue, p, i)).collect(),
             None => Vec::new(),
         };
+        if let Some(n) = near {
+            views.push(upload_near_detail(&self.device, &self.queue, n));
+        }
         if let Some(p) = pages {
             views.extend(upload_pages(&self.device, &self.queue, p));
         }

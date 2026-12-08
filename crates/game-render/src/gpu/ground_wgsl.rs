@@ -15,6 +15,11 @@ pub(super) fn ground_wgsl(paint: Option<&Splat>, dirt: [f32; 3]) -> String {
         s.push_str(&format!("@group(1) @binding({}) var layer{i}: texture_2d<f32>;\n", 3 + i));
     }
     // The roads and ruts drawn into the paint after its passes (V67).
+    // B117b: the ground's own detail pass near the eye, the binding after the layers.
+    let near = paint.and_then(|p| p.near.as_ref());
+    if near.is_some() {
+        s.push_str(&format!("@group(1) @binding({}) var near_detail: texture_2d<f32>;\n", 3 + layers));
+    }
     let meshed = paint.is_some_and(|p| p.meshes.is_some());
     if meshed {
         s.push_str(ground_mesh::WGSL_BINDINGS);
@@ -119,11 +124,14 @@ pub(super) fn ground_wgsl(paint: Option<&Splat>, dirt: [f32; 3]) -> String {
         loss = f(loss),
     ));
     match paint {
-        Some(_) => s.push_str(
-            "  let painted = floor(clamp(frame.rgb, vec3f(0.0), vec3f(255.0)));\n\
-               let texel = select(painted, min(painted * baked, vec3f(255.0)), inside);\n\
-               let lit = select(i.sunlit, vec3f(1.0), inside);\n",
-        ),
+        Some(_) => {
+            s.push_str(
+                "  let painted = floor(clamp(frame.rgb, vec3f(0.0), vec3f(255.0)));\n\
+                   let shaded = select(painted, min(painted * baked, vec3f(255.0)), inside);\n\
+                   let lit = select(i.sunlit, vec3f(1.0), inside);\n",
+            );
+            s.push_str(&near_detail_wgsl(near));
+        }
         None => s.push_str(&format!(
             "  let texel = vec3f(255.0);\n\
                let lit = i.sunlit * vec3f({}, {}, {}) / 255.0;\n",
@@ -138,6 +146,34 @@ pub(super) fn ground_wgsl(paint: Option<&Splat>, dirt: [f32; 3]) -> String {
          }\n",
     );
     s
+}
+
+/// The paint's last step (B117b, [`crate::splat::NearDetail::over`]): `shaded`, the lit paint, made
+/// `texel`. A leaf nearer the eye than the original's level-of-detail reach is times `TerrainColor`
+/// with the detail map blended over it, `(Cs - Cd) * As + Cd`; a farther one is times
+/// `DetailReplacementColor`. Each step drops its fraction as the GS does. Without a near detail the
+/// paint is left as it is.
+pub(super) fn near_detail_wgsl(near: Option<&crate::splat::NearDetail>) -> String {
+    use crate::splat::{NEAR_DETAIL_LEAF, NEAR_DETAIL_REACH};
+    let Some(n) = near else {
+        return "  let texel = shaded;\n".to_string();
+    };
+    let f = |v: f32| format!("{v:?}");
+    let v3 = |c: [f32; 3]| format!("vec3f({}, {}, {})", f(c[0]), f(c[1]), f(c[2]));
+    format!(
+        "  let leaf = floor(i.world.xz / {leaf}) * {leaf};\n\
+           let nearest = clamp(view.eye.xz, leaf, leaf + vec2f({leaf}));\n\
+           let detail_near = distance(vec3f(nearest.x, i.world.y, nearest.y), view.eye.xyz) < {reach};\n\
+           let d = textureSample(near_detail, tiled, i.world.xz / {repeat}) * 255.0;\n\
+           let base = floor(shaded * {near} / 128.0);\n\
+           let detailed = clamp(floor((d.rgb - base) * d.a / 128.0) + base, vec3f(0.0), vec3f(255.0));\n\
+           let texel = select(floor(shaded * {far} / 128.0), detailed, detail_near);\n",
+        leaf = f(NEAR_DETAIL_LEAF),
+        reach = f(NEAR_DETAIL_REACH),
+        repeat = f(n.repeat),
+        near = v3(n.near_colour),
+        far = v3(n.far_colour),
+    )
 }
 
 /// The ground's vertex shader, the same for every paint: the world position goes on to the paint,

@@ -81,7 +81,7 @@ fn two_views_far_apart_each_draw_their_road_sharp() {
     let mut tris = road(here[0], here[1], side);
     tris.extend(road(there[0], there[1], side));
     let dirt = Texture { width: 2, height: 2, rgba: [120, 100, 80, 255].repeat(4) };
-    let splat = Splat { textures: vec![dirt], passes: vec![pass(None)], shadow: None, meshes: GroundMeshes::of(vec![checker], tris) };
+    let splat = Splat { textures: vec![dirt], passes: vec![pass(None)], shadow: None, meshes: GroundMeshes::of(vec![checker], tris), near: None };
     let chunks: Vec<GroundChunk> = [(0, 0), (7, 7)].iter().map(|&(x, z)| flat_chunk(32, 16.0, x, z)).collect();
     let look = Scene::parse("[Fog]\nColorRGB=0,0,0\nMinimumFogDistance=50000.00\nMaximumFogDistance=90000.00\n");
     let light = Lighting::of(&look);

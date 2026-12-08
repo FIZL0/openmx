@@ -189,6 +189,13 @@ pub(super) fn upload_splat_layer(device: &wgpu::Device, queue: &wgpu::Queue, pai
     upload_mips(device, queue, &Mips::of_levels(&t, SOLID_MIPS, Some(&levels)))
 }
 
+/// A freeride ground's near detail map (B117b, [`crate::splat::NearDetail`]), mip-mapped from the
+/// disc's own levels, every alpha the GS's own.
+pub(super) fn upload_near_detail(device: &wgpu::Device, queue: &wgpu::Queue, near: &crate::splat::NearDetail) -> wgpu::TextureView {
+    let (t, levels) = near.gs_map();
+    upload_mips(device, queue, &Mips::of_levels(&t, SOLID_MIPS, Some(&levels)))
+}
+
 /// A ground's pages as one array (mip-mapped), the page each leaf takes as an image a texel a leaf
 /// (its number plus one in red, 0 for none), and the detail map, or a clear texel that leaves the
 /// pages as they are.

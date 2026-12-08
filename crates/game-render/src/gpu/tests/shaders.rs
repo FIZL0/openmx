@@ -1,5 +1,42 @@
 use super::*;
 
+/// B117b: a paint with a near detail map binds it after its layers and ends with the original's
+/// near and far split; one without leaves the lit paint as it is.
+#[test]
+fn the_near_detail_pass_is_written_out_after_the_paint() {
+    let layer = Texture { width: 1, height: 1, rgba: vec![255; 4] };
+    let pass = crate::splat::Pass {
+        texture: 0,
+        scale: [0.01, 0.01],
+        angle: 0.0,
+        turn: 0f32.sin_cos(),
+        reads: (true, true),
+        mip: None,
+        rgba: [128.0; 4],
+        blend: None,
+        fixed: 128.0,
+    };
+    let near = crate::splat::NearDetail {
+        texture: layer.clone(),
+        levels: Vec::new(),
+        repeat: 24.0,
+        near_colour: [128.0; 3],
+        far_colour: [116.0; 3],
+    };
+    let mut splat = Splat { textures: vec![layer], passes: vec![pass], shadow: None, meshes: None, near: Some(near) };
+    let s = ground_wgsl(Some(&splat), [1.0; 3]);
+    assert!(s.contains("@group(1) @binding(4) var near_detail: texture_2d<f32>"), "{s}");
+    assert!(s.contains("textureSample(near_detail, tiled, i.world.xz / 24.0)"), "{s}");
+    assert!(s.contains("< 448.0"), "{s}");
+    assert!(s.contains("floor(shaded * vec3f(116.0, 116.0, 116.0) / 128.0)"), "{s}");
+    let source = faded_ground(s);
+    let module = naga::front::wgsl::parse_str(&source).unwrap_or_else(|e| panic!("{}", e.emit_to_string(&source)));
+    naga::valid::Validator::new(naga::valid::ValidationFlags::all(), naga::valid::Capabilities::empty()).validate(&module).expect("the shader validates");
+    splat.near = None;
+    let s = ground_wgsl(Some(&splat), [1.0; 3]);
+    assert!(s.contains("let texel = shaded;") && !s.contains("near_detail"), "{s}");
+}
+
 #[test]
 fn the_paint_program_is_written_out_as_the_shader() {
     let splat = Splat {
@@ -21,6 +58,7 @@ fn the_paint_program_is_written_out_as_the_shader() {
         }],
         shadow: None,
         meshes: None,
+        near: None,
     };
     let s = ground_wgsl(Some(&splat), [1.0; 3]);
     assert!(s.contains("var layer0: texture_2d<f32>"), "{s}");
@@ -69,7 +107,7 @@ fn every_shader_translates_for_webgl2() {
         })
         .collect();
     let shadow = crate::splat::Shadow { tiles: vec![layer()], across: 1, x0: -10.0, x1: 10.0, z0: -10.0, z1: 10.0 };
-    let paint = Splat { textures: (0..max - 2).map(|_| layer()).collect(), passes, shadow: Some(shadow), meshes: None };
+    let paint = Splat { textures: (0..max - 2).map(|_| layer()).collect(), passes, shadow: Some(shadow), meshes: None, near: None };
     let pages = Pages {
         pages: vec![layer()],
         across: 1,
@@ -98,6 +136,7 @@ fn every_shader_translates_for_webgl2() {
                 passes: paint.passes[..max - 4].to_vec(),
                 shadow: Some(crate::splat::Shadow { tiles: vec![layer()], across: 1, x0: -10.0, x1: 10.0, z0: -10.0, z1: 10.0 }),
                 meshes: crate::ground_mesh::GroundMeshes::of(vec![layer()], vec![flat]),
+                near: None,
             };
             faded_ground(ground_wgsl(Some(&meshed), [200.0, 180.0, 150.0]))
         }),
@@ -141,6 +180,7 @@ fn every_shader_translates_for_webgl2() {
                 passes: vec![crate::splat::Pass { texture: 0, ..pass }],
                 shadow: None,
                 meshes: crate::ground_mesh::GroundMeshes::of(vec![layer()], vec![flat]),
+                near: None,
             };
             let sharp = crate::terrain::SharpSplat { splat: std::sync::Arc::new(splat), modulate: vec![layer()] };
             let world = WorldPaint {

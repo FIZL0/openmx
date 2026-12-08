@@ -7523,7 +7523,7 @@ fn texture_filtering_rebuilds_the_road_targets_sampler() {
         mip: None,
     };
     let road = Flat::new([[0.0, 0.0], [40.0, 0.0], [0.0, 40.0]], [[0.0; 2]; 3], [[128.0; 4]; 3], pass.clone());
-    let splat = Splat { textures: vec![layer()], passes: vec![pass], shadow: None, meshes: GroundMeshes::of(vec![layer()], vec![road]) };
+    let splat = Splat { textures: vec![layer()], passes: vec![pass], shadow: None, meshes: GroundMeshes::of(vec![layer()], vec![road]), near: None };
     // A ground set under a choice is made with it: Off, plain trilinear.
     gpu.set_anisotropy(Filtering::Off.anisotropy());
     gpu.set_ground_painted(&[chunk], GroundPaint::Splat(&splat), [0.5; 3]).expect("a meshed ground");

@@ -62,7 +62,8 @@
 //! `Vu1TerrainRendererUseScreenSpace` and by poking its threshold in PCSX2): near the rider the
 //! colour is `TerrainColor` 128, times one, and the fog is none (it starts past about 370 feet).
 //! `DetailReplacementColor` (116 on free09) is only for nodes far off, whose level-of-detail number
-//! falls under the terrain's 360. Its 16-bit frame does drop about 4 levels on average (dither,
+//! falls under the terrain's 360; the nearer ones get the track's detail map over them as a second
+//! pass ([`NearDetail`], B117b). Its 16-bit frame does drop about 4 levels on average (dither,
 //! then 5 bits a channel), which the port does not copy either.
 
 use crate::disc::Res;
@@ -393,6 +394,106 @@ pub struct Splat {
     pub shadow: Option<Shadow>,
     /// The roads, ruts and runways the scene paints in after the passes (V67).
     pub meshes: Option<GroundMeshes>,
+    /// The detail map the ground lays over the paint near the eye ([`NearDetail`], B117b).
+    pub near: Option<NearDetail>,
+}
+
+/// The ground's own second pass near the eye (B117b): when the ground mesh reads the paint target
+/// back, `Vu1TerrainRendererUseScreenSpace` draws a near leaf at `TerrainColor` and then again with
+/// the track's detail map, `(Cs - Cd) * As + Cd`; a far leaf it draws once, at
+/// `DetailReplacementColor` (116 on free09, so 0.906 of the paint) and with no detail. Read from a
+/// GS dump of free09 (journal B117, B117b): the map is `free09_d.pst` (its palette and texels, put
+/// side by side, are the upload at TBP 15010 exactly), a 256x256 grey of mean alpha 0.0715, so the
+/// near ground is 0.929 of its paint plus 1.4. It lands at `u = x / 24`, `v = z / 24`: one repeat
+/// every 24 feet, which is free09's scene's `DetailMapTilingMultiplier` taken as feet (not times
+/// the 9-foot spacing, as a mod track's [`crate::terrain::Pages`] takes it).
+///
+/// Which leaves are near is the original's level-of-detail number for a leaf, `9 x 280 x 16 x 4`
+/// over the eye's distance to the leaf's box, against the terrain's 360: under 448 feet. In the
+/// dump every leaf drawn with the detail is at most 439 feet off and every one at 116 at least 459.
+/// The port takes the box's nearest point at the pixel's own height, as it has no leaf's heights.
+#[derive(Clone, Debug)]
+pub struct NearDetail {
+    /// The map, as the `.pst` decodes it (alpha doubled), and the disc's own smaller levels.
+    pub texture: Texture,
+    pub levels: Vec<Texture>,
+    /// Feet of ground one repeat of the map covers.
+    pub repeat: f32,
+    /// The near leaves' colour, `TerrainColor`, and the far ones', `DetailReplacementColor`, with
+    /// 128 meaning "unchanged".
+    pub near_colour: [f32; 3],
+    pub far_colour: [f32; 3],
+}
+
+/// The feet of ground one repeat of the near detail map covers on free09 (B117b): the GS dump's
+/// `u = x / 24` to the digit, and free09's `DetailMapTilingMultiplier=24`, taken as feet. The
+/// repeat where a track has no scene.
+pub const NEAR_DETAIL_REPEAT: f32 = 24.0;
+
+/// A leaf of the ground, 16 samples of 9 feet a side: the unit the original's near and far split
+/// goes by (B117b).
+pub const NEAR_DETAIL_LEAF: f32 = 144.0;
+
+/// The distance from the eye to a leaf's nearest point under which the leaf gets the detail map
+/// (B117b): `9 x 280 x 16 x 4 / 360`, the original's level-of-detail number at its threshold.
+pub const NEAR_DETAIL_REACH: f32 = 448.0;
+
+impl NearDetail {
+    /// The near detail of a track whose ground is drawn by `terrainusescreenspace.psm`: its colours
+    /// and its second texture map, or `<track>_d.pst` where the file names none (free09's names
+    /// none), one repeat every `repeat` feet (the scene's `DetailMapTilingMultiplier`). `None`
+    /// without the file, or without the map.
+    pub fn load(read: impl Fn(&str) -> Option<Vec<u8>>, track: &str, repeat: f32) -> Option<NearDetail> {
+        let psm = read("terrainusescreenspace.psm")?;
+        let sections = ini::parse(&ini::text(&psm));
+        let pass = sections.iter().find(|s| s.get("microProgramName").is_some())?;
+        let colour = |key: &str| match pass.numbers(key) {
+            Some(v) if v.len() >= 3 => [v[0], v[1], v[2]],
+            _ => [128.0; 3],
+        };
+        let named = pass.get("textureMap_2").map(str::trim).filter(|n| !n.is_empty()).map(str::to_string);
+        let name = named.unwrap_or_else(|| format!("{track}_d"));
+        let bytes = read(&format!("{name}.pst"))?;
+        let texture = crate::replace::parse(&bytes)?;
+        let disc = !crate::replace::on() || Texture::parse(&bytes).is_ok_and(|d| crate::replace::key(&d) == crate::replace::key(&texture));
+        let levels = if disc { Texture::parse_levels_any(&bytes) } else { Vec::new() };
+        Some(NearDetail {
+            texture,
+            levels,
+            repeat,
+            near_colour: colour("TerrainColor"),
+            far_colour: colour("DetailReplacementColor"),
+        })
+    }
+
+    /// Whether the ground at (`x`, `y`, `z`) is on a leaf near enough to `eye` for the detail map.
+    pub fn is_near(eye: [f32; 3], x: f32, y: f32, z: f32) -> bool {
+        let nearest = |e: f32, p: f32| {
+            let lo = (p / NEAR_DETAIL_LEAF).floor() * NEAR_DETAIL_LEAF;
+            e.clamp(lo, lo + NEAR_DETAIL_LEAF)
+        };
+        let d = [nearest(eye[0], x) - eye[0], y - eye[1], nearest(eye[2], z) - eye[2]];
+        (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt() < NEAR_DETAIL_REACH
+    }
+
+    /// The lit paint `c` (0-255) as the ground mesh leaves it at (`x`, `y`, `z`) seen from `eye`:
+    /// near, times `TerrainColor` and the map's texel blended over it; far, times
+    /// `DetailReplacementColor`. Each step drops its fraction as the GS does ([`gs_round`]).
+    pub fn over(&self, c: [f32; 3], eye: [f32; 3], x: f32, y: f32, z: f32) -> [f32; 3] {
+        if !NearDetail::is_near(eye, x, y, z) {
+            return [0, 1, 2].map(|k| gs_round(c[k] * self.far_colour[k] / 128.0));
+        }
+        let d = gs_bilinear(&self.texture, x / self.repeat, z / self.repeat, true, true);
+        [0, 1, 2].map(|k| {
+            let base = gs_round(c[k] * self.near_colour[k] / 128.0);
+            gs_round((d[k] as f32 - base) * d[3] as f32 / 128.0) + base
+        })
+    }
+
+    /// The map as the GPU uploads it: every alpha the GS's own ([`gs_texture`]), with its levels.
+    pub fn gs_map(&self) -> (Texture, Vec<Texture>) {
+        (gs_texture(&self.texture), self.levels.iter().map(gs_texture).collect())
+    }
 }
 
 /// The baked light map, assembled, and the part of the world it covers.
@@ -449,7 +550,10 @@ impl Splat {
             .map(|i| Texture::parse(&read(&format!("{track}_shadow_{i:02}.pst"))?).ok())
             .collect();
         splat.shadow = tiles.map(|t| Shadow::assemble(t, 4, extent));
-        let scene = read(&format!("{track}.scn")).map(|t| crate::scene::Scene::parse(&ini::text(&t)));
+        let scene_text = read(&format!("{track}.scn")).map(|t| ini::text(&t));
+        let repeat = scene_text.as_deref().map_or(NEAR_DETAIL_REPEAT, crate::terrain::detail_multiplier);
+        splat.near = NearDetail::load(read, track, repeat);
+        let scene = scene_text.map(|t| crate::scene::Scene::parse(&t));
         splat.meshes = scene.and_then(|s| GroundMeshes::load(archives, &drawn_meshes(archives, s.ground_meshes, &layers)));
         (!splat.passes.is_empty()).then_some(splat)
     }
@@ -535,6 +639,7 @@ impl Splat {
             passes,
             shadow: None,
             meshes: None,
+            near: None,
         }
     }
 
@@ -1017,5 +1122,54 @@ mod tests {
             let behind = (exact - (sin.0 as f64).atan2(cos.0 as f64)) * 1000.0;
             assert!((behind - mrad).abs() < 0.002, "Angle {angle}: {behind} mrad behind, R88 says {mrad}");
         }
+    }
+
+    /// B117b: a leaf under 448 feet from the eye gets the detail map blended over the paint, the
+    /// GS's way; a farther one is times `DetailReplacementColor` and has no detail.
+    #[test]
+    fn near_leaves_get_the_detail_map_and_far_ones_the_replacement_colour() {
+        // A grey of 19 at alpha 9 (decoded, doubled: 18): free09_d's mean texel.
+        let near = NearDetail {
+            texture: flat([19, 19, 19, 18]),
+            levels: Vec::new(),
+            repeat: NEAR_DETAIL_REPEAT,
+            near_colour: [128.0; 3],
+            far_colour: [116.0; 3],
+        };
+        let eye = [100.0, 50.0, 100.0];
+        // On the eye's own leaf: 80 + floor((19 - 80) * 9 / 128) = 80 - 5.
+        assert_eq!(near.over([80.0; 3], eye, 110.0, 0.0, 120.0), [75.0; 3]);
+        // The leaf from 432 to 576 feet is near all across, by its nearest edge; the next is not.
+        assert!(NearDetail::is_near([0.0, 0.0, 10.0], 440.0, 0.0, 10.0));
+        assert!(NearDetail::is_near([0.0, 0.0, 10.0], 570.0, 0.0, 10.0));
+        assert!(!NearDetail::is_near([0.0, 0.0, 10.0], 580.0, 0.0, 10.0));
+        // Far: 80 x 116 / 128 = 72.5, dropped to 72.
+        assert_eq!(near.over([80.0; 3], [0.0, 0.0, 10.0], 600.0, 0.0, 10.0), [72.0; 3]);
+        // The eye's height counts: straight under an eye 500 feet up is far.
+        assert!(!NearDetail::is_near([10.0, 500.0, 10.0], 10.0, 0.0, 10.0));
+    }
+
+    /// B117b: free09's ground names no second map, so its near detail is `free09_d.pst` (the GS
+    /// dump's upload at TBP 15010, matched by palette and texels), mean alpha 0.0715 in the GS's
+    /// units, at `TerrainColor` 128 and `DetailReplacementColor` 116.
+    #[test]
+    fn free09s_near_detail_is_its_d_map() {
+        let Ok(mut disc) = crate::disc::Disc::open_configured() else {
+            println!("SKIPPED: no disc");
+            return;
+        };
+        let Some(member) = disc.entries().iter().find(|e| e.name.to_ascii_lowercase().ends_with("\\free09.res")).map(|e| e.name.clone()) else {
+            println!("SKIPPED: no free09 on this disc");
+            return;
+        };
+        let res = disc.res(&member).expect("free09.res");
+        let near = NearDetail::load(|n| res.read_suffix(n).ok(), "free09", NEAR_DETAIL_REPEAT).expect("free09's near detail");
+        let scene = ini::text(&res.read_suffix("free09.scn").expect("free09's scene"));
+        assert_eq!(crate::terrain::detail_multiplier(&scene), NEAR_DETAIL_REPEAT, "the dump's 24-foot repeat");
+        assert_eq!((near.near_colour, near.far_colour), ([128.0; 3], [116.0; 3]));
+        assert_eq!((near.texture.width, near.texture.height), (256, 256));
+        let (gs, _) = near.gs_map();
+        let alpha = gs.rgba.chunks(4).map(|p| p[3] as f64).sum::<f64>() / (256.0 * 256.0) / 128.0;
+        assert!((alpha - 0.0715).abs() < 0.0005, "mean alpha {alpha}");
     }
 }

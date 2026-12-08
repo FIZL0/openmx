@@ -770,7 +770,7 @@ mod tests {
         let terrain = track::Terrain::parse(&bytes).expect("the generated terrain reads");
         let layer = Texture { width: 2, height: 2, rgba: [250, 200, 60, 255].repeat(4) };
         let pass = Pass { texture: 0, scale: [0.125; 2], angle: 0.0, rgba: [128.0; 4], blend: None, fixed: 0.0, turn: (0.0, 1.0), reads: (true, false), mip: None };
-        let mut splat = Splat { textures: vec![layer], passes: vec![pass], shadow: None, meshes: None };
+        let mut splat = Splat { textures: vec![layer], passes: vec![pass], shadow: None, meshes: None, near: None };
         let light = game_render::world::Lighting::of(&game_render::scene::Scene::parse(""));
         let (pages, modulate) = bake_splat_sharp(&splat, &terrain, SPACING, (4, 4), &light).expect("it bakes");
         assert_eq!(modulate.len(), pages.pages.len());
