@@ -536,7 +536,7 @@ impl Renderer {
         if layers.len() + usize::from(near.is_some()) + 2 + if meshes.is_some() { 2 } else { 0 } > max {
             return Err(format!(
                 "the ground's paint has {} textures and this device samples {max} at once",
-                layers.len()
+                layers.len() + usize::from(near.is_some())
             ));
         }
         let module = self.device.create_shader_module(wgpu::ShaderModuleDescriptor {

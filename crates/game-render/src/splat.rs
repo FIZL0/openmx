@@ -427,8 +427,19 @@ pub struct NearDetail {
 
 /// The feet of ground one repeat of the near detail map covers on free09 (B117b): the GS dump's
 /// `u = x / 24` to the digit, and free09's `DetailMapTilingMultiplier=24`, taken as feet. The
-/// repeat where a track has no scene.
+/// repeat where a track has no scene, or its scene no multiplier.
 pub const NEAR_DETAIL_REPEAT: f32 = 24.0;
+
+/// The near detail map's repeat in feet by a scene's `DetailMapTilingMultiplier`, or
+/// [`NEAR_DETAIL_REPEAT`] when the scene names none (not the mod tracks' 8 of
+/// [`crate::terrain::detail_multiplier`]).
+fn near_detail_repeat(scene: &str) -> f32 {
+    ini::parse(scene)
+        .iter()
+        .filter(|s| s.name.eq_ignore_ascii_case("Environment"))
+        .find_map(|s| s.number("DetailMapTilingMultiplier"))
+        .map_or(NEAR_DETAIL_REPEAT, |m| m.trunc().max(1.0))
+}
 
 /// A leaf of the ground, 16 samples of 9 feet a side: the unit the original's near and far split
 /// goes by (B117b).
@@ -551,7 +562,7 @@ impl Splat {
             .collect();
         splat.shadow = tiles.map(|t| Shadow::assemble(t, 4, extent));
         let scene_text = read(&format!("{track}.scn")).map(|t| ini::text(&t));
-        let repeat = scene_text.as_deref().map_or(NEAR_DETAIL_REPEAT, crate::terrain::detail_multiplier);
+        let repeat = scene_text.as_deref().map_or(NEAR_DETAIL_REPEAT, near_detail_repeat);
         splat.near = NearDetail::load(read, track, repeat);
         let scene = scene_text.map(|t| crate::scene::Scene::parse(&t));
         splat.meshes = scene.and_then(|s| GroundMeshes::load(archives, &drawn_meshes(archives, s.ground_meshes, &layers)));
@@ -1165,7 +1176,9 @@ mod tests {
         let res = disc.res(&member).expect("free09.res");
         let near = NearDetail::load(|n| res.read_suffix(n).ok(), "free09", NEAR_DETAIL_REPEAT).expect("free09's near detail");
         let scene = ini::text(&res.read_suffix("free09.scn").expect("free09's scene"));
-        assert_eq!(crate::terrain::detail_multiplier(&scene), NEAR_DETAIL_REPEAT, "the dump's 24-foot repeat");
+        assert_eq!(near_detail_repeat(&scene), NEAR_DETAIL_REPEAT, "the dump's 24-foot repeat");
+        assert_eq!(near_detail_repeat("[Environment]\nDetailMapTilingMultiplier=16\n"), 16.0);
+        assert_eq!(near_detail_repeat("[Environment]\n"), NEAR_DETAIL_REPEAT, "no multiplier: 24 feet, not the mod tracks' 8");
         assert_eq!((near.near_colour, near.far_colour), ([128.0; 3], [116.0; 3]));
         assert_eq!((near.texture.width, near.texture.height), (256, 256));
         let (gs, _) = near.gs_map();
