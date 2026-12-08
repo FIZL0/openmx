@@ -232,6 +232,47 @@ impl Texture {
             rgba,
         })
     }
+
+    /// [`Texture::parse_levels`], and a sixteen-colour file's own levels too (B114): what the
+    /// ground's paint reads, `free09`'s detail map being one, whose levels' alpha is lower than box
+    /// halvings'. Models keep [`Texture::parse_levels`].
+    pub fn parse_levels_any(d: &[u8]) -> Vec<Texture> {
+        if d.len() >= 8 && le32(d, 4) == FOUR_BIT {
+            return Texture::parse_four_bit_levels(d);
+        }
+        Texture::parse_levels(d)
+    }
+
+    /// [`Texture::parse_levels`] of a sixteen-colour `.pst`: its smaller mips, the largest first,
+    /// decoded as [`Texture::parse_four_bit`] decodes the picture.
+    fn parse_four_bit_levels(d: &[u8]) -> Vec<Texture> {
+        if d.len() < 92 {
+            return Vec::new();
+        }
+        let Ok(chain) = mip_chain(d, 72, 1) else { return Vec::new() };
+        let palette: Vec<[u8; 4]> = (0..16)
+            .map(|i| {
+                let at = 8 + 4 * i;
+                [d[at], d[at + 1], d[at + 2], (d[at + 3] as u32 * 2).min(255) as u8]
+            })
+            .collect();
+        let mut levels = Vec::new();
+        let (mut w, mut h) = (chain[chain.len() - 1].0, chain[chain.len() - 1].1);
+        for &(lw, lh, at) in chain.iter().rev().skip(1) {
+            if (lw, lh) != ((w / 2).max(1), (h / 2).max(1)) || (w, h) == (1, 1) {
+                return Vec::new();
+            }
+            (w, h) = (lw, lh);
+            let rgba = (0..lw * lh)
+                .flat_map(|i| {
+                    let byte = d[at + i / 2];
+                    palette[if i % 2 == 0 { byte & 0x0f } else { byte >> 4 } as usize]
+                })
+                .collect();
+            levels.push(Texture { width: lw, height: lh, rgba });
+        }
+        levels
+    }
 }
 
 /// Walk a mip chain whose count is at `count_at`, the smallest mip first, and say where the last and
@@ -342,9 +383,15 @@ mod tests {
         assert_eq!((t.width, t.height), (2, 1));
         assert_eq!(&t.rgba[0..4], &[0, 255, 0, 255]);
         assert_eq!(&t.rgba[4..8], &[255, 0, 0, 255]);
+        // B114: the sixteen-colour file's own smaller level, for the paint; models keep box levels.
+        let own = Texture::parse_levels_any(&d);
+        assert_eq!(own.len(), 1);
+        assert_eq!((own[0].width, own[0].height), (1, 1));
+        assert_eq!(own[0].rgba, vec![255, 0, 0, 255]);
         // A mip with no width is not a texture.
         d[97..101].copy_from_slice(&0u32.to_le_bytes());
         assert!(Texture::parse(&d).is_err());
+        assert!(Texture::parse_levels_any(&d).is_empty());
     }
 
     /// A 256-colour `.pst` of mips (width, height, index), the smallest first, every pixel of a mip
