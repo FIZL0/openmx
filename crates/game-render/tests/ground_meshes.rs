@@ -181,6 +181,9 @@ fn the_roads_are_painted_into_the_ground_and_are_not_props() {
         for (k, p) in [on, off].into_iter().enumerate() {
             let light = splat.light(p[0], p[1]).unwrap_or(1.0);
             let lit_cpu = far_bare[k].map(|c| c as f32 * light);
+            // B117b: the GPU draws the track's near detail pass (or the far colour) over the lit paint.
+            let eye = [camera.eye.x, camera.eye.y, camera.eye.z];
+            let lit_cpu = splat.near.as_ref().map_or(lit_cpu, |n| n.over(lit_cpu.map(f32::floor), eye, p[0], 0.0, p[1]));
             assert!(distance(without[k], lit_cpu) < 10.0, "{track}: the GPU's bare paint at {p:?} is {:?}, the CPU's lit {lit_cpu:?}", without[k]);
         }
         // The GPU's light at the road's point, per channel, from the frame without the meshes.
