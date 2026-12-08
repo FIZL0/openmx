@@ -42,11 +42,10 @@ Result: answered. No code changed. Fix filed: B124.
 
 ## What was done
 
-- Dumps, from kit copy 1, folder `/home/rycs/runs/openmx/pcsx2/s1/PCSX2/snaps/`. Not committed.
-  - File names start "MX vs. ATV Unleashed_SLUS-21104_20261208".
-  - `132117.gs.zst`: Quick Race, Nationals, Lago.
-  - `133153.gs.zst`: Lago again. The first swap did not take.
-  - `133609.gs.zst`: Glamis.
+- Dumps, from kit copy 1, folder `/home/rycs/runs/openmx/pcsx2/s1/PCSX2/snaps/`. Game data, so not committed.
+  - `MX vs. ATV Unleashed_SLUS-21104_20261208132117.gs.zst`: Quick Race, Nationals, Lago.
+  - `MX vs. ATV Unleashed_SLUS-21104_20261208133153.gs.zst`: Lago again. The first swap did not take.
+  - `MX vs. ATV Unleashed_SLUS-21104_20261208133609.gs.zst`: Glamis.
 - Method.
   - The ground is drawn twice on the same screen points.
   - First, an opaque 256x256 T8 page, u = 1/32 + 15/16 x samples/64.
@@ -73,5 +72,7 @@ Result: answered. No code changed. Fix filed: B124.
 ## Not verified
 
 - Multiplier 16 (SX04) was not dumped. Its 14 ft follows from the rule.
+- The page's u = 1/32 + 15/16 x samples/64 is taken from the port's `terrain.rs`, not measured again here. Every figure rests on it.
+- Glamis's multiplier 6 is from its scene file on the disc, not read from the running game. That Glamis loaded is from the picture (dunes, another track) and the different detail texture.
 - MXU's free09 (24 ft, B117b) is another game's renderer. It was not measured again.
 - No picture compare of the port against the original.
