@@ -1,0 +1,18 @@
+dash number, correlation: [(14, 0.796), (13, 0.682), (15, 0.528), (11, 0.444)]
+mean band correlation from the road: 0.674
+mean band correlation refined: 0.809
+ground (x - 3810, z - 3210, 1) to target: [[-17.083619347999406, -7.528677831584421, 8561.643996562152], [-0.27819640551390074, 3.9841647631421435, -4336.563095740669], [-0.0008745406528871555, -0.05866607680524981, 1.0]]
+dash miss ft [1.2, 0.9, 1.2, 0.8, 0.7, 0.7, 0.4, 0.2, 0.1] edge miss ft [11.8, 0.3, 0.7, 0.8, 0.9, 0.4, 0.5]
+ 64..128 z 3691 original [103, 102, 86] port [110, 108, 92] ratio [1.059, 1.06, 1.064] correlation 0.86
+128..192 z 3555 original [105, 103, 87] port [110, 108, 92] ratio [1.052, 1.054, 1.057] correlation 0.91
+192..256 z 3480 original [91, 90, 79] port [97, 95, 83] ratio [1.061, 1.062, 1.061] correlation 0.85
+256..320 z 3433 original [82, 80, 70] port [87, 86, 75] ratio [1.07, 1.071, 1.068] correlation 0.80
+320..384 z 3400 original [72, 71, 61] port [82, 81, 70] ratio [1.135, 1.136, 1.141] correlation 0.87
+384..448 z 3376 original [73, 72, 61] port [79, 79, 68] ratio [1.089, 1.096, 1.109] correlation 0.90
+448..512 z 3358 original [84, 83, 69] port [83, 82, 68] ratio [0.987, 0.989, 0.977] correlation 0.91
+512..576 z 3343 original [91, 89, 72] port [88, 86, 68] ratio [0.963, 0.963, 0.943] correlation 0.94
+576..640 z 3332 original [88, 86, 67] port [91, 88, 69] ratio [1.027, 1.024, 1.025] correlation 0.88
+640..704 z 3322 original [88, 85, 66] port [94, 92, 73] ratio [1.077, 1.078, 1.106] correlation 0.75
+704..768 z 3314 original [88, 85, 68] port [92, 90, 74] ratio [1.049, 1.055, 1.084] correlation 0.54
+768..832 z 3307 original [87, 84, 69] port [91, 89, 75] ratio [1.05, 1.059, 1.079] correlation 0.52
+all original [88, 86, 71] port [92, 90, 76] ratio [1.05, 1.052, 1.058]

@@ -1719,6 +1719,14 @@ fn upload_texture(device: &wgpu::Device, queue: &wgpu::Queue, t: &Texture) -> wg
     upload_texture_keeping(device, queue, t, 0)
 }
 
+/// A paint layer as the ground's shader reads it (B114, [`Splat::gs_layer`]): the GS's own alpha,
+/// with [`mips`]' levels. Not yet the disc's own levels, as the CPU's paint reads: uploaded as
+/// [`SOLID_MIPS`] they lifted free06's GPU paint against its CPU paint by about 6% where its road
+/// lies (`ground_meshes`), which is not understood yet (B116).
+fn upload_splat_layer(device: &wgpu::Device, queue: &wgpu::Queue, paint: &Splat, i: usize) -> wgpu::TextureView {
+    upload_mips(device, queue, &Mips::of(&paint.gs_layer(i).0, 0))
+}
+
 /// [`mips`], with every smaller level's alpha scaled so that each part of it, read bilinearly as
 /// the sampler reads it, covers as much at `cutoff` as the full-size texture does there (V58; after I. Castaño's coverage-preserving
 /// alpha mips, as The Witness has them, but per tile, since one atlas holds solid bark and sparse
@@ -2455,6 +2463,9 @@ fn upload_world_paged(device: &wgpu::Device, queue: &wgpu::Queue, w: &WorldPaint
     let details: Vec<&Texture> = placed.iter().filter_map(|(p, _)| p.detail.as_ref()).collect();
     let details = upload_array_shaped(device, queue, "world ground detail", &details, world_detail_shape(array_shape(&details)));
     let (splats, _) = world_splat_layers(w, packed);
+    // B114: the GS's own alpha, as `splat_passes_wgsl` reads it.
+    let splats: Vec<Texture> = splats.into_iter().map(crate::splat::gs_texture).collect();
+    let splats: Vec<&Texture> = splats.iter().collect();
     let splats = (!splats.is_empty()).then(|| upload_array(device, queue, "world splat layers", &splats));
     // The far atlas.
     let cols = far_atlas_cols(w) as usize;
@@ -2519,7 +2530,8 @@ fn upload_shadow(device: &wgpu::Device, queue: &wgpu::Queue, s: &crate::splat::S
         for y in 0..th {
             for x in 0..tw {
                 let (sx, sy) = (x * tile.width / tw, y * tile.height / th);
-                px[(oy + y) * w + ox + x] = tile.rgba[(sy * tile.width + sx) * 4];
+                // B114: what the original multiplies by, from the texel's alpha.
+                px[(oy + y) * w + ox + x] = crate::splat::Shadow::strength(tile.rgba[(sy * tile.width + sx) * 4 + 3]);
             }
         }
     }
@@ -3559,7 +3571,10 @@ impl Renderer {
             Some(s) => upload_shadow(&self.device, &self.queue, s),
             None => self.white.clone(),
         };
-        let mut views: Vec<wgpu::TextureView> = layers.iter().map(|t| upload_texture(&self.device, &self.queue, t)).collect();
+        let mut views: Vec<wgpu::TextureView> = match paint {
+            Some(p) => (0..layers.len()).map(|i| upload_splat_layer(&self.device, &self.queue, p, i)).collect(),
+            None => Vec::new(),
+        };
         if let Some(p) = pages {
             views.extend(upload_pages(&self.device, &self.queue, p));
         }
@@ -5923,7 +5938,7 @@ fn ground_wgsl(paint: Option<&Splat>, dirt: [f32; 3]) -> String {
     );
     let f = |v: f32| format!("{v:?}");
     if let Some(p) = paint {
-        for pass in &p.passes {
+        for (j, pass) in p.passes.iter().enumerate() {
             let (sin, cos) = pass.angle.sin_cos();
             s.push_str(&format!(
                 "  uv = vec2f((x * {c} + z * {sn}) * {su}, (z * {c} - x * {sn}) * {sv});\n",
@@ -5944,10 +5959,20 @@ fn ground_wgsl(paint: Option<&Splat>, dirt: [f32; 3]) -> String {
                 )),
                 None => s.push_str("  g = mat2x2f(dpdx(uv), dpdy(uv));\n"),
             }
-            s.push_str(&format!("  t = textureSampleGrad(layer{}, tiled, uv, g[0], g[1]) * 255.0;\n", pass.texture));
+            // B114: the layers hold the GS's own alpha (`splat::gs_texture`), and each read gives up
+            // what the GS's filter drops on average (`Splat::filter_loss`).
+            let loss = p.filter_loss(j);
+            s.push_str(&format!(
+                "  t = max(textureSampleGrad(layer{}, tiled, uv, g[0], g[1]) * 255.0 - vec4f({}, {}, {}, {}), vec4f(0.0));\n",
+                pass.texture,
+                f(loss[0]),
+                f(loss[1]),
+                f(loss[2]),
+                f(loss[3])
+            ));
             s.push_str(&format!(
                 // B113: the GS drops the fraction after each modulate and blend (`splat::gs_round`).
-                "  src = floor(vec4f(t.rgb * vec3f({}, {}, {}) / 128.0, min(t.a * 0.5 * {} / 128.0, 255.0)));\n",
+                "  src = floor(vec4f(t.rgb * vec3f({}, {}, {}) / 128.0, min(t.a * {} / 128.0, 255.0)));\n",
                 f(pass.rgba[0]),
                 f(pass.rgba[1]),
                 f(pass.rgba[2]),
@@ -5979,20 +6004,22 @@ fn ground_wgsl(paint: Option<&Splat>, dirt: [f32; 3]) -> String {
     if meshed {
         s.push_str(&ground_mesh::apply_wgsl());
     }
-    let (x0, x1, z0, z1, mapped) = match paint.and_then(|p| p.shadow.as_ref()) {
-        Some(sh) => (sh.x0, sh.x1, sh.z0, sh.z1, true),
-        None => (0.0, 1.0, 0.0, 1.0, false),
+    // B114: the light map's texels are its strengths; less what the GS's floored filter loses.
+    let (x0, x1, z0, z1, mapped, loss) = match paint.and_then(|p| p.shadow.as_ref()) {
+        Some(sh) => (sh.x0, sh.x1, sh.z0, sh.z1, true, sh.filter_loss()),
+        None => (0.0, 1.0, 0.0, 1.0, false, 0.0),
     };
     s.push_str(&format!(
         "  let u = (x - {x0}) / ({x1} - {x0});\n\
            let v = ({z1} - z) / ({z1} - {z0});\n\
-           let baked = textureSample(shadow, clamped, vec2f(u, v)).r * 255.0 / 128.0;\n\
+           let baked = max(textureSample(shadow, clamped, vec2f(u, v)).r * 255.0 - {loss}, 0.0) / 128.0;\n\
            let inside = {mapped} && u >= 0.0 && u < 1.0 && v >= 0.0 && v < 1.0;\n\
            ground_baked = select(-1.0, baked, inside);\n",
         x0 = f(x0),
         x1 = f(x1),
         z0 = f(z0),
         z1 = f(z1),
+        loss = f(loss),
     ));
     match paint {
         Some(_) => s.push_str(
@@ -6274,14 +6301,21 @@ fn splat_passes_wgsl(paint: &Splat, first: u32) -> String {
             None => format!("mat2x2f({}, {})", uv("gx"), uv("gy")),
         };
         s.push_str(&format!("  let soft{j} = {soft};\n"));
+        // B114: the layers hold the GS's own alpha (`splat::gs_texture`), and each read gives up what
+        // the GS's filter drops on average (`Splat::filter_loss`).
+        let loss = paint.filter_loss(j);
         s.push_str(&format!(
-            "  s = textureSampleGrad(splat_layers, tiled, {}, {}, soft{j}[0], soft{j}[1]) * 255.0;\n",
+            "  s = max(textureSampleGrad(splat_layers, tiled, {}, {}, soft{j}[0], soft{j}[1]) * 255.0 - vec4f({}, {}, {}, {}), vec4f(0.0));\n",
             uv("q"),
             first + pass.texture as u32,
+            f(loss[0]),
+            f(loss[1]),
+            f(loss[2]),
+            f(loss[3])
         ));
         s.push_str(&format!(
             // B113: the GS drops the fraction after each modulate and blend (`splat::gs_round`).
-            "  src = floor(vec4f(s.rgb * vec3f({}, {}, {}) / 128.0, min(s.a * 0.5 * {} / 128.0, 255.0)));\n",
+            "  src = floor(vec4f(s.rgb * vec3f({}, {}, {}) / 128.0, min(s.a * {} / 128.0, 255.0)));\n",
             f(pass.rgba[0]),
             f(pass.rgba[1]),
             f(pass.rgba[2]),
@@ -7096,6 +7130,10 @@ mod tests {
         assert!(s.contains("frame = vec4f(floor(clamp((src.rgb - frame.rgb) * src.a / 128.0 + frame.rgb"), "{s}");
         assert!(s.contains("src = floor(vec4f(t.rgb"), "{s}");
         assert!(ground_wgsl(None, [150.0, 118.0, 86.0]).contains("let texel = vec3f(255.0)"));
+        // B114: the texture's alpha is already the GS's, so it is not halved again; each read takes
+        // off the filter's mean loss (none for a one-texel layer).
+        assert!(!s.contains("t.a * 0.5") && !s.contains("0.5 * t.a") && s.contains("min(t.a * "), "{s}");
+        assert!(s.contains("* 255.0 - vec4f(0.0, 0.0, 0.0, 0.0)"), "{s}");
     }
 
     /// A made-up scene of two flat-coloured quads, one lit by the sun and one prelit, one translucent

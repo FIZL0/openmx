@@ -21,8 +21,9 @@
 //! would: the blend inputs are read, not recognised. Here the program runs per pixel of the ground at
 //! the pixel's world position, rather than into a target that is then sampled.
 //!
-//! The light comes from sixteen 512x512 grey tiles, `<track>_shadow_01..16.pst`, which are not named
-//! by any `.psm` and are found by name. Assembled four by four they are the ground's lighting baked,
+//! The light comes from sixteen 512x512 grey tiles, `<track>_shadow_01..16.pst`, found by name;
+//! each has a `.psm` of its own that multiplies the paint by the tile's alpha, not its grey
+//! ([`Shadow::strength`], B114). Assembled four by four they are the ground's lighting baked,
 //! shadows of the hills included: against the port's own Lambert term from the scene's sun they
 //! correlate at 0.87 on `free09` and 0.86 on `free10`, at one placement only — covering the middle
 //! 640 of the 768 samples, with the image's rows running against the world's z. Where the map does not
@@ -42,11 +43,16 @@
 //! rather than stretching it. The original's finest grain past that is not the ground's: its frame
 //! is 16-bit, dithered 4x4, which the port does not copy.
 //!
-//! None of this is 1:1: the mip levels are box-filtered halvings, not the disc's own, and the paint
-//! camera's pitch and field of view are fits to live readings; the target is a blur here, not a
-//! picture drawn and then read; the direction the `Angle` turns is chosen by eye; and the mesh's
-//! ground-fog parameters are not modelled. Each pass does drop its fraction as the GS's integer
-//! maths does ([`gs_round`], B113).
+//! Every texture is read as the GS reads it (B114): the disc's own mip levels where the file has
+//! them ([`Mip::of_levels`]; box halvings only past them), the alpha the decoder doubled halved
+//! back exactly ([`gs_alpha`]), and the bilinear and trilinear mixes kept to sixteenths and rounded
+//! down ([`gs_bilinear`]). A GPU's sampler cannot round down, so its shader takes off each
+//! texture's mean loss instead ([`Splat::filter_loss`], [`Shadow::filter_loss`]).
+//!
+//! None of this is 1:1: the paint camera's pitch and field of view are fits to live readings; the
+//! target is a blur here, not a picture drawn and then read; the direction the `Angle` turns is
+//! chosen by eye; and the mesh's ground-fog parameters are not modelled. Each pass does drop its
+//! fraction as the GS's integer maths does ([`gs_round`], B113).
 //!
 //! What the original does when the ground reads the target back (B113, read from
 //! `Vu1TerrainRendererUseScreenSpace` and by poking its threshold in PCSX2): near the rider the
@@ -101,8 +107,10 @@ pub struct Mip {
     pub levels: u32,
     /// `K / 16`: the level at a depth of one foot.
     pub bias: f32,
-    /// The levels below the full size, each half the last (box-filtered; the software path's).
+    /// The levels below the full size, each half the last: the disc's own first, then box-filtered.
     pub chain: std::sync::Arc<Vec<Texture>>,
+    /// How many of `chain`'s levels are the disc's own ([`Mip::of_levels`], B114).
+    pub disc: usize,
 }
 
 impl PartialEq for Mip {
@@ -135,15 +143,32 @@ impl Mip {
 
     /// `levels` box-filtered halvings of `t`, for a pass whose `.psm` names them with `K`.
     pub fn of(t: &Texture, levels: u32, k: f32) -> Mip {
+        Mip::of_levels(t, &[], levels, k)
+    }
+
+    /// [`Mip::of`] reading the disc's own smaller levels `own` ([`Texture::parse_levels`]) where it
+    /// has them, and box halvings past them (B114). The disc's levels of `free09`'s layers are a level
+    /// darker than the picture, each one alike, where box halvings that round half up drift brighter
+    /// a little at every level: at the quarter size the layers are read at, 1.5 to 2% apart.
+    pub fn of_levels(t: &Texture, own: &[Texture], levels: u32, k: f32) -> Mip {
         let mut chain: Vec<Texture> = Vec::new();
-        for _ in 0..levels {
+        let mut size = (t.width, t.height);
+        for l in own.iter().take(levels as usize) {
+            size = ((size.0 / 2).max(1), (size.1 / 2).max(1));
+            if (l.width, l.height) != size || l.rgba.len() != l.width * l.height * 4 {
+                break;
+            }
+            chain.push(l.clone());
+        }
+        let disc = chain.len();
+        for _ in disc..levels as usize {
             let above = chain.last().unwrap_or(t);
             if above.width < 2 && above.height < 2 {
                 break;
             }
             chain.push(half(above));
         }
-        Mip { levels: chain.len() as u32, bias: k / 16.0, chain: std::sync::Arc::new(chain) }
+        Mip { levels: chain.len() as u32, bias: k / 16.0, chain: std::sync::Arc::new(chain), disc }
     }
 
     /// The texture at `level` (0 the full size `full`) between its two nearest levels, as a
@@ -153,13 +178,97 @@ impl Mip {
         let lo = level.max(0.0) as usize;
         let lo = lo.min(self.chain.len());
         let f = level - lo as f32;
-        let a = at(lo).sample_smooth_parts(u, v, rgb, alpha);
+        let a = gs_bilinear(at(lo), u, v, rgb, alpha);
         if f <= 0.0 || lo >= self.chain.len() {
             return a;
         }
-        let b = at(lo + 1).sample_smooth_parts(u, v, rgb, alpha);
-        std::array::from_fn(|k| (a[k] as f32 + (b[k] as f32 - a[k] as f32) * f + 0.5) as u8)
+        let b = gs_bilinear(at(lo + 1), u, v, rgb, alpha);
+        std::array::from_fn(|k| gs_lerp(a[k], b[k], f))
     }
+}
+
+/// A texel's alpha in the GS's own units, 128 being one, from the `.pst` decoder's doubled one
+/// (B114): the decoder doubles and keeps to 255, so a raw 128, every mask's "all of it", comes back
+/// as 255; halving that gave 127.5, and the GS's floor 127. `(a + 1) / 2` gives every raw alpha up to
+/// 128 back exactly.
+#[inline]
+pub fn gs_alpha(a: u8) -> u8 {
+    ((a as u16 + 1) / 2) as u8
+}
+
+/// `t` with every alpha the GS's own ([`gs_alpha`]): a paint layer as the GPU reads it (B114).
+pub fn gs_texture(t: &Texture) -> Texture {
+    let mut rgba = t.rgba.clone();
+    for px in rgba.chunks_exact_mut(4) {
+        px[3] = gs_alpha(px[3]);
+    }
+    Texture { width: t.width, height: t.height, rgba }
+}
+
+/// A bilinear read of `t` in the GS's units with nothing dropped: what a GPU's sampler gives of a
+/// [`gs_texture`].
+fn exact_bilinear(t: &Texture, u: f32, v: f32) -> [f32; 4] {
+    if t.width == 0 || t.height == 0 {
+        return [0.0; 4];
+    }
+    let (x, y) = (u * t.width as f32 - 0.5, v * t.height as f32 - 0.5);
+    let (xf, yf) = (x.floor(), y.floor());
+    let (fx, fy) = (x - xf, y - yf);
+    let (w, h) = (t.width as i64, t.height as i64);
+    let (x0, y0) = (xf as i64, yf as i64);
+    let (xa, xb, ya, yb) = (x0.rem_euclid(w) as usize, (x0 + 1).rem_euclid(w) as usize, y0.rem_euclid(h) as usize, (y0 + 1).rem_euclid(h) as usize);
+    let texel = |x: usize, y: usize, k: usize| {
+        let c = t.rgba[4 * (y * t.width + x) + k];
+        (if k == 3 { gs_alpha(c) } else { c }) as f32
+    };
+    std::array::from_fn(|k| {
+        let top = texel(xa, ya, k) * (1.0 - fx) + texel(xb, ya, k) * fx;
+        let bottom = texel(xa, yb, k) * (1.0 - fx) + texel(xb, yb, k) * fx;
+        top * (1.0 - fy) + bottom * fy
+    })
+}
+
+/// The GS's step between two filtered values `a` and `b` at `f` of the way: the difference scaled
+/// and shifted right, which drops the fraction toward minus infinity (B114).
+#[inline]
+fn gs_lerp(a: u8, b: u8, f: f32) -> u8 {
+    (a as f32 + ((b as f32 - a as f32) * f).floor()).clamp(0.0, 255.0) as u8
+}
+
+/// The GS's bilinear read of `t` at wrapped coordinates (B114), in the GS's own units: the alpha by
+/// [`gs_alpha`]. The four texels are mixed as two steps across and one down, each [`gs_lerp`], at a
+/// fraction of a texel kept to sixteenths, as PCSX2's software renderer does; a rounded mix
+/// ([`Texture::sample_smooth_parts`]) comes out about a level brighter wherever texels differ. A
+/// channel not asked for comes back 0.
+pub fn gs_bilinear(t: &Texture, u: f32, v: f32, rgb: bool, alpha: bool) -> [u8; 4] {
+    if t.width == 0 || t.height == 0 {
+        return [255, 0, 255, 255];
+    }
+    let (x, y) = (u * t.width as f32 - 0.5, v * t.height as f32 - 0.5);
+    let (xf, yf) = (crate::pst::floor(x), crate::pst::floor(y));
+    let fx = crate::pst::floor((x - xf) * 16.0) / 16.0;
+    let fy = crate::pst::floor((y - yf) * 16.0) / 16.0;
+    let (w, h) = (t.width as i64, t.height as i64);
+    let wrap = |s: i64, n: i64| if n & (n - 1) == 0 { (s & (n - 1)) as usize } else { s.rem_euclid(n) as usize };
+    let (x0, y0) = (xf as i64, yf as i64);
+    let (xa, xb, ya, yb) = (wrap(x0, w), wrap(x0 + 1, w), wrap(y0, h), wrap(y0 + 1, h));
+    let texel = |x: usize, y: usize, k: usize| {
+        let c = t.rgba[4 * (y * t.width + x) + k];
+        if k == 3 { gs_alpha(c) } else { c }
+    };
+    let mut out = [0u8; 4];
+    let channels = match (rgb, alpha) {
+        (true, true) => 0..4,
+        (true, false) => 0..3,
+        (false, true) => 3..4,
+        (false, false) => 0..0,
+    };
+    for k in channels {
+        let top = gs_lerp(texel(xa, ya, k), texel(xb, ya, k), fx);
+        let bottom = gs_lerp(texel(xa, yb, k), texel(xb, yb, k), fx);
+        out[k] = gs_lerp(top, bottom, fy);
+    }
+    out
 }
 
 /// How high the original's paint camera stands over the ground at the least, in feet (V97).
@@ -297,6 +406,21 @@ pub struct Shadow {
 /// 64 of 768, fitted on `free09` and `free10` (see the module docs).
 const SHADOW_MARGIN: f32 = 64.0 / 768.0;
 
+/// The `ShaderRGBA` alpha of every light-map tile's `.psm` ([`Shadow::strength`]).
+const SHADOW_RGBA_ALPHA: f32 = 255.0;
+
+/// [`Splat::filter_loss`] and [`Shadow::filter_loss`] already worked out, by a hash of what they read.
+static PASS_LOSSES: std::sync::LazyLock<std::sync::Mutex<std::collections::HashMap<u64, [f32; 4]>>> =
+    std::sync::LazyLock::new(Default::default);
+static SHADOW_LOSSES: std::sync::LazyLock<std::sync::Mutex<std::collections::HashMap<u64, f32>>> =
+    std::sync::LazyLock::new(Default::default);
+
+fn hash_texture(t: &Texture, h: &mut impl std::hash::Hasher) {
+    use std::hash::Hash;
+    (t.width, t.height).hash(h);
+    t.rgba.hash(h);
+}
+
 impl Splat {
     /// The ground paint of the track whose archives these are, or `None` if it has no screen-space
     /// terrain (the supercross tracks, which paint their ground from the `.trn`).
@@ -306,9 +430,14 @@ impl Splat {
         let read = |name: &str| archives.iter().find_map(|a| a.read_suffix(name).ok());
         let psm = read("terrainscreenspacemesh.psm")?;
         let mut layers: Vec<String> = Vec::new();
-        let mut splat = Splat::parse(&ini::text(&psm), |name| {
+        let mut splat = Splat::parse_with_levels(&ini::text(&psm), |name| {
             layers.push(name.to_string());
-            crate::replace::parse(&read(&format!("{name}.pst"))?)
+            let bytes = read(&format!("{name}.pst"))?;
+            let t = crate::replace::parse(&bytes)?;
+            // The disc's own smaller levels (B114), where the picture is still the disc's.
+            let disc = !crate::replace::on() || Texture::parse(&bytes).is_ok_and(|d| crate::replace::key(&d) == crate::replace::key(&t));
+            let levels = if disc { Texture::parse_levels_any(&bytes) } else { Vec::new() };
+            Some((t, levels))
         });
         let tiles: Option<Vec<Texture>> = (1..=16)
             .map(|i| Texture::parse(&read(&format!("{track}_shadow_{i:02}.pst"))?).ok())
@@ -322,7 +451,14 @@ impl Splat {
     /// The passes a `.psm` lists, with `texture` to load each one's texture by name. A pass whose
     /// texture does not load is dropped, which leaves the ones under it showing.
     pub fn parse(text: &str, mut texture: impl FnMut(&str) -> Option<Texture>) -> Splat {
+        Splat::parse_with_levels(text, |name| texture(name).map(|t| (t, Vec::new())))
+    }
+
+    /// [`Splat::parse`], `texture` giving each texture with the disc's own smaller levels of it
+    /// ([`Texture::parse_levels`], empty for none), which its pass's [`Mip`] reads (B114).
+    pub fn parse_with_levels(text: &str, mut texture: impl FnMut(&str) -> Option<(Texture, Vec<Texture>)>) -> Splat {
         let sections = ini::parse(text);
+        let mut own: Vec<Vec<Texture>> = Vec::new();
         let mut textures: Vec<Texture> = Vec::new();
         let mut names: Vec<String> = Vec::new();
         let mut passes = Vec::new();
@@ -340,8 +476,9 @@ impl Splat {
             let index = match names.iter().position(|m| *m == map) {
                 Some(i) => i,
                 None => {
-                    let Some(t) = texture(&map) else { continue };
+                    let Some((t, levels)) = texture(&map) else { continue };
                     textures.push(t);
+                    own.push(levels);
                     names.push(map);
                     textures.len() - 1
                 }
@@ -366,7 +503,7 @@ impl Splat {
                 [input("inputColorA"), input("inputColorB"), input("inputAlphaC"), input("inputColorD")]
             });
             let levels = s.number("MipMap_1").unwrap_or(0.0).max(0.0) as u32;
-            let mip = (levels > 0).then(|| Mip::of(&textures[index], levels, s.number("K").unwrap_or(0.0)));
+            let mip = (levels > 0).then(|| Mip::of_levels(&textures[index], &own[index], levels, s.number("K").unwrap_or(0.0)));
             passes.push(Pass {
                 texture: index,
                 scale,
@@ -446,15 +583,14 @@ impl Splat {
                     let texel = 1.0 / (p.scale[0].abs().max(p.scale[1].abs()) * full.width.max(full.height).max(1) as f32);
                     m.sample(full, m.level_through_target(depth, texel), u, v, p.reads.0, p.reads.1)
                 }
-                _ => full.sample_smooth_parts(u, v, p.reads.0, p.reads.1),
+                _ => gs_bilinear(full, u, v, p.reads.0, p.reads.1),
             };
-            // Modulate by the pass's constant colour; the `.pst` decoder doubled the alpha, so halve it
-            // back to the GS's scale.
+            // Modulate by the pass's constant colour; the alpha is already the GS's ([`gs_alpha`]).
             let src = [
                 t[0] as f32 * p.rgba[0] / 128.0,
                 t[1] as f32 * p.rgba[1] / 128.0,
                 t[2] as f32 * p.rgba[2] / 128.0,
-                (t[3] as f32 * 0.5 * p.rgba[3] / 128.0).min(255.0),
+                (t[3] as f32 * p.rgba[3] / 128.0).min(255.0),
             ]
             .map(gs_round);
             frame = blend(src, frame, p.blend, p.fixed).map(gs_round);
@@ -465,6 +601,79 @@ impl Splat {
     /// The baked light at a point, 1 being "as painted"; `None` outside the light map.
     pub fn light(&self, x: f32, z: f32) -> Option<f32> {
         self.shadow.as_ref()?.at(x, z)
+    }
+
+    /// Layer `texture` as the GPU uploads it (B114): the picture and the disc's own smaller levels
+    /// its pass reads ([`Mip::disc`], empty for none), every alpha the GS's own ([`gs_texture`]).
+    pub fn gs_layer(&self, texture: usize) -> (Texture, Vec<Texture>) {
+        let levels = self
+            .passes
+            .iter()
+            .filter(|p| p.texture == texture)
+            .find_map(|p| p.mip.as_ref().filter(|m| m.disc > 0))
+            .map_or_else(Vec::new, |m| m.chain[..m.disc].iter().map(gs_texture).collect());
+        (gs_texture(&self.textures[texture]), levels)
+    }
+
+    /// How much darker pass `pass`'s texture comes out on average read the GS's way ([`gs_bilinear`],
+    /// each step dropping its fraction) than mixed exactly, as a GPU's sampler mixes it, per channel
+    /// (B114). The GPU's paint takes this off each read: it cannot drop the fractions inside its
+    /// sampler without reading every texel itself. Measured over one repeat of the texture at the
+    /// levels the paint reads it at 1, 2 and 4 times [`PAINT_NEAREST`] (the full size for a pass
+    /// with no levels). About a level for `free09`'s layers; less for its masks, whose neighbouring
+    /// texels are mostly the same.
+    pub fn filter_loss(&self, pass: usize) -> [f32; 4] {
+        // Each streamed world rebuilds its ground's shader, and with it every pass's loss: worked
+        // out once for what it reads.
+        use std::hash::{Hash, Hasher};
+        let p = &self.passes[pass];
+        let mut h = std::collections::hash_map::DefaultHasher::new();
+        p.scale.map(f32::to_bits).hash(&mut h);
+        if let Some(m) = &p.mip {
+            (m.levels, m.bias.to_bits(), m.disc).hash(&mut h);
+            m.chain.iter().for_each(|t| hash_texture(t, &mut h));
+        }
+        hash_texture(&self.textures[p.texture], &mut h);
+        let mut losses = PASS_LOSSES.lock().unwrap_or_else(|e| e.into_inner());
+        *losses.entry(h.finish()).or_insert_with(|| self.filter_loss_measured(pass))
+    }
+
+    fn filter_loss_measured(&self, pass: usize) -> [f32; 4] {
+        let p = &self.passes[pass];
+        let full = &self.textures[p.texture];
+        let texel = 1.0 / (p.scale[0].abs().max(p.scale[1].abs()) * full.width.max(full.height).max(1) as f32);
+        let levels: Vec<f32> = match &p.mip {
+            Some(m) => [1.0, 2.0, 4.0].iter().map(|k| m.level_through_target(k * PAINT_NEAREST, texel)).collect(),
+            None => vec![0.0],
+        };
+        const N: usize = 4096;
+        let mut sum = [0.0f64; 4];
+        for &level in &levels {
+            for n in 0..N {
+                // A two-dimensional Kronecker sequence: every fraction of a texel alike.
+                let (u, v) = ((n as f32 * 0.754_877_7).fract(), (n as f32 * 0.569_840_3).fract());
+                let (gs, exact) = match &p.mip {
+                    Some(m) => {
+                        let at = |l: usize| if l == 0 { full } else { &m.chain[l - 1] };
+                        let lo = (level.max(0.0) as usize).min(m.chain.len());
+                        let f = level - lo as f32;
+                        let a = exact_bilinear(at(lo), u, v);
+                        let exact = if f > 0.0 && lo < m.chain.len() {
+                            let b = exact_bilinear(at(lo + 1), u, v);
+                            std::array::from_fn(|k| a[k] + (b[k] - a[k]) * f)
+                        } else {
+                            a
+                        };
+                        (m.sample(full, level, u, v, true, true), exact)
+                    }
+                    None => (gs_bilinear(full, u, v, true, true), exact_bilinear(full, u, v)),
+                };
+                for k in 0..4 {
+                    sum[k] += (exact[k] - gs[k] as f32) as f64;
+                }
+            }
+        }
+        sum.map(|s| (s / (N * levels.len()) as f64) as f32)
     }
 }
 
@@ -560,7 +769,16 @@ impl Shadow {
         }
     }
 
-    /// The light at a point of the world, as a multiplier: the map's grey over 128.
+    /// What a light-map texel multiplies the paint by, times 128 (B114): every `<track>_shadow_NN.psm`
+    /// on the disc (176 of them) is one pass, "multiply frame buffer by source alpha", `(Cd - 0) * As
+    /// + 0`, with a `ShaderRGBA` alpha of 255. So the GS takes the tile's alpha ([`gs_alpha`]) times
+    /// 255, shifted right by 7. The tile's grey, which the port read until B114, is about the same
+    /// number, but 0.3% higher on `free09`.
+    pub fn strength(a: u8) -> u8 {
+        gs_round(gs_alpha(a) as f32 * SHADOW_RGBA_ALPHA / 128.0).min(255.0) as u8
+    }
+
+    /// The light at a point of the world, as a multiplier: [`Shadow::strength`] over 128.
     pub fn at(&self, x: f32, z: f32) -> Option<f32> {
         let u = (x - self.x0) / (self.x1 - self.x0);
         let v = (self.z1 - z) / (self.z1 - self.z0);
@@ -572,8 +790,40 @@ impl Shadow {
         let tile = &self.tiles[fv as usize * self.across + fu as usize];
         // Both are at least 0 here, where the fraction is what is left above the floor.
         let (fu, fv) = (fu - crate::pst::floor(fu), fv - crate::pst::floor(fv));
-        let t = tile.sample_smooth_parts(fu, fv, true, false);
-        Some(t[0] as f32 / 128.0)
+        // Read the GS's way, as every texture of the paint is (B114). The texel's alpha is already
+        // the GS's, so it is not halved again.
+        let a = gs_bilinear(tile, fu, fv, false, true)[3];
+        Some(gs_round(a as f32 * SHADOW_RGBA_ALPHA / 128.0).min(255.0) / 128.0)
+    }
+
+    /// How much lower [`Shadow::at`] comes out on average, times 128, than a GPU's sampler mixing
+    /// each texel's [`Shadow::strength`] (B114, [`Splat::filter_loss`]): over every tile.
+    pub fn filter_loss(&self) -> f32 {
+        use std::hash::Hasher;
+        let mut h = std::collections::hash_map::DefaultHasher::new();
+        self.tiles.iter().for_each(|t| hash_texture(t, &mut h));
+        let mut losses = SHADOW_LOSSES.lock().unwrap_or_else(|e| e.into_inner());
+        *losses.entry(h.finish()).or_insert_with(|| self.filter_loss_measured())
+    }
+
+    fn filter_loss_measured(&self) -> f32 {
+        const N: usize = 1024;
+        let mut sum = 0.0f64;
+        for tile in &self.tiles {
+            let strengths = Texture {
+                width: tile.width,
+                height: tile.height,
+                // `exact_bilinear` reads the alpha through `gs_alpha`: keep the strength in the grey.
+                rgba: tile.rgba.chunks_exact(4).flat_map(|p| [Shadow::strength(p[3]), 0, 0, 0]).collect(),
+            };
+            for n in 0..N {
+                let (u, v) = ((n as f32 * 0.754_877_7).fract(), (n as f32 * 0.569_840_3).fract());
+                let a = gs_bilinear(tile, u, v, false, true)[3];
+                let gs = gs_round(a as f32 * SHADOW_RGBA_ALPHA / 128.0).min(255.0);
+                sum += (exact_bilinear(&strengths, u, v)[0] - gs) as f64;
+            }
+        }
+        (sum / (N * self.tiles.len().max(1)) as f64) as f32
     }
 }
 
@@ -669,13 +919,66 @@ mod tests {
     fn a_light_map_row_stored_backwards_is_turned_round() {
         // Two rows of two: the top row grey 10 then 200; the bottom row should continue it but is
         // stored right to left.
-        let tiles = vec![flat([10, 10, 10, 255]), flat([200, 200, 200, 255]), flat([200; 4]), flat([10; 4])];
+        let tiles = vec![flat([10, 10, 10, 128]), flat([200, 200, 200, 255]), flat([200; 4]), flat([10; 4])];
         let s = Shadow::assemble(tiles, 2, (1200.0, 1200.0));
         assert_eq!(s.tiles[2].rgba[0], 10);
         assert_eq!(s.tiles[3].rgba[0], 200);
         // Margins of 64/768 of the field, the image's top at the far z.
         assert_eq!((s.x0, s.x1), (100.0, 1100.0));
-        assert_eq!(s.at(150.0, 1050.0), Some(10.0 / 128.0));
+        // The light is the alpha's (B114): raw 64, times 255 >> 7, is 127.
+        assert_eq!(s.at(150.0, 1050.0), Some(127.0 / 128.0));
         assert_eq!(s.at(50.0, 600.0), None);
+    }
+
+    #[test]
+    fn the_light_map_multiplies_by_its_alpha_as_the_gs_does() {
+        // B114: every shadow tile's .psm is (Cd - 0) * As + 0 with ShaderRGBA alpha 255. Raw alpha
+        // 68 (decoded 136): 68 * 255 >> 7 = 135, not the 136 the decoded byte or the grey says.
+        assert_eq!(Shadow::strength(136), 135);
+        assert_eq!(Shadow::strength(255), 255);
+        assert_eq!(Shadow::strength(0), 0);
+        let s = Shadow { tiles: vec![flat([136, 136, 136, 136])], across: 1, x0: 0.0, x1: 10.0, z0: 0.0, z1: 10.0 };
+        assert_eq!(s.at(5.0, 5.0), Some(135.0 / 128.0));
+        // A flat tile loses nothing to the filter's rounding.
+        assert_eq!(s.filter_loss(), 0.0);
+        // A tile of stripes does: the GS rounds each mix down, so it reads lower on average, by
+        // less than one level.
+        let stripes = Texture { width: 2, height: 2, rgba: vec![0, 0, 0, 0, 0, 0, 0, 255, 0, 0, 0, 0, 0, 0, 0, 255] };
+        let loss = Shadow { tiles: vec![stripes], ..s }.filter_loss();
+        assert!(loss > 0.0 && loss < 1.0, "{loss}");
+    }
+
+    #[test]
+    fn the_decoders_doubled_alpha_halves_back_exactly() {
+        // B114: the .pst decoder doubles a raw alpha and clamps at 255, so raw 128 reads 255.
+        for raw in 0..=128u16 {
+            let decoded = (raw * 2).min(255) as u8;
+            assert_eq!(gs_alpha(decoded) as u16, raw);
+        }
+    }
+
+    #[test]
+    fn bilinear_reads_round_down_as_the_gs_does() {
+        // B114: two texels 0 and 255 across, read a quarter of the way: 255 * 4 / 16 = 63.75, which
+        // the GS keeps as 63 where a float mix would round to 64.
+        let t = Texture { width: 2, height: 1, rgba: vec![0, 0, 0, 0, 255, 255, 255, 255] };
+        let u = (0.5 + 0.25) / 2.0;
+        // The alpha is the GS's 0..128: 128 * 4 / 16 is 32 exactly.
+        assert_eq!(gs_bilinear(&t, u, 0.5, true, true), [63, 63, 63, 32]);
+        assert!((exact_bilinear(&t, u, 0.5)[0] - 63.75).abs() < 1e-4);
+    }
+
+    #[test]
+    fn a_mip_chain_takes_the_discs_own_levels_first() {
+        // B114: the disc's own level, darker than a box halving, is used; past it, box halvings.
+        let full = Texture { width: 4, height: 4, rgba: [200, 200, 200, 255].repeat(16) };
+        let own = Texture { width: 2, height: 2, rgba: [100, 100, 100, 255].repeat(4) };
+        let m = Mip::of_levels(&full, &[own.clone()], 3, 0.0);
+        assert_eq!(m.disc, 1);
+        assert_eq!(m.chain[0].rgba, own.rgba);
+        assert_eq!(m.chain[1].rgba[0], 100);
+        // A level that does not halve is not the chain's.
+        let wrong = Texture { width: 1, height: 1, rgba: vec![0, 0, 0, 255] };
+        assert_eq!(Mip::of_levels(&full, &[wrong], 3, 0.0).disc, 0);
     }
 }
