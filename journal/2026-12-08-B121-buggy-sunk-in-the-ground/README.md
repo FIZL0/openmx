@@ -27,7 +27,7 @@ Result: fixed in the port. Not checked on the iPhone itself; headless phone sett
 
 - crates/openmx/src/vehicle.rs: new `Garage::machine_at()`. It gives the flown plane, or the taken car, helicopter, quad or MX vs. ATV car, at its place.
 - crates/openmx/src/main/ride.rs: the "A world loads the tiles ahead of the riders" block now uses `machine_at()` for `near`, not only the flown plane.
-- After the switch, free11 builds 400 chunks fine at tick 49, about 1.3 s after the switch.
+- After the switch, free11 builds 400 chunks fine at tick 49 to 59 (1.3 to 1.6 s after the switch at tick 10).
 
 ## Test
 
@@ -35,7 +35,10 @@ Result: fixed in the port. Not checked on the iPhone itself; headless phone sett
 - It is `#[ignore]`, like the other world_mxu rides. Run:
   `cargo test --release -p openmx --test world_car_ground -- --ignored`
 - Without the ride.rs change it fails: "free11's ground was never built fine round the buggy".
-- With the change it passes. Fine ground arrives at tick 59 (30.6 s).
+- With the change it passes (the whole test takes about 30 s of wall time). In its parked ride the fine ground arrives at tick 59, 49 ticks (1.6 s) after the switch; in the 130-tick drive shot it arrived at tick 49.
+- After the spec review it also checks the drive is on all four wheels in at least three frames in four, and the parked buggy at desktop settings (free11 is fine there from the start).
+- It checks the sim's wheels, not the drawn ground's height: up close the fine ground is drawn off the same heights the wheels ride, so the fine build is the check. The shots show it by eye.
+- The helicopter, quad and MX vs. ATV car are in `machine_at()` too: the same cause (the rider waits at the bike) would leave them over coarse ground, so the fix covers every machine taken from the pause.
 - It checks that the buggy sits on its wheels in its bay and drives more than 5 ft with no spring through its stop.
 - It writes parked.png and driven.png under target/tmp/b121-world-car-ground. I looked at both by eye.
 
@@ -53,8 +56,8 @@ Result: fixed in the port. Not checked on the iPhone itself; headless phone sett
 ## Not verified
 
 - The iPhone itself. The memory note says to avoid iPhone 15 tests unless needed.
-- The first ~1.3 s after the switch is still coarse. The stream does not wait for the fine build, by design.
+- The first 1.3 to 1.6 s after the switch is still coarse. The stream does not wait for the fine build, by design.
 - The helicopter, quad and MX vs. ATV car paths of `machine_at()` were not ridden. Only the buggy was.
 - Phone memory with the extra fine tile near the car is not measured. The rider's tiles at the start stay held too, so a car ride far away holds up to twice the fine ground.
 
-Next: if the 1.3 s coarse window shows on the phone, build the car's tile before the switch's first frame.
+Next: if the short coarse window shows on the phone, build the car's tile before the switch's first frame.
