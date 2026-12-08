@@ -37,6 +37,52 @@ fn the_near_detail_pass_is_written_out_after_the_paint() {
     assert!(s.contains("let texel = shaded;") && !s.contains("near_detail"), "{s}");
 }
 
+/// F115: a world's disc map with a near detail map reads it from the splat layers, the layer after
+/// the map's own, in its own feet, and ends its paint with the original's near and far split; a
+/// map without one does not.
+#[test]
+fn a_worlds_disc_map_takes_its_near_detail() {
+    let layer = || Texture { width: 1, height: 1, rgba: vec![255; 4] };
+    let pass = crate::splat::Pass {
+        texture: 0,
+        scale: [0.01, 0.01],
+        angle: 0.0,
+        turn: 0f32.sin_cos(),
+        reads: (true, true),
+        mip: None,
+        rgba: [128.0; 4],
+        blend: None,
+        fixed: 128.0,
+    };
+    let near = crate::splat::NearDetail { texture: layer(), levels: Vec::new(), repeat: 24.0, near_colour: [128.0; 3], far_colour: [116.0; 3] };
+    let pages = Pages { pages: vec![layer()], across: 1, along: 1, page_of: vec![Some(0)], spacing: 9.0, detail: None, detail_repeat: 8.0 };
+    let sharp = |near: Option<crate::splat::NearDetail>| crate::terrain::SharpSplat {
+        splat: std::sync::Arc::new(Splat { textures: vec![layer()], passes: vec![pass.clone()], shadow: None, meshes: None, near }),
+        modulate: vec![layer()],
+    };
+    let world = WorldPaint {
+        regions: crate::terrain::Regions { owned: vec![[0.0, 0.0, 144.0, 144.0], [400.0, 0.0, 544.0, 144.0]], period: [0.0; 2] },
+        tiles: vec![
+            crate::terrain::PaintTile { at: [0.0, 0.0], pages: Some(pages.clone()), sharp: Some(sharp(None)) },
+            crate::terrain::PaintTile { at: [400.0, 0.0], pages: Some(pages.clone()), sharp: Some(sharp(Some(near))) },
+        ],
+        dirt: [200.0, 180.0, 150.0],
+        far: Default::default(),
+    };
+    let packed = world.pack(256, 2048);
+    // The first map's one layer, then the second's and its near detail.
+    let (layers, firsts) = world_splat_layers(&world, &packed);
+    assert_eq!((layers.len(), firsts), (3, vec![Some(0), Some(1)]));
+    assert_eq!(world_splat_gs_layers(&world, &packed).len(), 3);
+    let s = ground_world_wgsl(&world, &packed);
+    assert_eq!(s.matches("textureSampleGrad(splat_layers, tiled, q / 24.0, 2, gx / 24.0, gy / 24.0)").count(), 1, "{s}");
+    assert_eq!(s.matches("< 448.0").count(), 1, "{s}");
+    assert!(s.contains("mixed = floor(mixed * vec3f(116.0, 116.0, 116.0) / 128.0)"), "{s}");
+    let source = faded_ground(s);
+    let module = naga::front::wgsl::parse_str(&source).unwrap_or_else(|e| panic!("{}", e.emit_to_string(&source)));
+    naga::valid::Validator::new(naga::valid::ValidationFlags::all(), naga::valid::Capabilities::empty()).validate(&module).expect("the shader validates");
+}
+
 #[test]
 fn the_paint_program_is_written_out_as_the_shader() {
     let splat = Splat {

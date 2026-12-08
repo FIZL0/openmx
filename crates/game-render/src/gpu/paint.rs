@@ -387,7 +387,8 @@ pub(super) fn world_page_layers<'a>(w: &'a WorldPaint, packed: &[Option<Packed>]
 }
 
 /// The layers of every packed disc map's splat (MD35) in one array, and each map's first layer in
-/// it: a splat pass reads layer `first + Pass::texture`.
+/// it: a splat pass reads layer `first + Pass::texture`, and the map's near detail (F115) the layer
+/// after its last, `first + textures.len()`.
 pub(super) fn world_splat_layers<'a>(w: &'a WorldPaint, packed: &[Option<Packed>]) -> (Vec<&'a Texture>, Vec<Option<u32>>) {
     let mut layers = Vec::new();
     let firsts = w
@@ -398,6 +399,8 @@ pub(super) fn world_splat_layers<'a>(w: &'a WorldPaint, packed: &[Option<Packed>
             let sharp = t.sharp().filter(|_| at.is_some())?;
             let first = layers.len() as u32;
             layers.extend(sharp.splat.textures.iter());
+            // F115: its near detail map (B117b), the layer after its own.
+            layers.extend(sharp.splat.near.as_ref().map(|n| &n.texture));
             Some(first)
         })
         .collect();
@@ -411,7 +414,7 @@ pub fn world_splat_gs_layers(w: &WorldPaint, packed: &[Option<Packed>]) -> Vec<(
         .iter()
         .zip(packed)
         .filter_map(|(t, at)| t.sharp().filter(|_| at.is_some()))
-        .flat_map(|sharp| (0..sharp.splat.textures.len()).map(|i| sharp.splat.gs_layer(i)))
+        .flat_map(|sharp| (0..sharp.splat.textures.len()).map(|i| sharp.splat.gs_layer(i)).chain(sharp.splat.near.as_ref().map(|n| n.gs_map())))
         .collect()
 }
 
