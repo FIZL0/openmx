@@ -441,7 +441,7 @@ mod splat_levels {
     /// ([`crate::splat::Mip`]): the single track's ([`Mips::of_levels`]) the disc's own levels to the
     /// byte, and a world's array ([`splat_layer_mips`], every layer at the largest's size) every level
     /// a layer has of its own within a level of the CPU's on average. Box levels, as both paths
-    /// uploaded before, were 6% bright at free06's road point (`ground_meshes`).
+    /// uploaded before, were 6% dark at free06's road point (`ground_meshes`).
     #[test]
     fn the_gpus_paint_layers_hold_the_discs_own_levels() {
         let Ok(mut disc) = crate::disc::Disc::open_configured() else {
