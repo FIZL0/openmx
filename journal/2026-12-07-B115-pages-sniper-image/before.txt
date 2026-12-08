@@ -1,0 +1,12 @@
+2026-12-08 ~04:30 UTC, on this machine, with main's pages.yml image name:
+
+$ docker pull registry.gitlab.steamos.cloud/steamrt/sniper/sdk:latest
+Error response from daemon: unknown: failed to resolve reference "registry.gitlab.steamos.cloud/steamrt/sniper/sdk:latest": failed to authorize: failed to fetch anonymous token: unexpected status from GET request to https://gitlab.steamos.cloud/jwt/auth?scope=repository%3Asteamrt%2Fsniper%2Fsdk%3Apull&service=container_registry: 502 Bad Gateway
+(exit 1)
+
+$ curl -s -o /dev/null -w "%{http_code}\n" https://gitlab.steamos.cloud/
+502
+$ curl -s -o /dev/null -w "%{http_code}\n" https://repo.steampowered.com/steamrt-images-sniper/snapshots/latest-public-stable/
+200
+
+The same 502 as run 47983009122's linux job (its job container pull, three tries in ~7 s).

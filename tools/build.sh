@@ -40,7 +40,7 @@ case $2 in
 esac
 [ "$what" != features ] || { echo "$features"; exit 0; }
 
-sdk=registry.gitlab.steamos.cloud/steamrt/sniper/sdk:latest
+sdk=${SNIPER_IMAGE:-registry.gitlab.steamos.cloud/steamrt/sniper/sdk:latest}
 
 if [ -z "$OPENMX_COMMIT" ]; then
     OPENMX_COMMIT=$(git rev-parse HEAD | cut -c1-7)
@@ -78,6 +78,8 @@ linux() {
         echo "linux build needs docker (once): sudo pacman -S docker; sudo systemctl enable --now docker; sudo usermod -aG docker \$USER; log in again" >&2
         exit 1
     fi
+    # B115: pulls it, or builds it from repo.steampowered.com when Valve's registry is down
+    tools/sniper-image.sh
     mkdir -p ~/.cache/openmx-steamrt
     docker run --rm -u "$(id -u):$(id -g)" -v "$PWD:/src" -v ~/.cache/openmx-steamrt:/cache -w /src \
         -e OPENMX_VERSION -e OPENMX_COMMIT -e FEATURES="$features" -e HOME=/cache -e CARGO_HOME=/cache/cargo -e RUSTUP_HOME=/cache/rustup -e CARGO_TARGET_DIR=/src/target/steamrt \

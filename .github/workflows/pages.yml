@@ -42,24 +42,20 @@ jobs:
   linux:
     if: ${{ github.event_name != 'release' }}
     runs-on: ubuntu-latest
-    # Steam Runtime sniper (glibc 2.31) like tools/build.sh, so it runs on every SteamOS / Steam Deck
-    container: registry.gitlab.steamos.cloud/steamrt/sniper/sdk:latest
+    # Steam Runtime sniper (glibc 2.31), so it runs on every SteamOS / Steam Deck: tools/build.sh linux itself, which
+    # builds in the sniper SDK container. Not a job container (B115): GitHub pulls that before any step, with three
+    # tries in ten seconds, and Valve's registry was down for hours; tools/sniper-image.sh retries, then builds the
+    # same image from repo.steampowered.com.
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4.4.0
-      - run: |
-          curl -sSf https://sh.rustup.rs | sh -s -- -y -q --profile minimal
-          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+      - run: tools/sniper-image.sh
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0  # v2.9.3
-      # tools/build.sh's linux build and packaging, without its docker step; the commit from Actions (the container's
-      # checkout may have no usable git)
+        with:
+          # the container's cargo home (its toolchain and registry); its build is in target/steamrt
+          cache-directories: ~/.cache/openmx-steamrt
       - run: |
-          export OPENMX_COMMIT=$(echo "$GITHUB_SHA" | cut -c1-7)
-          # the player build's sim (P262: native), as tools/build.sh linux builds it
-          cargo build --locked --release -p openmx --bin openmx $(bash tools/build.sh features)
-          mkdir -p dist/linux
-          strip -o dist/linux/openmx target/release/openmx
-          sed -n '/^extras() {/,/^}/p' tools/build.sh > extras.sh
-          bash -c '. ./extras.sh && extras dist/linux'
+          export OPENMX_COMMIT=${GITHUB_SHA::7}
+          tools/build.sh linux
           tar -czf openmx-linux-x86_64.tar.gz -C dist/linux .
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4.6.2
         with:
