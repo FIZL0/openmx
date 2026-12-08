@@ -1,0 +1,42 @@
+     Running tests/mod_ground.rs (target/debug/deps/mod_ground-834170ace4d30c32)
+
+running 5 tests
+test the_detail_map_repeats_its_multiplier_times_a_page_and_starts_again_each_leaf ... FAILED
+test a_terrain_with_two_pages_paints_each_where_its_leaves_name_it ... ok
+test the_detail_map_presses_in_by_its_alpha_and_repeats_by_the_scenes_number ... FAILED
+test the_gpu_draws_each_page_where_its_leaves_name_it ... ok
+test the_gpu_starts_the_detail_map_again_each_leaf ... FAILED
+
+failures:
+
+---- the_detail_map_repeats_its_multiplier_times_a_page_and_starts_again_each_leaf stdout ----
+
+thread 'the_detail_map_repeats_its_multiplier_times_a_page_and_starts_again_each_leaf' (2378426) panicked at crates/game-render/tests/mod_ground.rs:174:5:
+assertion `left == right` failed: Glamis
+  left: 27.0
+ right: 48.0
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+---- the_detail_map_presses_in_by_its_alpha_and_repeats_by_the_scenes_number stdout ----
+
+thread 'the_detail_map_presses_in_by_its_alpha_and_repeats_by_the_scenes_number' (2378425) panicked at crates/game-render/tests/mod_ground.rs:158:5:
+assertion `left == right` failed
+  left: 16.0
+ right: 4.0
+
+---- the_gpu_starts_the_detail_map_again_each_leaf stdout ----
+
+thread 'the_gpu_starts_the_detail_map_again_each_leaf' (2378428) panicked at crates/game-render/tests/mod_ground.rs:242:5:
+a quarter into leaf 0 [232, 35, 35] and leaf 1 [79, 12, 12]
+
+
+failures:
+    the_detail_map_presses_in_by_its_alpha_and_repeats_by_the_scenes_number
+    the_detail_map_repeats_its_multiplier_times_a_page_and_starts_again_each_leaf
+    the_gpu_starts_the_detail_map_again_each_leaf
+
+test result: FAILED. 2 passed; 3 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.08s
+
+error: test failed, to rerun pass `-p game-render --test mod_ground`
+
+[exited with code 0]

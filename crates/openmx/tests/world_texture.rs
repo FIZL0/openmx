@@ -5,8 +5,8 @@
 //!
 //! What is proved: a generated world of a baked-size map and a generated mod map uploads the mod
 //! map's pages at their own 256 pixels with every mip level, in an array of their own, and its 512-
-//! pixel detail map at 512 with every level, repeating every `DetailMapTilingMultiplier` samples in
-//! the world as alone; and on the GPU, the mod map's ground drawn in the world matches the same map
+//! pixel detail map at 512 with every level, repeating `DetailMapTilingMultiplier` times a page and
+//! starting again at every leaf (B124) in the world as alone; and on the GPU, the mod map's ground drawn in the world matches the same map
 //! drawn alone, pixel for pixel but for rounding. The GPU half skips where there is no adapter.
 //!
 //! MD35: the same for a disc map. Its ground is a splat, layers that repeat every few feet, and a
@@ -167,6 +167,40 @@ fn a_mod_map_in_a_world_is_drawn_as_sharp_as_alone() {
         let dir = std::path::Path::new(&dir);
         let _ = game_render::png::write_rgb(&dir.join("md31_alone.png"), 320, 180, &alone);
         let _ = game_render::png::write_rgb(&dir.join("md31_world.png"), 320, 180, &in_world);
+    }
+    let share = off as f32 / (alone.len() / 3) as f32;
+    eprintln!("{off} pixels differ by more than 8, worst {worst}");
+    assert!(share < 0.01, "{off} pixels ({:.1}%) of the world's frame differ from alone's by more than 8, worst {worst}", share * 100.0);
+}
+
+/// B124: at multiplier 6 a mod map's detail map starts again at every leaf's edge with a half-repeat
+/// step, in a world as alone: on the CPU's paint, and on the GPU across the leaf edge at 288 ft.
+#[test]
+fn a_mod_maps_detail_starts_again_each_leaf_in_a_world_as_alone() {
+    let pages = mod_pages(Some(detail()), 6.0);
+    assert_eq!(pages.detail_repeat, 64.0 * SPACING / 6.0);
+    let w = world(pages.clone());
+    for (x, z) in [(10.0, 10.0), (143.0, 150.0), (145.0, 290.0), (300.25, 17.75), (500.0, 560.0)] {
+        let own = pages.paint(x, z).expect("on the page").map(f32::from);
+        assert_eq!(w.paint(AT[0] + x, AT[1] + z), own, "at ({x}, {z})");
+    }
+    let mut gpu = match Renderer::headless() {
+        Ok(r) => r,
+        Err(e) => {
+            eprintln!("skipped: {e}");
+            return;
+        }
+    };
+    gpu.set_ground_painted(&[chunk([0.0, 0.0])], GroundPaint::Pages(&pages), DIRT).expect("the map alone");
+    let alone = frame(&mut gpu, [0.0, 0.0]);
+    gpu.set_ground_streamed(64, GroundPaint::World(&w), DIRT, 4.0 * SIDE).expect("the world");
+    gpu.add_ground_piece(1, &[chunk(AT)]).expect("the mod map's piece");
+    let in_world = frame(&mut gpu, AT);
+    let (mut off, mut worst) = (0, 0);
+    for (a, b) in alone.chunks_exact(3).zip(in_world.chunks_exact(3)) {
+        let d = a.iter().zip(b).map(|(&a, &b)| (a as i32 - b as i32).abs()).max().unwrap_or(0);
+        off += usize::from(d > 8);
+        worst = worst.max(d);
     }
     let share = off as f32 / (alone.len() / 3) as f32;
     eprintln!("{off} pixels differ by more than 8, worst {worst}");

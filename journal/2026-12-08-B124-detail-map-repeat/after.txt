@@ -1,0 +1,6 @@
+test a_terrain_with_two_pages_paints_each_where_its_leaves_name_it ... ok
+test the_detail_map_presses_in_by_its_alpha_and_repeats_by_the_scenes_number ... ok
+test the_detail_map_repeats_its_multiplier_times_a_page_and_starts_again_each_leaf ... ok
+test the_gpu_starts_the_detail_map_again_each_leaf ... ok
+test the_gpu_draws_each_page_where_its_leaves_name_it ... ok
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.06s

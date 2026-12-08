@@ -154,12 +154,98 @@ fn the_detail_map_presses_in_by_its_alpha_and_repeats_by_the_scenes_number() {
     assert_eq!(half, [112.0, 62.0, 12.0]);
 
     let detail = Texture { width: 2, height: 1, rgba: vec![24, 24, 24, 0, 24, 24, 24, 128] };
-    let p = pages().with_detail(Some(detail), 4.0);
+    let p = pages().with_detail(Some(detail), 16.0);
     assert_eq!(p.detail_repeat, 4.0);
     // The middle of the detail's first texel, where it has no alpha, leaves leaf 0's red alone.
     assert_eq!(p.paint(1.0, 8.0), Some([200, 30, 30]));
     let darker = p.paint(3.0, 8.0).unwrap();
     assert!(darker[0] < 200 && darker[0] > 24, "{darker:?}");
+}
+
+/// B124: MX vs. ATV draws `DetailMapTilingMultiplier` repeats of the detail map per 64 samples (R89,
+/// from GS dumps: Lago 36 ft, Glamis 48 ft), and starts the detail's u and v again at 0 on every
+/// 16-sample leaf, which shows as a half-repeat step at multiplier 6.
+#[test]
+fn the_detail_map_repeats_its_multiplier_times_a_page_and_starts_again_each_leaf() {
+    let bytes = terrain();
+    let t = Terrain::parse(&bytes).expect("the generated terrain reads");
+    let at = |multiplier: f32| Pages::of(&t, 4.5, (ACROSS, ALONG)).expect("it has pages").with_detail(Some(half_detail()), multiplier);
+    assert_eq!(at(8.0).detail_repeat, 36.0, "Lago");
+    assert_eq!(at(6.0).detail_repeat, 48.0, "Glamis");
+    assert_eq!(at(16.0).detail_repeat, 18.0);
+
+    // At 6 a leaf is 1.5 repeats, so the detail coordinate is 0 again at sample 16, not 0.5.
+    let p = at(6.0);
+    assert_eq!(p.detail_at(0.0, 0.0), [0.0, 0.0]);
+    let [u, v] = p.detail_at(16.0 * 4.5, 16.0 * 4.5);
+    assert!(u.abs() < 1e-5 && v.abs() < 1e-5, "{u} {v}");
+    let [u, _] = p.detail_at(15.999 * 4.5, 8.0);
+    assert!((u - 1.5).abs() < 1e-3, "{u}");
+    // The paint takes it: a quarter repeat into leaf 1 is the detail's clear texel, as in leaf 0.
+    let red = Some([200, 30, 30]);
+    assert_eq!(p.paint(12.0, 2.0), red);
+    assert_eq!(p.paint(72.0 + 12.0, 2.0), red);
+    assert_ne!(p.paint(72.0 + 36.0, 2.0), red, "three quarters in is the dark texel");
+    // At 8 and 16 a leaf is whole repeats, so the restart shows nowhere.
+    for m in [8.0, 16.0] {
+        let p = at(m);
+        for x in [3.0, 40.0, 71.0, 75.0, 100.0, 150.0] {
+            let [u, _] = p.detail_at(x, 0.0);
+            let whole = x / p.detail_repeat;
+            assert!((u - whole).rem_euclid(1.0).min(1.0 - (u - whole).rem_euclid(1.0)) < 1e-4, "{m} at {x}: {u} vs {whole}");
+        }
+    }
+}
+
+/// B124 on the GPU: at multiplier 6 the ground starts the detail map again at leaf 1's edge, so a
+/// quarter repeat into leaf 1 looks like a quarter repeat into leaf 0, and three quarters in is dark.
+#[test]
+fn the_gpu_starts_the_detail_map_again_each_leaf() {
+    let mut gpu = match Renderer::headless() {
+        Ok(r) => r,
+        Err(e) => {
+            eprintln!("skipped: {e}");
+            return;
+        }
+    };
+    let p = pages().with_detail(Some(half_detail()), 6.0);
+    let repeat = p.detail_repeat;
+    let chunks = [flat_chunk(8, 16.0, 0, 0)];
+    let scene = Scene::parse("[Fog]\nColorRGB=0,0,0\nMinimumFogDistance=5000.00\nMaximumFogDistance=9000.00\n");
+    let light = Lighting::of(&scene);
+    gpu.set_scene(&scene);
+    gpu.set_sky(None);
+    gpu.set_ground_painted(&chunks, GroundPaint::Pages(&p), [150.0, 118.0, 86.0]).unwrap();
+    // Low over leaf 0 and 1's row, looking down.
+    let camera = Camera { eye: v3(16.0, 60.0, 7.9), at: v3(16.0, 0.0, 8.0), fov: 0.9, near: 1.0, far: 1000.0, up: None };
+    let (w, h) = (256u32, 256u32);
+    let texture = gpu.offscreen(w, h);
+    let view = texture.create_view(&Default::default());
+    let views = [View { rect: [0, 0, w, h], camera: &camera, actors: &[] }];
+    gpu.render(
+        &Target { view: &view, size: (w, h), frame: [0, 0, w, h], scale: 1 },
+        &Assets::default(),
+        &Scene3 { views: &views, poses: &[], overlay: &[], sprites: &[], light: &light },
+    );
+    let rgb = gpu.read(&texture);
+    let vp = camera.view_projection(w as usize, h as usize);
+    let pixel = |x: f32, z: f32| {
+        let c = vp.clip(v3(x, 0.0, z));
+        let (sx, sy) = ((c[0] / c[3] + 1.0) / 2.0 * w as f32, (1.0 - c[1] / c[3]) / 2.0 * h as f32);
+        assert!(sx >= 0.0 && sy >= 0.0 && sx < w as f32 && sy < h as f32, "{x},{z} is on screen");
+        let at = (sy as usize * w as usize + sx as usize) * 3;
+        [rgb[at], rgb[at + 1], rgb[at + 2]]
+    };
+    let clear0 = pixel(repeat / 4.0, 8.0);
+    let clear1 = pixel(16.0 + repeat / 4.0, 8.0);
+    let dark1 = pixel(16.0 + 3.0 * repeat / 4.0, 8.0);
+    assert!(clear0[0] > 100 && clear0[0].abs_diff(clear1[0]) < 8, "a quarter into leaf 0 {clear0:?} and leaf 1 {clear1:?}");
+    assert!(dark1[0] + 60 < clear1[0], "three quarters into leaf 1 is dark: {dark1:?} vs {clear1:?}");
+}
+
+/// A two-texel detail map: clear, then black at full alpha.
+fn half_detail() -> Texture {
+    Texture { width: 2, height: 1, rgba: vec![0, 0, 0, 0, 0, 0, 0, 255] }
 }
 
 /// A flat chunk of `cells` cells `size` feet each at chunk (`x`, `z`).

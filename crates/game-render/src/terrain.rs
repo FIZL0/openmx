@@ -497,8 +497,9 @@ pub fn lod_coarser(levels: &[u32], across: usize, along: usize, x: usize, z: usi
 // either side of a page seam agree exactly that way and by 32 levels a channel without it.
 //
 // The detail map is drawn the way its `.psm` blends it, `(Cs - Cd) * As + Cd`: a grey a little darker
-// than the dirt, pressed in by the map's alpha. It repeats once every `DetailMapTilingMultiplier`
-// samples, which is the reading V1 gave the scene's number and a choice by eye — see [`Pages`].
+// than the dirt, pressed in by the map's alpha. It repeats `DetailMapTilingMultiplier` times a page's
+// 64 samples, and starts again at every leaf's edge, as R89 measured from the original's GS dumps
+// (B124) — see [`Pages::with_detail`] and [`Pages::detail_at`].
 
 /// How many leaves a page covers along each side.
 const PAGE_LEAVES: u32 = 4;
@@ -574,11 +575,12 @@ impl Pages {
         self.pages.iter().all(|t| !t.rgba.is_empty())
     }
 
-    /// Lay a detail map over the pages, repeating every `multiplier` samples (the scene's
-    /// `DetailMapTilingMultiplier`).
+    /// Lay a detail map over the pages, `multiplier` repeats of it (the scene's
+    /// `DetailMapTilingMultiplier`) to a page's 64 samples, as R89 measured the original draw it:
+    /// Lago (8, 4.5 ft samples) 36 ft a repeat, Glamis (6) 48 ft.
     pub fn with_detail(mut self, detail: Option<Texture>, multiplier: f32) -> Pages {
         self.detail = detail.filter(|d| d.width > 0 && d.height > 0);
-        self.detail_repeat = self.spacing * multiplier.max(1.0);
+        self.detail_repeat = self.spacing * (PAGE_LEAVES * LEAF) as f32 / multiplier.max(1.0);
         self
     }
 
@@ -599,6 +601,15 @@ impl Pages {
         Some((page as usize, [on_page(lx, sx), on_page(lz, sz)]))
     }
 
+    /// Where on the detail map a point of the world reads (B124): the original starts the detail's u
+    /// and v again at 0 on every leaf's 16 samples, counted from the page's corner, so a leaf reads
+    /// `(sample mod 16) x spacing / detail_repeat`. At multiplier 8 or 16 a leaf is whole repeats and
+    /// the restart shows nowhere; at 6 it is a half-repeat step at each leaf's edge.
+    pub fn detail_at(&self, x: f32, z: f32) -> [f32; 2] {
+        let leaf = LEAF as f32 * self.spacing;
+        [x.rem_euclid(leaf) / self.detail_repeat, z.rem_euclid(leaf) / self.detail_repeat]
+    }
+
     /// The ground's colour at a point of the world before any light, or `None` where no page covers it.
     pub fn paint(&self, x: f32, z: f32) -> Option<[u8; 3]> {
         let (page, [u, v]) = self.page_at(x, z)?;
@@ -609,7 +620,8 @@ impl Pages {
         let t = self.pages[page].sample_smooth(u, v);
         let mut c = [t[0] as f32, t[1] as f32, t[2] as f32];
         if let Some(d) = &self.detail {
-            let s = d.sample_smooth(x / self.detail_repeat, z / self.detail_repeat);
+            let [u, v] = self.detail_at(x, z);
+            let s = d.sample_smooth(u, v);
             c = detail_over(c, s);
         }
         Some(c.map(|c| c.clamp(0.0, 255.0) as u8))

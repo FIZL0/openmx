@@ -408,7 +408,11 @@ pub(super) fn ground_pages_wgsl(p: &Pages, dirt: [f32; 3], unlit: bool) -> Strin
   let local = (vec2f(leaf & vec2i(3)) * 16.0 + samples - vec2f(leaf) * 16.0) / 64.0;
   let along_page = samples * ({inner} / 64.0);
   let t = textureSampleGrad(pages, tiled, {border} + {inner} * local, page, dpdx(along_page), dpdy(along_page)).rgb * 255.0;
-  let d = textureSample(detail, tiled, i.world.xz / {repeat});
+  // B124: the detail starts again at every leaf's edge ([`Pages::detail_at`]); its mip level comes
+  // from the world position, which does not jump there.
+  let along_detail = i.world.xz / {repeat};
+  let in_leaf = (samples - vec2f(leaf) * 16.0) * {spacing} / {repeat};
+  let d = textureSampleGrad(detail, tiled, in_leaf, dpdx(along_detail), dpdy(along_detail));
   let painted = t + (d.rgb * 255.0 - t) * (d.a * 255.0 * 0.5 / 128.0);
   let texel = select(vec3f(255.0), painted, on && entry > 0);
   let paged = on && entry > 0;
@@ -616,9 +620,10 @@ fn mirror(xz: vec2f, r: vec4f) -> vec2f {{ let p = near(xz, r); return vec2f(mir
             (Some(p), Some(at)) => {
                 let detail = match (at.detail, &p.detail) {
                     (Some(layer), Some(_)) => format!(
-                        "let d = textureSampleGrad(detail, tiled, q / {repeat}, {layer}, gx / {repeat}, gy / {repeat});
+                        "let d = textureSampleGrad(detail, tiled, (samples - vec2f(leaf) * 16.0) * {spacing} / {repeat}, {layer}, gx / {repeat}, gy / {repeat});
   let painted = t + (d.rgb * 255.0 - t) * (d.a * 255.0 * 0.5 / 128.0);",
                         repeat = f(p.detail_repeat),
+                        spacing = f(p.spacing),
                     ),
                     _ => "let painted = t;".to_string(),
                 };
