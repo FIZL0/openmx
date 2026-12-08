@@ -1,0 +1,14 @@
+Error response from daemon: pull access denied for openmx-b115-sniper, repository does not exist or may require 'docker login'
+sniper image: pull failed, again in 10s
+Error response from daemon: pull access denied for openmx-b115-sniper, repository does not exist or may require 'docker login'
+sniper image: pull failed, again in 20s
+Error response from daemon: pull access denied for openmx-b115-sniper, repository does not exist or may require 'docker login'
+sniper image: pull failed, again in 40s
+Error response from daemon: pull access denied for openmx-b115-sniper, repository does not exist or may require 'docker login'
+sniper image: pull failed, again in 60s
+Error response from daemon: pull access denied for openmx-b115-sniper, repository does not exist or may require 'docker login'
+sniper image: the registry does not answer; building it from https://repo.steampowered.com/steamrt-images-sniper/snapshots/latest-public-stable
+com.valvesoftware.SteamRuntime.Sdk-amd64,i386-sniper-sysroot.Dockerfile: OK
+com.valvesoftware.SteamRuntime.Sdk-amd64,i386-sniper-sysroot.tar.gz: OK
+sha256:b6eb53c6c95bf93d392f5ed174132892ea4729a8fcef5fece04b99d748abfbcf
+sniper image: built openmx-b115-sniper:test from https://repo.steampowered.com/steamrt-images-sniper/snapshots/latest-public-stable

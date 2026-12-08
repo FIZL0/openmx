@@ -1,0 +1,5 @@
+$ SNIPER_IMAGE=openmx-b115-sniper:test OPENMX_COMMIT=b115tst tools/build.sh linux
+(the image built by tools/sniper-image.sh from repo.steampowered.com, fallback.txt; 116 compiler warnings cut here)
+    Finished `release` profile [optimized] target(s) in 1m 31s
+dist/linux/openmx needs GLIBC_2.30 (sniper has GLIBC_2.31)
+(exit 0)

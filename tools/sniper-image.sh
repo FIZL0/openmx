@@ -32,8 +32,9 @@ trap 'rm -rf "$dir"' EXIT
 curl -fsSL --retry 5 -o "$dir/SHA256SUMS" "$snapshot/SHA256SUMS"
 curl -fsSL --retry 5 -o "$dir/$dockerfile" "$snapshot/${dockerfile//,/%2C}"
 curl -fsSL --retry 5 -o "$dir/$tarball" "$snapshot/${tarball//,/%2C}"
-# SHA256SUMS lines are "<sum> *<name>"
-(cd "$dir" && grep -x -E "[0-9a-f]{64} \*($tarball|$dockerfile)" SHA256SUMS | sha256sum -c --strict -)
-[ "$(cd "$dir" && grep -c -x -E "[0-9a-f]{64} \*($tarball|$dockerfile)" SHA256SUMS)" = 2 ]
+# SHA256SUMS lines are "<sum> *<name>" (binary) or "<sum>  <name>"
+line="[0-9a-f]{64} [ *]($tarball|$dockerfile)"
+(cd "$dir" && grep -x -E "$line" SHA256SUMS | sha256sum -c --strict -)
+[ "$(cd "$dir" && grep -c -x -E "$line" SHA256SUMS)" = 2 ]
 docker build -q -t "$sdk" -f "$dir/$dockerfile" "$dir"
 echo "sniper image: built $sdk from $snapshot"

@@ -72,7 +72,7 @@ fn the_page_the_app_and_mains_builds_are_native() {
     assert!(pages.contains("tools/build.sh linux\n"), "pages.yml's Linux build is not build.sh's default");
     // B115: no job `container:` (GitHub pulls it before any step, three tries in seconds, and Valve's registry goes
     // down for hours); tools/sniper-image.sh retries and falls back to repo.steampowered.com, and build.sh linux runs it
-    assert!(!pages.contains("container:"), "pages.yml's Linux job pulls its image as a job container again");
+    assert!(!pages.lines().any(|l| l.trim_start().starts_with("container:")),"pages.yml's Linux job pulls its image as a job container again");
     assert!(pages.contains("run: tools/sniper-image.sh\n"), "pages.yml's Linux job does not get the sniper image itself");
     let build = read("tools/build.sh");
     let linux = &build[build.find("\nlinux() {").expect("build.sh has linux()")..];

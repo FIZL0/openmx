@@ -39,12 +39,12 @@
   - Ran `SNIPER_IMAGE=openmx-b115-sniper:test tools/sniper-image.sh`.
   - The 5 pull tries failed, with waits between them.
   - Both checksums passed, and the image was built.
-  - Log: [fallback.log](./fallback.log).
+  - Log: [fallback.txt](./fallback.txt).
   - The pull tries hit Docker Hub for the test tag, not the real registry.
 - Full `tools/build.sh linux` in the fallback-built image:
   - Release build passed.
   - The binary needs GLIBC_2.30, which is within sniper's 2.31.
-  - Log: [after-build.log](./after-build.log).
+  - Log: [after-build.txt](./after-build.txt).
   - The test image was removed afterwards.
 - `cargo test -p openmx --test player_build`: 3 passed.
   - One earlier run failed. My own `pages.yml` comment contained the word `container:`. I reworded it.
@@ -61,5 +61,8 @@
 
 ## Next
 
-- If Valve's registry stays down, the first runs on main take the fallback. That downloads about 1.2 GiB.
-- Nothing to do.
+- While Valve's registry is down, every run on main takes the fallback: about 1.2 GiB and an image build each time. The image is not cached between runs (it is 5 GB); fine for an outage, worth a cache only if outages get common.
+- rust-cache keys on the runner's own Rust, not the container's; the container's toolchain rides in `~/.cache/openmx-steamrt`. Watch the first runs.
+- Review found the checksum check took only `<sum> *<name>` lines; it now takes the two-space form too. The pages.yml assert now looks for a `container:` key, not the word.
+
+Next: watch the first `pages` run on main after this lands; nothing else to do.
