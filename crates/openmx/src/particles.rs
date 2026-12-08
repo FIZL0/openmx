@@ -38,7 +38,7 @@
 //! particle's start velocity, before the noise. The original's track system is built with no wind and
 //! nothing sets it, so on the disc's tracks it adds nothing ([`PlaneFx::wind`]).
 //!
-//! **The bike's tire emitters are centred** (B98 rear, F113 front):their `.emt`'s sideways place and noise are moved to
+//! **The bike's tire emitters are centred** (B98 rear, F113 front): their `.emt`'s sideways place and noise are moved to
 //! sit evenly either side of the tire when the list is loaded, where the original draws the files'
 //! one-sided spans and leans the roost to one side ([`centre_sideways`]).
 //!
