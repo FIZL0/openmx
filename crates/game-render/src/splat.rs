@@ -53,8 +53,9 @@
 //! target is a blur here, not a picture drawn and then read; and the mesh's ground-fog parameters
 //! are not modelled. The layers' turn is the original's to the digit: fitted from the paint
 //! strips' corners in a GS dump of free09 (B119), `Angle` is radians, and the port's
-//! `u = (x cos + z sin) UScale`, `v = (z cos - x sin) VScale` gives the original's coordinates.
-//! What is left is a fixed shift of about 4 feet in that one frame, not modelled. Each pass does drop its
+//! `u = (x cos + z sin) UScale`, `v = (z cos - x sin) VScale` gives the original's coordinates,
+//! with cos and sin the curve table's entry at or below `Angle`, uncorrected, as the original takes
+//! them (B123, R88): Angle 0 turns too, by -0.524 mrad. Each pass does drop its
 //! fraction as the GS's integer maths does ([`gs_round`], B113).
 //!
 //! What the original does when the ground reads the target back (B113, read from
@@ -87,7 +88,8 @@ pub struct Pass {
     pub blend: Option<[u8; 4]>,
     /// `fixedAlphaValue`, for a blend whose C is 2.
     pub fixed: f32,
-    /// `angle`'s sine and cosine, worked out once rather than at every pixel.
+    /// `angle`'s sine and cosine, worked out once rather than at every pixel: the curve table's
+    /// entry at or below it, uncorrected, as the original takes them (B123), not the exact ones.
     pub turn: (f32, f32),
     /// Which of the texel's colour and alpha anything reads ([`Splat::reads`]): a mask's colour
     /// and a layer's alpha are never looked at, so they are never mixed.
@@ -465,6 +467,7 @@ impl Splat {
         let mut own: Vec<Vec<Texture>> = Vec::new();
         let mut textures: Vec<Texture> = Vec::new();
         let mut names: Vec<String> = Vec::new();
+        let curve = game_sim::camera::CurveTable::build();
         let mut passes = Vec::new();
         for s in &sections {
             let name = s.name.to_ascii_lowercase();
@@ -514,7 +517,10 @@ impl Splat {
             passes.push(Pass {
                 texture: index,
                 scale,
-                turn: angle.sin_cos(),
+                turn: {
+                    let (cos, sin) = game_sim::atv_plant::coarse(ps2_float::F(angle), &curve);
+                    (sin.0, cos.0)
+                },
                 reads: (true, true),
                 mip,
                 angle,
@@ -987,5 +993,29 @@ mod tests {
         // A level that does not halve is not the chain's.
         let wrong = Texture { width: 1, height: 1, rgba: vec![0, 0, 0, 255] };
         assert_eq!(Mip::of_levels(&full, &[wrong], 3, 0.0).disc, 0);
+    }
+
+    #[test]
+    fn each_pass_turns_by_the_tables_entry_below_its_angle() {
+        // B123 (R88): the original takes a pass's cos and sin of `Angle` off its 6000-entry table,
+        // the entry at or below the angle, uncorrected; a mask's Angle 0 turns too (-0.524 mrad).
+        let psm = "[General]\n\
+            TotalShaderPasses = 3\n\
+            [ShaderPass_1]\nTextureMap_1 = Grass\n\
+            [ShaderPass_1_Animator_1]\nAlgorithm = UVAnimation\nAngle = 30\n\
+            [ShaderPass_2]\nTextureMap_1 = Sand\n\
+            [ShaderPass_2_Animator_1]\nAlgorithm = UVAnimation\nAngle = 45\n\
+            [ShaderPass_3]\nTextureMap_1 = Sand_Mask\n";
+        let s = Splat::parse(psm, layers);
+        let curve = game_sim::camera::CurveTable::build();
+        for (pass, angle, mrad) in [(0, 30.0, 0.644), (1, 45.0, 0.181), (2, 0.0, 0.524)] {
+            let (cos, sin) = game_sim::atv_plant::coarse(ps2_float::F(angle), &curve);
+            assert_eq!(s.passes[pass].angle, angle);
+            assert_eq!(s.passes[pass].turn, (sin.0, cos.0), "Angle {angle}");
+            // The table's turn trails the exact one by R88's measured amount.
+            let exact = (angle as f64 + std::f64::consts::PI).rem_euclid(std::f64::consts::TAU) - std::f64::consts::PI;
+            let behind = (exact - (sin.0 as f64).atan2(cos.0 as f64)) * 1000.0;
+            assert!((behind - mrad).abs() < 0.002, "Angle {angle}: {behind} mrad behind, R88 says {mrad}");
+        }
     }
 }

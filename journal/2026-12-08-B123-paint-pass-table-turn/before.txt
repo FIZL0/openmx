@@ -1,0 +1,5 @@
+thread 'splat::tests::each_pass_turns_by_the_tables_entry_below_its_angle' (755135) panicked at crates/game-render/src/splat.rs:1008:13:
+assertion `left == right` failed: Angle 30
+  left: (-0.9880316, 0.15425146)
+ right: (-0.9881308, 0.15361476)
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
