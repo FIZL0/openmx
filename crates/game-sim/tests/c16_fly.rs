@@ -2445,13 +2445,19 @@ const R53_CAPTURE: &str = "capture/r53/wreck-truck.csv";
 const R53_FROM: u32 = 348;
 /// The row the truck wakes on, in the original: the wreck body's collision object its one contact.
 const R53_WAKE: u32 = 358;
+/// The last row with P2 down on both: the Sim's P2 is up after tick 442 (row 443), the capture's
+/// `p2_reason` reads 0 from row 444.
+const R53_LAST: u32 = 442;
 /// The first row the Sim parts from the capture ([`r53_the_sim_parts_from_the_original_on_the_bounce`]):
-/// the truck moves on 427 in the capture and not in the Sim, which the original's own node update
-/// misses too ([`r53_the_originals_node_update_leaves_the_truck_asleep_on_427`]). P2's bones, posed
-/// on the original's rests as they stand (B81a), wake the truck on 410 as the original's, which
-/// moves on 411; with the rests made whole they were a tenth of a foot off by then and woke nothing
-/// (B80), and the Sim parted on 411.
-const R53_PARTS: u32 = 427;
+/// none while P2 is down, written as the row after [`R53_LAST`]. The search cannot look further: the
+/// ride ends where P2 gets up (its wreck body gone), so this says "no parting through 442", not
+/// where a later part would be. P2's bones, posed on the rests of the
+/// original's whole frame and render (B112, [`r53_frame::drawn_frame`]), strike the truck late on
+/// 426 as the original's, which moves on 427. With the original's node update alone beside the ride
+/// (no emitter draws, no rider animation pick) they missed it, and the Sim parted on 427 (R76); with
+/// the rests made whole they were a tenth of a foot off by 410 and woke nothing (B80), and the Sim
+/// parted on 411.
+const R53_PARTS: u32 = R53_LAST + 1;
 /// The plane (the list's first entry, flown by P1), the truck (car vtable 0x0045edac at +0x88), P1's
 /// rider and P2's (the list's type-4 entries) in R53's boot.
 const R53_PLANE: u32 = 0x0060_4740;
@@ -2467,8 +2473,9 @@ const R53_P2_BODY: u32 = 0x0160_0870;
 /// started on the original's bones (and its joints' limit marks, B80) ends on them to an ulp (seen
 /// held each tick to 426 with `R53_BONES_HELD`, every row 350..=427, B81b), the stiffening tick (row 355) too, and unheld they
 /// match through 384 (B81a; 358 with the rests made whole, row 359 then 0.00024 ft off). They
-/// strike the truck late on row 385 as the original's (S510c), and from there they drift: unheld
-/// 0.0055 ft by 410 and 0.07 ft by 433. The truck they strike is not the original's by then: it
+/// strike the truck late on row 385 as the original's (S510c). Beside the original's whole frame and
+/// render (B112) they stay within 5e-6 ft of its bones on every row 350..=442; beside its node update
+/// alone they drifted, 0.0055 ft by 410 and 0.07 ft by 433. The truck they strike is not the original's by then: it
 /// and the wreck bike part by an ulp at their second touch (tick 373, row 374), so a held tick
 /// seats the truck too (B81b; without it 0.0005 ft on 387, bone 16, held). Held to 348 only, the bones are 2.3 ft off the entered pose and the Sim's truck moves
 /// on 386 where the original's does not. B74 held to 370 with the Sim's own throw (B76).
@@ -2613,12 +2620,15 @@ fn r53_ride_held(to: u32, held: u32, look: &mut dyn FnMut(u32, &Ee, &game_sim::r
             assert_eq!(three(doll.ragdoll.launch.force), three(force), "P2's throw drawn as the original's");
             r.ragdoll = Some(doll);
         }
-        // The original beside the ride (its node update, as r53_the_originals_node_update_replays_the_bounce
-        // runs it): each tick to R53_HELD starts with P2's bones on the original's. What is held is the
+        // The original beside the ride: its whole frame and render (B112, r53_frame::drawn_frame), so
+        // its generator draws as the capture's and the rider animation pick on row 401 (`0x248a70`)
+        // picks the original's, whose rests the Sim's bones are posed on. With the node update alone
+        // (no emitter draws, no pick) the Sim's bones missed the truck on 426.
+        // Each tick to R53_HELD starts with P2's bones on the original's. What is held is the
         // strike, not the tumble (S273's rule).
-        const NODE_UPDATE: u32 = 0x0026_f800;
-        const R53_NODE: u32 = 0x007a_7fd0;
         let mut orig = r53_image()?;
+        r53_frame::render_setup(&mut orig);
+        let mut clock = f64::from(orig.u32_at(addr("wall_ticks").unwrap())) * 100.0;
         let dt = |t: u32| F(cap.f(t + 1, "dt"));
         sim.poll(dt(R53_FROM), &[Report::idle(), Report::missing()]);
         let mut out = Vec::new();
@@ -2631,7 +2641,7 @@ fn r53_ride_held(to: u32, held: u32, look: &mut dyn FnMut(u32, &Ee, &game_sim::r
                 // The wreck bike is left the Sim's: with the truck seated every held row to 427 is 0.
                 seat_truck(&orig, R53_TRUCK, &mut sim.parked_cars[0]);
             }
-            orig.call(NODE_UPDATE, &[u64::from(R53_NODE)], &[cap.f(t + 1, "dt")], 2_000_000_000);
+            r53_frame::drawn_frame(&mut orig, t + 1, cap.f(t + 1, "dt"), &mut clock);
             // The pose the bones' joints pull to (B74): the shell poses it each tick from the rider's
             // wreck animation (`Body::ragdoll_posed`); here it is the original's own for the tick, its
             // joint records' rests. Without it the joints pull to the rig's riding pose and the bones
@@ -2763,28 +2773,37 @@ fn r53_the_second_touch_is_the_originals_to_the_bit() {
 /// bones woke late in the tick and that did not move matches either word: the capture reads 1 on 399
 /// and 0 on 401, where the original's node update ends both awake after the bones' strike.
 ///
-/// Through row 426 the Sim holds the capture (bit for bit on 359..=373): the bounce off the truck on
+/// Through row [`R53_LAST`] (P2 down) the Sim holds the capture (bit for bit on 359..=373): the bounce off the truck on
 /// 359 (-2.31 ft/s), the truck awake to 363 and asleep from 364, and its second wake on 374. P2's
 /// bones (held on the original's to row 350, [`R53_HELD`], then posed and thrown as the original's)
 /// strike the truck late on 385, so 386's controls step runs driven with the brakes off: the truck's
 /// `z` speed -0.179 as the original's. The original's node update enables the truck on 410, its last
 /// enable, and the Sim's bones, posed on the original's rests as they stand (B81a), wake it there
-/// too: both move on 411. On 427 the capture's truck moves and the Sim's sleeps on, as the
-/// original's own node update replayed alone does (B76, B80, R76).
+/// too: both move on 411. The bones strike it again late on 426 and it moves on 427, 429, 431 and
+/// 433 as the capture's, to the bit (B112: the original beside the ride runs its whole frame and
+/// render, so its generator and the rests it poses are the capture's; R76's node update alone left
+/// the Sim's truck asleep there).
 #[test]
 fn r53_the_sim_parts_from_the_original_on_the_bounce() {
     let Some(cap) = r53_capture() else { return };
-    let Some(ticks) = r53_ride(R53_FROM + 85) else { return };
+    let Some(ticks) = r53_ride(R53_LAST) else { return };
     let at = |f: u32| &ticks[(f - R53_FROM - 1) as usize];
     let off = |a: Vf, b: Vf| (0..3).any(|i| (a.0[i] - b.0[i]).abs() > 0.01);
-    let parts = (R53_FROM + 2..R53_FROM + 86).filter(|&f| f != R53_WAKE).find(|&f| {
+    let parts = (R53_FROM + 2..=R53_LAST).filter(|&f| f != R53_WAKE).find(|&f| {
         let (t, was) = (at(f), at(f - 1));
         let moved = was.awake || t.truck_vel != was.truck_vel;
         // Woken late in the tick and unmoved: the capture's word may be read on either side.
         let late = t.awake && !moved;
         !late && moved != (cap.u(f, "truck_awake") == 1) || off(t.wreck_vel, r53_row(&cap, f, "wreck_vel")) || off(t.truck_vel, r53_row(&cap, f, "truck_vel"))
     });
-    assert_eq!(parts, Some(R53_PARTS), "the Sim parts from the capture on another row");
+    assert_eq!(parts.unwrap_or(R53_LAST + 1), R53_PARTS, "the Sim parts from the capture on another row");
+    // P2's bones strike the truck late on 426 (B112): it moves on 427, 429, 431 and 433 as the
+    // capture's, to the bit.
+    assert!(!at(425).awake && at(426).awake && at(426).truck_vel == at(425).truck_vel, "the bones wake the truck late on 426");
+    for f in [427, 429, 431, 433] {
+        assert_ne!(at(f).truck_vel, at(f - 1).truck_vel, "row {f}: the Sim's truck did not move");
+        assert_eq!(three(at(f).truck_vel), three(r53_row(&cap, f, "truck_vel")), "row {f}: the truck's velocity {:?}", at(f).truck_vel.0);
+    }
     // P2's bones strike the truck late on row 385: driven through 386's controls step, its brakes off.
     assert_eq!((at(385).brakes, at(386).brakes), ((1.0, 1.0, true), (0.0, 0.0, true)), "the truck driven by the bones' strike");
     assert!((at(386).truck_vel.z() - r53_row(&cap, 386, "truck_vel").z()).abs() < 1e-4, "row 386: the truck's z speed {} vs the original's -0.179", at(386).truck_vel.z());
@@ -3055,8 +3074,8 @@ const R53_COLLIDE_CALL: u32 = 0x0011_accc;
 /// (`0x26f800` → `0x2708a0` → `0x11a9d0`, which calls the truck's listener `0x15ad40`; its enable
 /// is `0x15b790`). The node update replayed alone (above) misses it, since its generator has gone
 /// astray: the frame's particle emitter (`0x150540`) and the riders' animation pick (`0x248a70`)
-/// draw `rand`, and the original's draws on rows 350..=400 come from further code the replay does
-/// not run. Replaying the whole frame ([`r53_frame::whole_frame`], the root's simulate slot
+/// draw `rand`, and on rows 351..=357, 381, 385 and 386 the emitters on P2's wreck bike emit more,
+/// gated by the render this replay does not run ([`r53_the_drawn_frame_draws_as_the_capture`]). Replaying the whole frame ([`r53_frame::whole_frame`], the root's simulate slot
 /// between the device update and the second marker) from `r53-348.ram`, with the generator put
 /// back to the capture's before row 401, wakes the truck on 427 and matches its velocity on every
 /// row to 433, exactly on 427, 429, 431 and 433.
@@ -3119,4 +3138,143 @@ fn r53_the_original_frame_wakes_the_truck_on_427() {
     let hit = format!("{R53_TRUCK_WRAPPER:#x}<-{R53_COLLIDE_CALL:#x}");
     let rows: Vec<u32> = strikes.iter().filter(|(f, e)| *e == hit && *f >= 420).map(|(f, _)| *f).collect();
     assert!(rows.contains(&427), "the collision pass strikes the truck's listener on 427: {rows:?}");
+}
+
+/// The library's `rand` (B112).
+const RAND: u32 = 0x0040_fd40;
+/// The particle emitter's per-frame update, which draws `rand` twice a particle (R76).
+const R53_EMITTER: u32 = 0x0015_0540;
+
+/// The draws between the capture's `rng_state` of row `f - 1` and of row `f`, if within 400.
+fn r53_capture_draws(cap: &Rows, f: u32) -> Option<u32> {
+    let (from, to) = (cap.text(f - 1, "rng_state").parse::<u64>().ok()?, cap.text(f, "rng_state").parse::<u64>().ok()?);
+    let mut rng = game_sim::rng::Rng::from_state(from);
+    (0..=400).find(|_| {
+        let here = rng.state() == to;
+        if !here {
+            rng.rand();
+        }
+        here
+    })
+}
+
+/// Prints, row by row, the capture's draws beside the whole-frame replay's and their callers
+/// (B112, `--ignored --nocapture`). Each row's replay starts on the capture's generator.
+#[test]
+#[ignore]
+fn r53_draws_beside_the_capture() {
+    let Some(cap) = r53_capture() else { return };
+    let Some(mut ee) = r53_image() else { return };
+    let mut clock = f64::from(ee.u32_at(addr("wall_ticks").unwrap())) * 100.0;
+    let callers = std::rc::Rc::new(std::cell::RefCell::new(Vec::<u32>::new()));
+    let seen = callers.clone();
+    ee.hooks.insert(
+        RAND,
+        Box::new(move |ee: &mut Ee| {
+            let (ra, sp, stack) = (ee.r(31), ee.r(29), ee.stack);
+            seen.borrow_mut().push(ra as u32);
+            ee.stack = (sp as u32 - 0x40) & !0xf;
+            ee.call(RAND, &[], &[], 100_000);
+            let v = ee.v0();
+            (ee.stack, ee.pc) = (stack, RAND);
+            ee.set(29, sp);
+            ee.set(31, ra);
+            ee.set(2, v);
+        }),
+    );
+    // Who calls the particle emitter, and from which phase (app +0x32c).
+    let emits = std::rc::Rc::new(std::cell::RefCell::new(Vec::<(u32, u32)>::new()));
+    {
+        let seen = emits.clone();
+        ee.hooks.insert(
+            R53_EMITTER,
+            Box::new(move |ee: &mut Ee| {
+                let app = ee.u32_at(addr("app_pointer").unwrap());
+                seen.borrow_mut().push((ee.r(31) as u32, ee.u32_at(app + 0x32c)));
+                r53_frame::through(ee);
+            }),
+        );
+    }
+    let (seeded, drawn) = (std::env::var("R53_DRAWS_SEEDED").is_ok(), std::env::var("R53_DRAWS_UNDRAWN").is_err());
+    if drawn {
+        r53_frame::render_setup(&mut ee);
+    }
+    for f in R53_FROM + 1..=R53_LAST {
+        if !emits.borrow().is_empty() && std::env::var("R53_DRAWS_EMITTERS").is_ok() {
+            println!("   emitter calls before row {f}: {:x?}", emits.borrow());
+        }
+        emits.borrow_mut().clear();
+        if seeded {
+            let s = cap.text(f - 1, "rng_state").parse::<u64>().unwrap();
+            ee.set_u32(0x0042_3b30, s as u32);
+            ee.set_u32(0x0042_3b34, (s >> 32) as u32);
+        }
+        callers.borrow_mut().clear();
+        if drawn {
+            r53_frame::drawn_frame(&mut ee, f, cap.f(f, "dt"), &mut clock);
+        } else {
+            r53_frame::whole_frame(&mut ee, f, cap.f(f, "dt"), &mut clock);
+        }
+        let got = r53_doll::rand_state(&ee);
+        let want = cap.text(f, "rng_state").parse::<u64>().unwrap();
+        let calls: Vec<String> = callers.borrow().iter().map(|ra| format!("{ra:#x}")).collect();
+        println!("row {f}: capture {:?} replay {} {} [{}]", r53_capture_draws(&cap, f), calls.len(), if got == want { "same" } else { "apart" }, calls.join(" "));
+    }
+}
+
+/// The capture's rows read late on the generator (B112): no draws on the row (its word read
+/// before the frame's draws), and the frame after holds both frames'.
+const R53_LATE_DRAWS: [u32; 5] = [358, 361, 362, 374, 380];
+
+/// **The original's whole frame and render draw the capture's generator** (B112): replayed from
+/// `r53-348.ram` with [`r53_frame::drawn_frame`], no generator put back, `rand`'s state after each
+/// frame is the capture's `rng_state` on every row 350..=[`R53_LAST`] but the late reads
+/// ([`R53_LATE_DRAWS`]). The extra draws R76 could not place (rows 351..=357, 381, 385 and 386) are
+/// the particle emitter's (`0x150540`, two a particle, from `0x15070c` and `0x150744`), on P2's
+/// wreck bike's emitters: an emitter emits only when its node was drawn the frame before (its
+/// stamp `+0xb4` against the frame's `$gp - 0x7f64`), which the render sets. Without the render
+/// ([`r53_frame::whole_frame`]) row 351 is already off. The rider animation pick (`0x249098`) draws
+/// on row 401.
+#[test]
+fn r53_the_drawn_frame_draws_as_the_capture() {
+    let Some(cap) = r53_capture() else { return };
+    let Some(mut ee) = r53_image() else { return };
+    let mut clock = f64::from(ee.u32_at(addr("wall_ticks").unwrap())) * 100.0;
+    let state = |cap: &Rows, f: u32| cap.text(f, "rng_state").parse::<u64>().unwrap();
+    {
+        let mut bare = r53_image().unwrap();
+        let mut clock = clock;
+        r53_frame::whole_frame(&mut bare, R53_FROM + 1, cap.f(R53_FROM + 1, "dt"), &mut clock);
+        r53_frame::whole_frame(&mut bare, R53_FROM + 2, cap.f(R53_FROM + 2, "dt"), &mut clock);
+        assert_eq!(r53_doll::rand_state(&bare), state(&cap, R53_FROM + 2), "row 350 without the render");
+        r53_frame::whole_frame(&mut bare, R53_FROM + 3, cap.f(R53_FROM + 3, "dt"), &mut clock);
+        assert_ne!(r53_doll::rand_state(&bare), state(&cap, R53_FROM + 3), "row 351 without the render: as the capture's");
+    }
+    r53_frame::render_setup(&mut ee);
+    let picks = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+    {
+        let seen = picks.clone();
+        ee.hooks.insert(
+            RAND,
+            Box::new(move |ee: &mut Ee| {
+                if ee.r(31) as u32 == 0x0024_9098 {
+                    seen.borrow_mut().push(ee.u32_at(addr("frame_counter").unwrap()));
+                }
+                r53_frame::through(ee);
+            }),
+        );
+    }
+    let mut apart = Vec::new();
+    for f in R53_FROM + 1..=R53_LAST {
+        r53_frame::drawn_frame(&mut ee, f, cap.f(f, "dt"), &mut clock);
+        if f > R53_FROM + 1 && r53_doll::rand_state(&ee) != state(&cap, f) {
+            apart.push(f);
+        }
+    }
+    assert_eq!(apart, R53_LATE_DRAWS, "the rows whose generator is not the capture's");
+    for f in R53_LATE_DRAWS {
+        let none = |f: u32| r53_capture_draws(&cap, f) == Some(0);
+        assert!(none(f) || none(f - 1), "row {f} is not a late read: {:?} draws", r53_capture_draws(&cap, f));
+    }
+    assert_eq!(*picks.borrow(), [401], "the rider animation pick's frames");
 }
