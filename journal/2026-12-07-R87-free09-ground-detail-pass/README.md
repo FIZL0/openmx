@@ -9,6 +9,8 @@ Result: research only. No product change. The task's check is not met, because i
   - Paint: the port's paint is 1.01-1.07x the original's, and near_r is 1.22x.
   - Missing detail pass: the original draws the near ground a second time. The port does not. The original's pass takes it to about 0.94-0.95x.
   - 16-bit screen: the original's copy loses about 5 levels, about 0.92-0.95x.
+- On near_l the sum is 1.07 (paint) x 0.96 (port's own screen / paint) / 0.88 (original's screen / paint) = 1.17.
+  - The port's screen is also 0.95-1.01 of its own paint (near_l 83 against 86). Why was not looked at.
 - B113 said the near ground's final draw is x1. It missed the second pass.
 - The next step is B117: draw the second detail pass.
 
@@ -46,7 +48,8 @@ Values are R,G,B. Ratios are port over original.
   - Best shift is 0,-1 texel.
 - Original screen / paint is 0.88-0.90 near the rider.
   - Detail pass: 0.94-0.95.
-  - 16-bit copy: 0.92-0.95.
+  - 16-bit copy: 0.92-0.95. It is a fixed 5 levels, so the ratio is nearer 1 on bright ground (bank_l 0.96).
+- Live pokes in the emulator agreed. The near ground follows TerrainColor. DetailReplacementColor 0 and a far-off fog end change nothing near.
 
 ## Why the task's check failed
 
@@ -61,6 +64,7 @@ Values are R,G,B. Ratios are port over original.
   - split.py: per patch, screen against paint, and port paint against original paint.
   - gsdump.py: reads the .gs.zst GS dump.
   - buffers.py: compares buffers against the dump's triangles.
+  - dump.py: takes the one-frame GS dump from copy 2. restore.py then puts copy 2's ini back.
 - Source: PCSX2 copy 2, save slot 43. This is B113's pose, software renderer. Plus a one-frame GS dump of the same pose.
 - Port screen: shot as <dir>/port.raw with:
   `openmx --track free09 --headless --frames 12 --shot-frame 5 --shot-pose 4309.890,215.024,3305.229,0.010,-18.47,85 --size 640x448 --overlay none`
@@ -83,7 +87,7 @@ Values are R,G,B. Ratios are port over original.
 
 ## Side effects
 
-- PCSX2 copy 2 has save slots 47-51 (pokes.py, poke.py).
+- PCSX2 copy 2 has save slots 47-51, from the pokes. The poke scripts are not kept (commit 4e183050b has them).
 - It has one .gs.zst dump in its snaps.
 - The copy is stopped. Its ini is back as it was.
 
