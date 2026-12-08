@@ -1,6 +1,6 @@
 # B123: free09's paint passes turn by the curve table's entry, as the original's do
 
-- R88 found the original takes each paint pass's cos and sin of `Angle` off its 6000-entry table, uncorrected.
+- R88 (journal/2026-12-08-R88-free09-layer-shift) found the original takes each paint pass's cos and sin of `Angle` off its 6000-entry table, uncorrected.
 - The port now does the same (`CurveTable::coarse` via `atv_plant::coarse`), masks included.
 - The splat.rs module docs no longer speak of a fixed shift of about 4 feet.
 
