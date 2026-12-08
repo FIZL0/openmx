@@ -5203,7 +5203,7 @@ impl Laps {
 /// the old up by the bike's `+0x13a0`, which only its constructor writes, with 0 (R81), so no lift
 /// is added; and it skips the overhead test it runs on the bike's own spot. The world must keep the
 /// spot ([`crate::world::World::keeps`]), as for the bike's own record.
-pub(crate) fn aim_back(point: Vf, ahead: Vf, world: &mut dyn crate::world::World, curve: &crate::camera::CurveTable,
+pub fn aim_back(point: Vf, ahead: Vf, world: &mut dyn crate::world::World, curve: &crate::camera::CurveTable,
                        cache: &mut Option<Box<crate::back_search::Cache>>) -> Option<crate::ride::Back> {
     let (spot, normal, clear) = crate::ride::clearance(point, ahead, world, curve, cache);
     if !clear || !(F(normal.y()) > F(0.8)) || !world.keeps(spot) {

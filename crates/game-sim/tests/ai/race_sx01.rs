@@ -35,9 +35,9 @@ const C31_CSV: [&str; 3] = ["capture/c31/", "sx01-ai4-by-", "rider.csv"];
 const OWNER_FLAGS: u64 = 0xe0;
 
 /// sx01's race track as C31's image holds it, and the RAM addresses that name its paths and nodes.
-struct Track {
-    paths: race::TrackPaths,
-    course: Course,
+pub(crate) struct Track {
+    pub(crate) paths: race::TrackPaths,
+    pub(crate) course: Course,
     recs: Vec<u32>,
     nodes: Vec<Vec<u32>>,
     /// The race track's ahead reach as the image holds it (`+0x38`).
@@ -55,7 +55,7 @@ impl Track {
     }
 }
 
-fn quad_at(ee: &Ee, at: u32) -> Vf {
+pub(crate) fn quad_at(ee: &Ee, at: u32) -> Vf {
     Vf(core::array::from_fn(|k| f32::from_bits(ee.u32_at(at + 4 * k as u32))))
 }
 
@@ -80,7 +80,7 @@ fn vq(b: &[u8], o: usize) -> Vf {
 
 /// A score card off its raw bytes, as the race handler keeps it (S13c's offsets). None for a spot that
 /// names a node outside the track.
-fn card_of(raw: &[u8], t: &Track) -> Option<RaceCard> {
+pub(crate) fn card_of(raw: &[u8], t: &Track) -> Option<RaceCard> {
     let u = |o: usize| word(raw, o);
     let f = |o: usize| fl(raw, o);
     let spot = |o: usize| t.spot(u(o), u(o + 4), f(o + 8));
@@ -289,7 +289,7 @@ impl Run {
 }
 
 /// The race track off C31's image.
-fn track_of(ee: &Ee, activities: u32) -> Track {
+pub(crate) fn track_of(ee: &Ee, activities: u32) -> Track {
     let act = ee.u32_at(ee.u32_at(ee.u32_at(activities) + 0x58));
     let at = ee.u32_at(act + 0xb8);
     let (paths, recs, nodes) = s309_paths(ee, at);
