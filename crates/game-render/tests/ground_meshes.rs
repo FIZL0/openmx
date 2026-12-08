@@ -169,9 +169,23 @@ fn the_roads_are_painted_into_the_ground_and_are_not_props() {
         let all = splat.meshes.take();
         let without = frame(gpu, &splat);
         splat.meshes = all;
+        // B116: the GPU reads the layers at the levels the original's paint camera would, some 230
+        // feet off from this eye, so the CPU's paint to measure it by is the paint at that depth,
+        // not the full-size one: against that, box levels in place of the disc's own were 6% dark
+        // at free06's road.
+        let forward = camera.at.sub(camera.eye);
+        let depth = |p: [f32; 2]| game_render::splat::paint_depth(camera.eye, forward, v3(p[0], 0.0, p[1]));
+        let far_bare = [on, off].map(|p| splat.paint_passes_at(p[0], p[1], depth(p)));
+        let far_painted = splat.paint_at(on[0], on[1], depth(on));
+        // The bare paint is the CPU's at that depth under the light map.
+        for (k, p) in [on, off].into_iter().enumerate() {
+            let light = splat.light(p[0], p[1]).unwrap_or(1.0);
+            let lit_cpu = far_bare[k].map(|c| c as f32 * light);
+            assert!(distance(without[k], lit_cpu) < 10.0, "{track}: the GPU's bare paint at {p:?} is {:?}, the CPU's lit {lit_cpu:?}", without[k]);
+        }
         // The GPU's light at the road's point, per channel, from the frame without the meshes.
-        let lit: [f32; 3] = std::array::from_fn(|k| without[0][k] as f32 / (bare[0][k] as f32).max(1.0));
-        let expected: [f32; 3] = std::array::from_fn(|k| painted[0][k] as f32 * lit[k]);
+        let lit: [f32; 3] = std::array::from_fn(|k| without[0][k] as f32 / (far_bare[0][k] as f32).max(1.0));
+        let expected: [f32; 3] = std::array::from_fn(|k| far_painted[k] as f32 * lit[k]);
         println!("{track} GPU: on {:?} (without {:?}, expected {expected:?}); off {:?} (without {:?})", with[0], without[0], with[1], without[1]);
         assert!(distance(with[0], expected) < 16.0, "{track}: the GPU's road at {on:?} is {:?}, not {expected:?}", with[0]);
         assert!(distance(with[0], without[0].map(f32::from)) > 20.0, "{track}: the GPU drew no road at {on:?}");

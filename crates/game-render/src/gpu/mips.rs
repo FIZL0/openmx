@@ -38,6 +38,35 @@ pub fn page_layer_mips(t: &Texture, (w, h): (u32, u32)) -> Vec<(u32, u32, Vec<u8
     mips(&t)
 }
 
+/// A paint layer ([`crate::splat::Splat::gs_layer`]: the picture and the disc's own smaller levels)
+/// as a world's splat array holds it at layer size `(w, h)` (B116): the disc's levels, then plain
+/// box halvings ([`solid_mips`]), the chain the CPU's paint reads ([`crate::splat::Mip`]). A layer
+/// bigger than the array by halves starts at its level that size. One smaller is resampled up to it,
+/// and from its own size down is its own chain again; one of neither shape is resampled, its levels
+/// box halvings of that.
+pub fn splat_layer_mips(t: &Texture, levels: &[Texture], (w, h): (u32, u32)) -> Vec<(u32, u32, Vec<u8>)> {
+    let own = || Mips::of_levels(t, SOLID_MIPS, Some(levels)).0;
+    if crate::replace::whole(t) && t.width as u32 >= w && t.height as u32 >= h {
+        let mut chain = own();
+        if let Some(k) = chain.iter().position(|l| (l.0, l.1) == (w, h)) {
+            return chain.split_off(k);
+        }
+    }
+    let up = Texture {
+        width: w as usize,
+        height: h as usize,
+        rgba: (0..(w * h) as usize).flat_map(|i| t.sample_smooth(((i % w as usize) as f32 + 0.5) / w as f32, ((i / w as usize) as f32 + 0.5) / h as f32)).collect(),
+    };
+    let mut chain = solid_mips(&up);
+    if crate::replace::whole(t)
+        && let Some(k) = chain.iter().position(|l| (l.0 as usize, l.1 as usize) == (t.width, t.height))
+    {
+        chain.truncate(k);
+        chain.extend(own());
+    }
+    chain
+}
+
 /// A texture's mip chain, each level half the last, by a box filter. The colour is averaged by
 /// alpha, and every wholly clear texel of every level takes the colour of the level above it there
 /// (V55): a cut-out's holes keep whatever colour the artist left in them (free06's bush atlas a
@@ -396,4 +425,61 @@ pub(super) fn write_layer(queue: &wgpu::Queue, texture: &wgpu::Texture, level: u
             depth_or_array_layers: 1,
         },
     );
+}
+
+#[cfg(test)]
+mod splat_levels {
+    use super::*;
+    use crate::splat::{Splat, gs_texture};
+
+    fn mean(px: &[u8]) -> [f64; 4] {
+        let n = (px.len() / 4).max(1) as f64;
+        std::array::from_fn(|k| px.iter().skip(k).step_by(4).map(|&c| c as f64).sum::<f64>() / n)
+    }
+
+    /// B116: both GPU paths hold a freeride track's paint layers at the levels the CPU's paint reads
+    /// ([`crate::splat::Mip`]): the single track's ([`Mips::of_levels`]) the disc's own levels to the
+    /// byte, and a world's array ([`splat_layer_mips`], every layer at the largest's size) every level
+    /// a layer has of its own within a level of the CPU's on average. Box levels, as both paths
+    /// uploaded before, were 6% bright at free06's road point (`ground_meshes`).
+    #[test]
+    fn the_gpus_paint_layers_hold_the_discs_own_levels() {
+        let Ok(mut disc) = crate::disc::Disc::open_configured() else {
+            println!("SKIPPED: no disc");
+            return;
+        };
+        let mut checked = 0;
+        for track in ["free06", "free09"] {
+            let archives: Vec<_> = [format!("\\{track}.res"), format!("\\{track}_2.res")]
+                .iter()
+                .filter_map(|want| {
+                    let member = disc.entries().iter().find(|e| e.name.to_ascii_lowercase().ends_with(want.as_str()))?.name.clone();
+                    disc.res(&member).ok()
+                })
+                .collect();
+            let splat = Splat::load(&archives, track, (6912.0, 6912.0)).expect("the track's paint");
+            let w = splat.textures.iter().map(|t| t.width).max().unwrap() as u32;
+            let h = splat.textures.iter().map(|t| t.height).max().unwrap() as u32;
+            for (i, full) in splat.textures.iter().enumerate() {
+                let Some(m) = splat.passes.iter().filter(|p| p.texture == i).find_map(|p| p.mip.as_ref().filter(|m| m.disc > 0)) else { continue };
+                let cpu: Vec<Texture> = std::iter::once(full).chain(m.chain.iter()).map(gs_texture).collect();
+                let (t, levels) = splat.gs_layer(i);
+                let single = Mips::of_levels(&t, SOLID_MIPS, Some(&levels)).0;
+                for (k, c) in cpu.iter().enumerate().take(m.disc + 1) {
+                    assert_eq!((single[k].0 as usize, single[k].1 as usize), (c.width, c.height), "{track} layer {i} level {k}");
+                    assert!(single[k].2 == c.rgba, "{track} layer {i}: the single track's level {k} is not the disc's");
+                }
+                let world = splat_layer_mips(&t, &levels, (w, h));
+                for c in &cpu {
+                    let Some(l) = world.iter().find(|l| (l.0 as usize, l.1 as usize) == (c.width, c.height)) else {
+                        panic!("{track} layer {i}: no {}x{} level in the world's array", c.width, c.height)
+                    };
+                    let (a, b) = (mean(&l.2), mean(&c.rgba));
+                    assert!((0..4).all(|k| (a[k] - b[k]).abs() <= 1.0), "{track} layer {i} at {}x{}: the world's {a:?}, the CPU's {b:?}", c.width, c.height);
+                }
+                checked += 1;
+            }
+        }
+        assert!(checked > 0, "no layer with the disc's own levels");
+    }
 }
