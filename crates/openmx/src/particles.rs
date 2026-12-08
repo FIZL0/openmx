@@ -38,7 +38,7 @@
 //! particle's start velocity, before the noise. The original's track system is built with no wind and
 //! nothing sets it, so on the disc's tracks it adds nothing ([`PlaneFx::wind`]).
 //!
-//! **The bike's rear tire emitters are centred** (B98): their `.emt`'s sideways place and noise are moved to
+//! **The bike's tire emitters are centred** (B98 rear, F113 front):their `.emt`'s sideways place and noise are moved to
 //! sit evenly either side of the tire when the list is loaded, where the original draws the files'
 //! one-sided spans and leans the roost to one side ([`centre_sideways`]).
 //!
@@ -923,17 +923,17 @@ impl SprayKeys {
     }
 }
 
-/// Whether `node` is the bike's rear tire emitter node (`RearTire_Particle01`; no other vehicle
-/// has it).
-pub fn on_the_bikes_rear_tire(node: &str) -> bool {
-    node.eq_ignore_ascii_case("RearTire_Particle01")
+/// Whether `node` is one of the bike's tire emitter nodes (`RearTire_Particle01` (B98),
+/// `FrontTire_Particle01` (F113); no other vehicle has them).
+pub fn on_a_bike_tire(node: &str) -> bool {
+    node.eq_ignore_ascii_case("RearTire_Particle01") || node.eq_ignore_ascii_case("FrontTire_Particle01")
 }
 
-/// **B98: centred on the tire.** The `.emt`'s sideways place (its extent's x) and sideways noise
-/// moved to sit evenly either side of the emitter, their widths kept. The disc's rear tire files are
-/// one-sided — the dirt spray's noise −1..3 ft/s, the dust spray's place 0 to −0.5 ft and noise
-/// 0..1 ft/s — which the original draws as they are, so its roost leans to one side riding straight;
-/// the port drops the lean (a person's choice).
+/// **B98, F113: centred on the tire.** The `.emt`'s sideways place (its extent's x) and sideways
+/// noise moved to sit evenly either side of the emitter, their widths kept. The disc's tire files
+/// are one-sided — both dirt sprays' noise −1..3 ft/s, the rear dust spray's place 0 to −0.5 ft and
+/// noise 0..1 ft/s — which the original draws as they are, so its roost leans to one side riding
+/// straight; the port drops the lean (a person's choice). Even spans (the chunks') are unchanged.
 pub fn centre_sideways(emt: &mut Emt) {
     let centre = |(lo, hi): &mut (V3, V3)| {
         let mid = (lo.x + hi.x) * 0.5;
@@ -1362,8 +1362,8 @@ impl PlaneFx {
                 skipped.push((e.name.clone(), format!("{}: no group {:?}", e.kind, emt.group)));
                 continue;
             };
-            // B98: the bike's rear tire emitters leave from the tire's middle.
-            if e.node.as_deref().is_some_and(on_the_bikes_rear_tire) {
+            // B98, F113: the bike's tire emitters leave from the tire's middle.
+            if e.node.as_deref().is_some_and(on_a_bike_tire) {
                 centre_sideways(&mut emt);
             }
             // The collision model's entry turns the ground on for its emitter after reading the `.emt`.
