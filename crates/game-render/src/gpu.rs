@@ -1720,18 +1720,11 @@ fn upload_texture(device: &wgpu::Device, queue: &wgpu::Queue, t: &Texture) -> wg
 }
 
 /// A paint layer as the ground's shader reads it (B114, [`Splat::gs_layer`]): the GS's own alpha,
-/// and the disc's own smaller levels where its pass reads them.
+/// with [`mips`]' levels. Not yet the disc's own levels, as the CPU's paint reads: uploaded as
+/// [`SOLID_MIPS`] they lifted free06's GPU paint against its CPU paint by about 6% where its road
+/// lies (`ground_meshes`), which is not understood yet (B116).
 fn upload_splat_layer(device: &wgpu::Device, queue: &wgpu::Queue, paint: &Splat, i: usize) -> wgpu::TextureView {
-    upload_mips(device, queue, &splat_layer_mips(paint, i))
-}
-
-/// The levels [`upload_splat_layer`] uploads.
-fn splat_layer_mips(paint: &Splat, i: usize) -> Mips {
-    let (t, levels) = paint.gs_layer(i);
-    match levels.is_empty() {
-        true => Mips::of(&t, 0),
-        false => Mips::of_levels(&t, SOLID_MIPS, Some(&levels)),
-    }
+    upload_mips(device, queue, &Mips::of(&paint.gs_layer(i).0, 0))
 }
 
 /// [`mips`], with every smaller level's alpha scaled so that each part of it, read bilinearly as

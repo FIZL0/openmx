@@ -94,6 +94,7 @@ Result: fixed on both whole-target checks (fit.py 1.007-1.010 on R86's target, s
   - Each paint pass's shader read subtracts that pass's mean filter loss. This is in `ground_wgsl` and `splat_passes_wgsl`.
   - The 0.5× on source alpha is gone.
   - The light map texture holds `Shadow::strength`. The shader subtracts `Shadow::filter_loss`.
+  - The GPU's layers keep their box mip levels, with the GS's alpha. The disc's own levels on the GPU lifted free06's GPU paint about 6% against the CPU's at its road point. That broke `ground_meshes` (GPU 113, expected 126; main passes it at 14.6 of 16). Moved to B116.
 - Tests:
   - `splat`: `the_light_map_multiplies_by_its_alpha_as_the_gs_does`, `the_decoders_doubled_alpha_halves_back_exactly`, `bilinear_reads_round_down_as_the_gs_does`, `a_mip_chain_takes_the_discs_own_levels_first`.
   - `splat`: `a_light_map_row_stored_backwards_is_turned_round` now expects 127/128.
@@ -119,8 +120,8 @@ Result: fixed on both whole-target checks (fit.py 1.007-1.010 on R86's target, s
 - `split.py` is R87's work and is not on main yet.
 - near_r's bright patch is not explained. B119 is open.
 - The GPU uses a mean loss per pass, not a per-pixel floor. Only the CPU paint is exact. GPU and CPU paint were not compared on a real track picture.
-- The world (lean/disc map) path uploads splat layers as `gs_texture` but still uses box mip levels.
+- Both GPU paths upload splat layers as `gs_texture` but still use box mip levels. Why the disc's own levels lift free06's GPU paint is not known (B116).
 - The GS's LOD fraction quantization is not modelled.
 - Only free09 was measured. The light map is the same on all 176 tiles, so the change should apply to every track.
 
-Next: B119 (near_r and the near/far gradient), B116 (the world path's disc mip levels), R87 (split.py, not on main yet), and K89 (the 16-bit frame, still open).
+Next: B119 (near_r and the near/far gradient), B116 (the GPU's disc mip levels), R87 (split.py, not on main yet), and K89 (the 16-bit frame, still open).
