@@ -1,6 +1,6 @@
 # R86: free09's ground is too bright in the port
 
-Result: found, in two parts. The ground is 10-25% brighter in the port than in the original (B107). The main cause is the original's final draw of the terrain. A smaller cause is the port's paint.
+Result: partly found. The gap was located, not fully explained: the larger share appears between the original's paint target and its screen, a smaller share is in the port's paint. Neither cause is proven. B107's 10-25% was hardware renderer; this table (software renderer) has 1.12 to 1.44 at the near patches.
 
 ## Answer
 
@@ -59,6 +59,7 @@ Result: found, in two parts. The ground is 10-25% brighter in the port than in t
   - GroundFogParameters 1000, 40, 0.02, 255.
 - The port models neither of the last two.
 - The original's frame is 16-bit dithered, which cuts low bits.
+- The renderer may be part of it. B107's hardware-renderer original at near_l was 73,71,57; this software-renderer one is 66,65,50 (about 0.90, close to the factor). Pose differs by 3 ft, so this is not separated.
 
 ## How it was done (reproducible)
 
