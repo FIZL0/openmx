@@ -62,3 +62,15 @@ Next: identify the texture from the GS upload, then draw it on leaves nearer tha
 ### Not verified (B122)
 
 - The GS dump's numbers (TEX0, tiling, the 448 ft split): not re-run. The dump is not in this worktree and the task was to land the findings.
+
+## Closed (2026-12-08)
+
+- The pass is drawn: B117b landed it on a lone track (journal/2026-12-08-B117b-free09-near-detail-draw).
+  - B117b's before/after shots at this task's pose give 0.937, 0.943, 0.936, 0.940 on near_l, near_r, mid_r, mid_l. Inside the 0.92-0.96 check.
+  - The texture is `free09_d.pst`, 24 ft a repeat, as found above.
+- F115 (same session) draws it in the streamed world too: 0.923-0.935 on the same boxes (journal/2026-12-08-F115-world-near-detail).
+- B117 itself changes no code. The plan said it can close once B117b is queued; B117b has landed.
+
+### Not verified (closing)
+
+- No new shots for B117 itself: B117b's pair is the before/after proof.
