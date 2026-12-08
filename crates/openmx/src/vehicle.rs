@@ -2059,6 +2059,22 @@ impl Garage {
         self.plane.as_ref().filter(|_| self.up == Kind::Biplane)
     }
 
+    /// Where the machine the player is in stands, while it is not the bike: the flown plane, or
+    /// the car, helicopter or quad they took. A world loads its tiles and fine ground round it as
+    /// round the rider (B121): the rider waits where they left the bike, so a car taken far from it
+    /// was driven over the coarse ground, drawn off the real ground's levels.
+    pub fn machine_at(&self) -> Option<Vf> {
+        if let Some(plane) = self.plane_flown() {
+            return Some(plane.at);
+        }
+        self.car_up()
+            .and_then(|c| c.place())
+            .or_else(|| self.heli_up().and_then(|h| h.place()))
+            .or_else(|| self.atv_up().and_then(|q| q.place()))
+            .or_else(|| self.mxvatv_car_up().and_then(|c| c.place()))
+            .map(|(at, _)| at)
+    }
+
     /// The flight of the plane the player flies, once it is placed (N22a): what the riders' bikes
     /// meet ([`Flight::hull`], [`Flight::flown`]).
     pub fn flight_flown(&self) -> Option<&Flight> {

@@ -6133,12 +6133,13 @@ async fn ride(mut args: Args, shell: Option<&mut Shell>) -> Result<Leave, String
             }
         }
         // A world loads the tiles ahead of the riders and lets the far ones go (MD8): a plane only
-        // while it is flown, since every seat has one standing by the start since P113.
+        // while it is flown, since every seat has one standing by the start since P113; and the car,
+        // helicopter or quad taken, as the rider waits where they left the bike (B121).
         if simulated && matches!(world.place, Land::Tiles(_)) {
             let near: Vec<Vf> = world
                 .seats
                 .iter()
-                .flat_map(|s| [Some(game_sim::markers::Spot::of(&s.sim.rider).at), s.garage.plane_flown().map(|p| p.at)])
+                .flat_map(|s| [Some(game_sim::markers::Spot::of(&s.sim.rider).at), s.garage.machine_at()])
                 .flatten()
                 .collect();
             // A wrapped world's ground and dressing come in round each rider's copies too (MD43).
