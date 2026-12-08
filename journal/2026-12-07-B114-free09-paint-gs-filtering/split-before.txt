@@ -1,0 +1,20 @@
+== the two paint targets, texel for texel (port/original), by 128-row band
+rows  96..224: original 101,99,84 port 107,105,89 (1.06,1.06,1.06) corr 0.87
+rows 224..352: original 89,87,75 port 94,93,80 (1.07,1.07,1.07) corr 0.85
+rows 352..480: original 81,80,68 port 85,84,72 (1.05,1.05,1.06) corr 0.87
+rows 480..608: original 86,84,68 port 85,83,67 (0.99,0.99,0.99) corr 0.89
+rows 608..736: original 86,83,67 port 88,86,68 (1.03,1.03,1.03) corr 0.82
+rows 736..830: original 89,87,70 port 91,89,73 (1.02,1.03,1.04) corr 0.26
+all: (1.037,1.038,1.041) corr 0.85
+best whole-texel shift of the port paint against the original: 0,-1 (corr 0.845)
+
+== screen against paint: the same shift search on the ground half of the screen
+flattened to y = 0: corr 0.867, best shift 0,0 (0.867), screen/paint 0.90,0.89,0.89
+at its own height: off the target
+
+== per patch (B107 boxes)
+near_l  texels u 216..230 v 698..727 | screen 71,69,55 | paint 81,79,63 port 86,84,68 | screen/paint 0.88,0.88,0.86 | port/original paint 1.07,1.07,1.08 | port screen 83,81,66 /orig 1.17,1.18,1.20 /own paint 0.96,0.96,0.96
+near_r  texels u 271..284 v 698..720 | screen 87,84,66 | paint 97,94,75 port 118,115,97 | screen/paint 0.90,0.90,0.88 | port/original paint 1.22,1.23,1.29 | port screen 112,110,92 /orig 1.29,1.30,1.39 /own paint 0.95,0.95,0.95
+mid_r   texels u 274..299 v 588..633 | screen 75,72,55 | paint 85,82,64 port 91,88,71 | screen/paint 0.88,0.88,0.86 | port/original paint 1.07,1.06,1.11 | port screen 92,88,72 /orig 1.22,1.22,1.30 /own paint 1.01,1.01,1.01
+mid_l   texels u 219..237 v 634..668 | screen 68,67,51 | paint 77,76,58 port 79,76,61 | screen/paint 0.89,0.89,0.87 | port/original paint 1.02,1.01,1.05 | port screen 76,74,59 /orig 1.11,1.10,1.17 /own paint 0.96,0.96,0.96
+bank_l  texels u 91..121 v 145..176 | screen 136,132,109 | paint 151,147,121 port 152,150,127 | screen/paint 0.90,0.90,0.90 | port/original paint 1.01,1.03,1.05 | port screen 151,149,125 /orig 1.11,1.12,1.15 /own paint 0.99,0.99,0.99

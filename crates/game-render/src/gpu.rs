@@ -7139,8 +7139,8 @@ mod tests {
         assert!(ground_wgsl(None, [150.0, 118.0, 86.0]).contains("let texel = vec3f(255.0)"));
         // B114: the texture's alpha is already the GS's, so it is not halved again; each read takes
         // off the filter's mean loss (none for a one-texel layer).
-        assert!(!s.contains("0.5 * t.a") && s.contains("min(t.a * "), "{s}");
-        assert!(s.contains("* 255.0 - vec4f("), "{s}");
+        assert!(!s.contains("t.a * 0.5") && !s.contains("0.5 * t.a") && s.contains("min(t.a * "), "{s}");
+        assert!(s.contains("* 255.0 - vec4f(0.0, 0.0, 0.0, 0.0)"), "{s}");
     }
 
     /// A made-up scene of two flat-coloured quads, one lit by the sun and one prelit, one translucent

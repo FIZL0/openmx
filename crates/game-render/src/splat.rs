@@ -905,6 +905,11 @@ mod tests {
         assert_eq!(s.at(5.0, 5.0), Some(135.0 / 128.0));
         // A flat tile loses nothing to the filter's rounding.
         assert_eq!(s.filter_loss(), 0.0);
+        // A tile of stripes does: the GS rounds each mix down, so it reads lower on average, by
+        // less than one level.
+        let stripes = Texture { width: 2, height: 2, rgba: vec![0, 0, 0, 0, 0, 0, 0, 255, 0, 0, 0, 0, 0, 0, 0, 255] };
+        let loss = Shadow { tiles: vec![stripes], ..s }.filter_loss();
+        assert!(loss > 0.0 && loss < 1.0, "{loss}");
     }
 
     #[test]
