@@ -1,0 +1,127 @@
+<title>K89 16-bit frame</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<style>
+:root{--bg:#fafafa;--fg:#1d1d1f;--mut:#666;--card:#fff;--line:#ddd;--rec:#10b981;--btn:#2563eb;--btnfg:#fff;--good:#059669;--bad:#dc2626}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#16161a;--fg:#e8e8ea;--mut:#9a9aa2;--card:#202026;--line:#33333b;--btn:#3b82f6;--good:#34d399;--bad:#f87171;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#16161a;--fg:#e8e8ea;--mut:#9a9aa2;--card:#202026;--line:#33333b;--btn:#3b82f6;--good:#34d399;--bad:#f87171;color-scheme:dark}
+body{background:var(--bg);color:var(--fg);font:15px/1.5 system-ui,sans-serif;padding-block:16px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+main{max-width:720px;margin:auto}
+h1{font-size:1.3rem;margin:.2em 0}h2{font-size:1.05rem;margin:1.2em 0 .3em}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px 14px;margin:10px 0}
+.rec{border:2px solid var(--rec)}
+.tag{display:inline-block;font-size:.75rem;padding:1px 7px;border-radius:9px;background:var(--rec);color:#fff;margin-left:6px}
+.mut{color:var(--mut);font-size:.9rem}
+ul{padding-left:1.2em;margin:.3em 0}
+code{font-size:.85em;overflow-wrap:anywhere}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:6px 0}
+.pair.three{grid-template-columns:1fr 1fr 1fr}
+.pair figure{margin:0;min-width:0}
+.pair img{width:100%;display:block;border-radius:5px;image-rendering:pixelated}
+figcaption{font-size:.75rem;color:var(--mut);text-align:center}
+.tbl{overflow-x:auto}
+table{border-collapse:collapse;font-size:.85rem;width:100%}
+th,td{border-bottom:1px solid var(--line);padding:3px 6px;text-align:right}
+th:first-child,td:first-child{text-align:left}
+.g{color:var(--good)}.b{color:var(--bad)}
+.pick{display:inline-block;background:var(--btn);color:var(--btnfg);text-decoration:none;padding:7px 16px;border-radius:8px;font-weight:600;margin-top:6px}
+.link{font-size:.72rem;color:var(--mut);overflow-wrap:anywhere;user-select:all;margin:3px 0 0}
+</style>
+<main>
+<h1>K89: copy the original's 16-bit screen?</h1>
+<p class="mut">The original draws each frame into a 16-bit screen: 5 bits a colour, with a 4x4 dither. That makes everything about 4-5 levels darker and gives a fine grain. The port draws full 8-bit colour.</p>
+
+<h2>What we know</h2>
+<ul>
+<li>The dither table is the PS2's standard one. Read from the game's own GS dump on free09.</li>
+<li>R87 measured the loss on free09: 4.8 levels on every near ground patch.</li>
+<li>free09 is still too bright for another reason: the missing detail pass (B117, not built yet).</li>
+<li><b>sx24 gets worse with any copy:</b> its dirt already matches the original. A whole-frame loss makes it 3-4 levels too dark. So something on sx24 (unknown yet) already stands in for the loss.</li>
+</ul>
+
+<h2>The original, and the port today</h2>
+<div class="card">
+<div class="pair">
+<figure><img src="shots/g-orig-free09.jpg" alt="original free09 ground"><figcaption>free09 original</figcaption></figure>
+<figure><img src="shots/g-free09.jpg" alt="port free09 ground"><figcaption>free09 port today</figcaption></figure>
+<figure><img src="shots/g-orig-sx24.jpg" alt="original sx24 dirt"><figcaption>sx24 original</figcaption></figure>
+<figure><img src="shots/g-sx24.jpg" alt="port sx24 dirt"><figcaption>sx24 port today</figcaption></figure>
+</div>
+<p class="mut">Same poses as B107 and B94. Crops of the ground, left of the rider.</p>
+</div>
+
+<h2>Options</h2>
+
+<div class="card">
+<b>A. Copy the average loss only</b>
+<ul>
+<li>Take 4.8 levels off every pixel at the end of the frame. No grain.</li>
+<li>Files: <code>gpu/scale.rs</code> (the final stretch shader), <code>gpu/views.rs</code>, a switch in <code>gpu.rs</code>, <code>main/ride.rs</code>.</li>
+<li>Trade-off: tiny change and cheap. Right on average, but not the real look: no grain, no banding.</li>
+</ul>
+<div class="pair">
+<figure><img src="shots/g-free09.jpg" alt=""><figcaption>free09 before</figcaption></figure>
+<figure><img src="shots/g-free09.avg.jpg" alt=""><figcaption>free09 after A</figcaption></figure>
+<figure><img src="shots/g-sx24.jpg" alt=""><figcaption>sx24 before</figcaption></figure>
+<figure><img src="shots/g-sx24.avg.jpg" alt=""><figcaption>sx24 after A</figcaption></figure>
+</div>
+<a class="pick" href="https://omarchy-corsairai.beetal-ling.ts.net:8771/p/openmx/pick?id=K89&k=DS2aaRIUj8w0d25NV6-hMl2_&o=A" target="_blank">Pick A</a>
+<p class="link">https://omarchy-corsairai.beetal-ling.ts.net:8771/p/openmx/pick?id=K89&amp;k=DS2aaRIUj8w0d25NV6-hMl2_&amp;o=A</p>
+</div>
+
+<div class="card rec">
+<b>B. Copy the real dither and 5-bit colour</b><span class="tag">recommended</span>
+<ul>
+<li>At the end of the frame, add the game's 4x4 dither and cut each colour to 5 bits. One grain cell per PS2 pixel, so it looks the same at any window size.</li>
+<li>Done twice, as the original does: once for the plain copy, once for the display blend (B93b) read back.</li>
+<li>Files: same as A, plus a new test file <code>game-render/tests/frame16.rs</code>.</li>
+<li>Trade-off: the real look, grain and banding included. Still small: one more step in a shader that already runs. Grain can look odd in a big window.</li>
+</ul>
+<div class="pair three">
+<figure><img src="shots/z-orig.jpg" alt=""><figcaption>sky, original</figcaption></figure>
+<figure><img src="shots/z-free09.jpg" alt=""><figcaption>port today</figcaption></figure>
+<figure><img src="shots/z-free09.dither.jpg" alt=""><figcaption>after B</figcaption></figure>
+</div>
+<p class="mut">free09's sky, zoomed. The original's grain is there; B copies it.</p>
+<div class="pair">
+<figure><img src="shots/g-free09.jpg" alt=""><figcaption>free09 before</figcaption></figure>
+<figure><img src="shots/g-free09.dither.jpg" alt=""><figcaption>free09 after B</figcaption></figure>
+<figure><img src="shots/g-sx24.jpg" alt=""><figcaption>sx24 before</figcaption></figure>
+<figure><img src="shots/g-sx24.dither.jpg" alt=""><figcaption>sx24 after B</figcaption></figure>
+</div>
+<a class="pick" href="https://omarchy-corsairai.beetal-ling.ts.net:8771/p/openmx/pick?id=K89&k=DS2aaRIUj8w0d25NV6-hMl2_&o=B" target="_blank">Pick B</a>
+<p class="link">https://omarchy-corsairai.beetal-ling.ts.net:8771/p/openmx/pick?id=K89&amp;k=DS2aaRIUj8w0d25NV6-hMl2_&amp;o=B</p>
+</div>
+
+<div class="card">
+<b>C. Leave it</b>
+<ul>
+<li>No change. Keep the 8-bit frame.</li>
+<li>Files: none.</li>
+<li>Trade-off: sx24 stays right. free09 keeps a 4-5 level gap after the detail pass lands, and no screen has the grain.</li>
+</ul>
+<a class="pick" href="https://omarchy-corsairai.beetal-ling.ts.net:8771/p/openmx/pick?id=K89&k=DS2aaRIUj8w0d25NV6-hMl2_&o=C" target="_blank">Pick C</a>
+<p class="link">https://omarchy-corsairai.beetal-ling.ts.net:8771/p/openmx/pick?id=K89&amp;k=DS2aaRIUj8w0d25NV6-hMl2_&amp;o=C</p>
+</div>
+
+<h2>Gap to the original, in levels</h2>
+<div class="card tbl">
+<table>
+<tr><th>Patch (port − original)</th><th>today</th><th>A</th><th>B</th></tr>
+<tr><td>free09 near_l</td><td>+6.7</td><td class="g">+1.7</td><td class="g">+2.7</td></tr>
+<tr><td>free09 near_r</td><td>+19.0</td><td>+14.0</td><td>+15.0</td></tr>
+<tr><td>free09 mid_r</td><td>+9.7</td><td class="g">+4.7</td><td class="g">+5.7</td></tr>
+<tr><td>free09 mid_l</td><td>+1.7</td><td class="b">−3.3</td><td class="b">−2.3</td></tr>
+<tr><td>free09 bank_l</td><td>+7.3</td><td class="g">+2.3</td><td class="g">+3.3</td></tr>
+<tr><td><b>free09 mean size</b></td><td>8.9</td><td class="g">5.2</td><td class="g">5.8</td></tr>
+<tr><td>sx24 dirt, 5 patches, mean size</td><td>1.8</td><td class="b">3.2</td><td class="b">2.5</td></tr>
+</table>
+<p class="mut">Mean of red, green, blue. Mock-ups made on today's port shots (one dither pass; the real one does two, which R87 put at 4.8 levels). Script and numbers in <code>journal/2026-12-08-K89-16-bit-frame-concept</code>.</p>
+</div>
+
+<h2>Recommendation: B, after the detail pass</h2>
+<ul>
+<li>B is what the original really does, grain and all. It costs little more than A, and the port already copies the original's display blend the same way.</li>
+<li>Build it only after B117 (the detail pass). Before that, free09's gap is mostly the missing pass, not this.</li>
+<li>The build's first step: find why sx24's dirt already matches. Check sx24's screen is 16-bit too, then find the 4 levels the port has extra there, and fix that with B.</li>
+</ul>
+</main>
