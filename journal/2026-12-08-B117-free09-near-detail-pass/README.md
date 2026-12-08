@@ -1,0 +1,49 @@
+# B117: free09's near-ground detail pass. Found, not drawn yet.
+
+Result: fixed, as a research task. B117 was narrowed to finding the pass when the session ran out of context room. Drawing it is filed as B117a. reproduced: no (nothing was drawn, so no before/after shots).
+
+## Answer
+
+- The pass is one texture, drawn on the same triangles as the paint read.
+- The near/far split is at about 448 ft, as B113's LOD formula gives.
+- Still unknown: which disc file the texture is.
+- Next: identify the texture, then draw it (B117a).
+
+## What was found
+
+- Source: a GS dump of R87's slot 43 pose, `research/b117/passes.py`. Vertex world positions were put back through the paint camera.
+- The port's near ground is not a stand-in for this pass.
+  - In the splat path of `crates/game-render/src/gpu/ground_wgsl.rs` (end of `ground_wgsl`), near ground is paint times light map, then fog. Nothing else.
+  - So R87's 0.95-1.01 ground/paint factor comes from somewhere else. Not looked at.
+- Texture settings:
+  - TEX0 `0x2007a9a621313aa2`: TBP 15010, TBW 4, PSM T8, 256x256, CLUT CBP 15693.
+  - ALPHA `0x44`: (Cs-Cd)*As+Cd.
+  - TEX1 linear, K -100. Vertex colour 128.
+- Tiling:
+  - u = x/24 exactly. Each strip restarts its whole part; 144 = 6x24.
+  - v = z/24 + 0.064. The 0.064 (1.5 ft) matches a -1.6 ft bias seen in all inverted z positions. Grid vertices sit at z/9 frac -1.6 ft. So v = z/24 is likely right.
+  - One repeat per 24 ft: DetailMapTilingMultiplier 24.
+  - Open point: the port's `terrain.rs` `Pages::with_detail` uses spacing x multiplier = 216 ft for mod tracks. That differs. Check which one is meant.
+- Near/far rule, per 144-ft leaf (16 x 9 ft). Distance from eye to the leaf box's nearest point:
+  - Colour 128 (detail) leaves: max 439 ft.
+  - Colour 116 (DetailReplacementColor, no detail) leaves: min 459 ft.
+  - Clean split near 448 ft.
+  - 288-ft nodes do not split cleanly.
+  - Leaf centres split too (521 vs 551), with less margin.
+- Fog near the rider does not follow B113's formula (fit F ~ -0.1466 d + 279). Not needed for this pass.
+
+## Not found
+
+- Which disc file holds the 256x256 T8 texture.
+  - The VRAM spot is reused by other textures in the frame (streamed).
+  - Candidates: `free09_detail.pst`, or a layer texture.
+- How to find it: dump the upload at TBP 15010 and its CLUT from `gsdump.py`'s uploads. Compare mean alpha (0.0715 by the brief) and colours with the disc's `.pst` files.
+
+## Not verified
+
+- Before/after port shots: not taken. Nothing was drawn.
+- The texture's identity.
+- The 1.5 ft v offset.
+- The cause of R87's 0.95-1.01 factor.
+
+Next: identify the texture from the GS upload, then draw it on leaves nearer than 448 ft, and colour 116/128 beyond (B117a).
