@@ -28,7 +28,6 @@ Prefixes: `D` disc · `R` decompilation · `C` the frame and captures · `F` ari
 
 ### Critical: flaky tests and breakages, side by side with the work below
 
-- [ ] **B115** (follow-up, critical) CI: `pages.yml` on main is red (failure, run 47983009122 on 454a6ae8, 2026-12-08 03:59 UTC): failed linux. Make it green; the log's FAIL lines and last lines are in this task's long form, the rest is `gh run view 47983009122 --log-failed`. While this is open no other CI task is filed for `pages.yml`; other failing tests are named here. (filed 2026-12-07) https://github.com/FIZL0/openmx/actions/runs/47983009122
 ### Next: the buggy and monster truck fixes, side by side
 
 - [ ] **B121** iPhone (0.27.0): the buggy looks sunk into the ground. Seen on world_mxu, switched to the buggy from the pause on a bike ride from free07's start; the buggy was parked at 13239, 134.62, 16118 (log: .runner/uploads/20261208-004732-openmx-log.txt). Find whether the drawn body sits lower than its wheels/physics (model offset, suspension, ride height) or the car really rides below the ground, on the phone's settings (reduced model detail, coarse ground pieces past 1500 ft, render scale 0.75) and on desktop. Check: a headless buggy shot or test showing the wheels on the ground and the body above it, at the parked spot and after driving.

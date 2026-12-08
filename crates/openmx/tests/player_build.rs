@@ -1,7 +1,7 @@
 //! P262: the builds players download run the native sim (openmx's `native-sim`, F15), and the gate's do not.
 //! Player builds come out of tools/build.sh (Linux, the Steam Deck's, Windows), tools/web.sh (the page),
 //! tools/ios-ipa.sh (the iPhone app, the release's alone), tools/apk.sh (the Android app, P308), tools/macos-app.sh (the Mac app, the release's alone, P351), and .github/workflows/pages.yml (main's check builds, deployed
-//! nowhere since P392, which build Linux without build.sh); tools/release.sh runs the first three. Plain `cargo build`/`cargo run`, the ./kit check gate,
+//! nowhere since P392, which build Linux and Windows with build.sh too, B115); tools/release.sh runs the first three. Plain `cargo build`/`cargo run`, the ./kit check gate,
 //! ci.yml and `tools/web.sh --check` (the tests' page) stay exact.
 
 use std::path::{Path, PathBuf};
@@ -40,8 +40,8 @@ fn the_default_player_build_is_native_and_exact_sim_is_not() {
     assert!(build.contains("--target $t $features"), "the windows build drops the features");
 }
 
-/// The other player builds: the page, the iPhone app and pages.yml's Linux job, which builds without
-/// tools/build.sh. pages.yml's Windows job and the release go through build.sh with no --exact-sim.
+/// The other player builds: the page and the iPhone app. pages.yml's Linux and Windows jobs and the release go
+/// through build.sh with no --exact-sim.
 #[test]
 fn the_page_the_app_and_mains_builds_are_native() {
     let web = read("tools/web.sh");
@@ -69,7 +69,17 @@ fn the_page_the_app_and_mains_builds_are_native() {
     assert!(read("tools/build.sh").contains("openmx-macos-arm64.dmg ${exact:+--exact-sim} ;;"), "build.sh macos drops --exact-sim");
 
     let pages = read(".github/workflows/pages.yml");
-    assert!(pages.contains("cargo build --locked --release -p openmx --bin openmx $(bash tools/build.sh features)"), "pages.yml's Linux build is not build.sh's");
+    assert!(pages.contains("tools/build.sh linux\n"), "pages.yml's Linux build is not build.sh's default");
+    // B115: no job `container:` (GitHub pulls it before any step, three tries in seconds, and Valve's registry goes
+    // down for hours); tools/sniper-image.sh retries and falls back to repo.steampowered.com, and build.sh linux runs it
+    assert!(!pages.lines().any(|l| l.trim_start().starts_with("container:")),"pages.yml's Linux job pulls its image as a job container again");
+    assert!(pages.contains("run: tools/sniper-image.sh\n"), "pages.yml's Linux job does not get the sniper image itself");
+    let build = read("tools/build.sh");
+    let linux = &build[build.find("\nlinux() {").expect("build.sh has linux()")..];
+    let get = linux.find("tools/sniper-image.sh").expect("build.sh linux does not run tools/sniper-image.sh");
+    assert!(get < linux.find("docker run").expect("build.sh linux has a docker run"), "build.sh linux gets the image after it runs it");
+    let image = read("tools/sniper-image.sh");
+    assert!(image.contains("repo.steampowered.com") && image.contains("sha256sum -c"), "tools/sniper-image.sh has no checked fallback");
     assert!(pages.contains("tools/build.sh windows\n"), "pages.yml's Windows build is not build.sh's default");
     assert!(pages.contains("tools/web.sh\n"), "pages.yml's page is not web.sh's default");
     assert!(!pages.contains("--exact-sim"), "a pages.yml build asks for the exact sim");
