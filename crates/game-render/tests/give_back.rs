@@ -250,3 +250,81 @@ fn many_models_given_back_come_back_over_frames() {
     let differ = before.iter().zip(&after).filter(|(a, b)| a != b).count();
     assert_eq!(differ, 0, "{differ} bytes differ once all are back");
 }
+
+/// B120: an animated material given back with the rest (the iPhone locked mid-ride) leaves no
+/// frames behind to play: the texture clock runs on without a panic, and once the materials come
+/// back the animation plays again.
+#[test]
+fn an_animated_material_given_back_plays_again_when_it_comes_back() {
+    let mut gpu = match Renderer::headless() {
+        Ok(g) => g,
+        Err(why) => {
+            println!("SKIPPED: {why}");
+            return;
+        }
+    };
+    let assets = crowd();
+    let crowd_model = CROWD_MODEL.to_string();
+    let names = [&crowd_model];
+    gpu.upload_models(&assets, &names);
+    assert_eq!(gpu.animated_materials(), 1, "the crowd's material plays its frames");
+
+    gpu.give_back_models();
+    assert_eq!(gpu.uploaded(), (0, 0, 0), "nothing left on the GPU");
+    // The clock runs on to another frame with the materials gone (it panicked here on the phone:
+    // texture_frames.rs index out of bounds, len 0).
+    for k in 1..8 {
+        gpu.set_texture_clock(k as f32 / 15.0);
+    }
+    assert_eq!(gpu.animated_materials(), 0, "the given-back crowd's frames are still kept to play");
+
+    gpu.upload_models(&assets, &names);
+    assert_eq!(gpu.animated_materials(), 1, "the crowd's material does not play again once back");
+    for k in 8..16 {
+        gpu.set_texture_clock(k as f32 / 15.0);
+    }
+}
+
+const CROWD_MODEL: &str = "crowd";
+
+/// A crowd of three frames on a wall, as a supercross stand's `.atm` brings one (B87).
+fn crowd() -> Assets {
+    use game_render::disc::Res;
+    use game_render::world::{read_member, read_member_whole};
+    const PSM: &str = "[ShaderPass_1]\nTextureMap_1 = seats_red\nTextureAnimation = unique\nNumAnimators = 1\n\
+                       [ShaderPass_1_Animator_1]\nAlgorithm = TextureFrame\nanimatedMapFramesPerSecond = 15\n\
+                       animatedMapReverseLoopOnEnd = 1\nanimatedMapLoopOnEndToFrame = 0\n";
+    // A 1x1 four-bit `.pst` of one colour each (PS2 alpha, 0x80 opaque), three to an `.atm`.
+    let one_texel = |rgba: [u8; 4]| {
+        let mut d = vec![0u8; 92 + 1];
+        d[0..4].copy_from_slice(&0x0002_0002u32.to_le_bytes());
+        d[4..8].copy_from_slice(&0x2eu32.to_le_bytes());
+        d[8..12].copy_from_slice(&rgba);
+        for (at, v) in [(72, 1u32), (76, 1), (80, 1), (84, 1)] {
+            d[at..at + 4].copy_from_slice(&v.to_le_bytes());
+        }
+        d
+    };
+    let colours = [[255, 0, 0, 0x80], [0, 255, 0, 0x80], [0, 0, 255, 0x80]];
+    let mut atm = vec![];
+    for v in [1u32, colours.len() as u32, 0] {
+        atm.extend_from_slice(&v.to_le_bytes());
+    }
+    for c in colours {
+        atm.extend(one_texel(c));
+    }
+    let archives = [Res::files(vec![("tex/seats_red.psm".into(), PSM.as_bytes().to_vec()), ("tex/seats_red.atm".into(), atm)]).unwrap()];
+    let mut assets = Assets::default();
+    let (t, surface) = assets.resolve_whole_first(
+        &|f: &str| read_member_whole(&archives, 0, f),
+        &|f: &str| read_member(&archives, 0, f),
+        "seats_red",
+    );
+    let t = t.expect("the crowd's texture");
+    assert_eq!(assets.animation(t).expect("three frames").frames.len(), 3);
+    let mut model = wall(20.0, t);
+    model.model.materials = vec!["seats_red".into()];
+    model.surfaces = vec![surface];
+    assets.models.insert(CROWD_MODEL.into(), model);
+    assets
+}
