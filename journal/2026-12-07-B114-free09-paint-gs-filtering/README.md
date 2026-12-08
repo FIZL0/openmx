@@ -125,3 +125,15 @@ Result: fixed on both whole-target checks (fit.py 1.007-1.010 on R86's target, s
 - Only free09 was measured. The light map is the same on all 176 tiles, so the change should apply to every track.
 
 Next: B119 (near_r and the near/far gradient), B116 (the GPU's disc mip levels), R87 (split.py, not on main yet), and K89 (the 16-bit frame, still open).
+
+## Reopened 2026-12-08 (after B98 landed)
+
+- B114's work landed on main in merge 7093498d9 (commit 10d0025f4). Its done left the line at [~] for Needs you (missing: no new PCSX2 screen shot; GPU uses a mean filter loss per pass).
+- The runner reopened it when B98 landed (commit 976cd99fa). No new work was asked.
+- Checked after C49's split of gpu.rs: the paint passes still subtract `Splat::filter_loss` and the light map's loss (now in crates/game-render/src/gpu/ground_wgsl.rs, lines ~59-61, ~106, ~401-403).
+- The `d.a * 255.0 * 0.5 / 128.0` left in ground_wgsl.rs (lines 342, 549) is the paged ground's detail map, not the splat paint passes B114 changed. Left as it is.
+- No code change in this session. Follow-ups stay B116 and B119.
+
+**Not verified** (this session)
+
+No new fit.py or split.py run; the code those numbers came from is unchanged on main, only moved by C49.
