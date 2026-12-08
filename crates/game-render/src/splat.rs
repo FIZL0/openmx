@@ -7,7 +7,7 @@
 //! passes are a little program, and `free09`'s reads:
 //!
 //! ```text
-//! 1  Free09_Grass       no blend                    tiled, 100 ft a repeat, turned 30 degrees
+//! 1  Free09_Grass       no blend                    tiled, 100 ft a repeat, turned 30 (radians)
 //! 2  Free09_Sand_Mask   (0 - 0) * As + Cd           colour kept, the mask's alpha into the frame's
 //! 3  Free09_Sand        (Cs - Cd) * Ad + Cd         sand over grass by that alpha
 //! 4  Free09_Rock_Mask, 5 Free09_Rock, 6 Free09_Dirt_Mask, 7 Free09_Dirt   the same again, twice
@@ -50,8 +50,11 @@
 //! texture's mean loss instead ([`Splat::filter_loss`], [`Shadow::filter_loss`]).
 //!
 //! None of this is 1:1: the paint camera's pitch and field of view are fits to live readings; the
-//! target is a blur here, not a picture drawn and then read; the direction the `Angle` turns is
-//! chosen by eye; and the mesh's ground-fog parameters are not modelled. Each pass does drop its
+//! target is a blur here, not a picture drawn and then read; and the mesh's ground-fog parameters
+//! are not modelled. The layers' turn is the original's to the digit: fitted from the paint
+//! strips' corners in a GS dump of free09 (B119), `Angle` is radians, and the port's
+//! `u = (x cos + z sin) UScale`, `v = (z cos - x sin) VScale` gives the original's coordinates.
+//! What is left is a fixed shift of about 4 feet in that one frame, not modelled. Each pass does drop its
 //! fraction as the GS's integer maths does ([`gs_round`], B113).
 //!
 //! What the original does when the ground reads the target back (B113, read from
@@ -73,7 +76,8 @@ pub struct Pass {
     pub texture: usize,
     /// Texture coordinates per foot, `UScale` and `VScale`, after turning the ground by `angle`.
     pub scale: [f32; 2],
-    /// The `UVAnimation`'s `Angle`, in radians.
+    /// The `UVAnimation`'s `Angle`, which the original takes as radians (B119): free09's 30 turns
+    /// its grass by 30 radians, −81° and some.
     pub angle: f32,
     /// `ShaderRGBA`, with 128 meaning "unchanged" as the GS has it.
     pub rgba: [f32; 4],
@@ -491,7 +495,10 @@ impl Splat {
                 let uv = a.get("Algorithm").is_some_and(|v| v.trim().eq_ignore_ascii_case("UVAnimation"));
                 if mine && uv {
                     scale = [a.number("UScale").unwrap_or(1.0), a.number("VScale").unwrap_or(1.0)];
-                    angle = a.number("Angle").unwrap_or(0.0).to_radians();
+                    // Radians, though the files write 30 and 45 as if degrees (B119): the PC
+                    // build's ShaderPassUvAnimator (0x4c8470) keeps `angle` as read and hands it
+                    // to sin and cos, and free09's paint strips in a GS dump turn by just that.
+                    angle = a.number("Angle").unwrap_or(0.0);
                 }
             }
             let rgba = match s.numbers("ShaderRGBA") {
@@ -881,7 +888,7 @@ mod tests {
         assert_eq!(s.passes.len(), 4);
         assert_eq!(s.passes[0].blend, None);
         assert_eq!(s.passes[0].scale, [-0.01, 0.01]);
-        assert!((s.passes[0].angle - 30f32.to_radians()).abs() < 1e-6);
+        assert_eq!(s.passes[0].angle, 30.0, "the Angle is read as radians, as the original does (B119)");
         assert_eq!(s.passes[1].blend, Some([2, 2, 0, 1]));
         assert_eq!(s.passes[3].rgba[3], 255.0);
     }

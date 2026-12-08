@@ -1,0 +1,55 @@
+== port_target_before.raw
+rows  96..224: ratio [1.014 1.016 1.016] corr 0.87 fine corr 0.30
+rows 224..352: ratio [1.024 1.023 1.021] corr 0.85 fine corr 0.28
+rows 352..480: ratio [1.004 1.007 1.01 ] corr 0.86 fine corr 0.31
+rows 480..608: ratio [0.953 0.954 0.942] corr 0.89 fine corr -0.00
+rows 608..736: ratio [0.975 0.974 0.968] corr 0.81 fine corr -0.01
+rows 736..830: ratio [0.964 0.967 0.969] corr 0.27 fine corr 0.00
+near_r: ratio [1.117 1.125 1.169]
+near_l: ratio [1.036 1.038 1.037]
+mid_r: ratio [0.978 0.974 1.006]
+32x32 block ratio spread (std): 0.101
+== port_target_after.raw
+rows  96..224: ratio [1.014 1.015 1.015] corr 0.93 fine corr 0.42
+rows 224..352: ratio [1.029 1.03  1.029] corr 0.94 fine corr 0.38
+rows 352..480: ratio [1.022 1.023 1.024] corr 0.96 fine corr 0.44
+rows 480..608: ratio [0.973 0.973 0.972] corr 0.94 fine corr 0.20
+rows 608..736: ratio [0.974 0.974 0.978] corr 0.88 fine corr 0.20
+rows 736..830: ratio [0.993 0.994 1.   ] corr 0.66 fine corr 0.10
+near_r: ratio [1.012 1.014 1.033]
+near_l: ratio [0.953 0.951 0.967]
+mid_r: ratio [1.017 1.017 1.028]
+32x32 block ratio spread (std): 0.055
+== port_target_flip.raw
+rows  96..224: ratio [1.012 1.014 1.016] corr 0.88 fine corr 0.28
+rows 224..352: ratio [1.019 1.019 1.017] corr 0.85 fine corr 0.28
+rows 352..480: ratio [1.007 1.009 1.006] corr 0.89 fine corr 0.33
+rows 480..608: ratio [0.934 0.935 0.932] corr 0.90 fine corr 0.06
+rows 608..736: ratio [0.954 0.957 0.961] corr 0.78 fine corr 0.02
+rows 736..830: ratio [0.974 0.972 0.965] corr 0.14 fine corr 0.01
+near_r: ratio [1.077 1.073 1.114]
+near_l: ratio [1.063 1.071 1.084]
+mid_r: ratio [1.057 1.063 1.086]
+32x32 block ratio spread (std): 0.095
+== port_target_shift.raw
+rows  96..224: ratio [1.014 1.016 1.016] corr 0.91 fine corr 0.29
+rows 224..352: ratio [1.029 1.031 1.029] corr 0.90 fine corr 0.11
+rows 352..480: ratio [1.021 1.021 1.02 ] corr 0.92 fine corr -0.05
+rows 480..608: ratio [0.982 0.981 0.981] corr 0.94 fine corr -0.02
+rows 608..736: ratio [0.978 0.978 0.979] corr 0.87 fine corr -0.08
+rows 736..830: ratio [0.99 0.99 0.99] corr 0.59 fine corr -0.11
+near_r: ratio [0.963 0.966 0.98 ]
+near_l: ratio [0.954 0.955 0.955]
+mid_r: ratio [0.977 0.979 0.99 ]
+32x32 block ratio spread (std): 0.048
+== port_target_shiftneg.raw
+rows  96..224: ratio [1.014 1.015 1.014] corr 0.89 fine corr 0.23
+rows 224..352: ratio [1.028 1.03  1.029] corr 0.88 fine corr 0.02
+rows 352..480: ratio [1.019 1.021 1.024] corr 0.90 fine corr -0.12
+rows 480..608: ratio [0.966 0.966 0.965] corr 0.91 fine corr -0.04
+rows 608..736: ratio [0.972 0.973 0.982] corr 0.82 fine corr -0.01
+rows 736..830: ratio [0.999 1.001 1.013] corr 0.37 fine corr 0.09
+near_r: ratio [1.052 1.048 1.089]
+near_l: ratio [0.958 0.953 0.986]
+mid_r: ratio [1.066 1.068 1.09 ]
+32x32 block ratio spread (std): 0.075
