@@ -180,11 +180,13 @@ impl PagedPaint {
 }
 
 /// A paint layer as the ground's shader reads it (B114, [`Splat::gs_layer`]): the GS's own alpha,
-/// with [`mips`]' levels. Not yet the disc's own levels, as the CPU's paint reads: uploaded as
-/// [`SOLID_MIPS`] they lifted free06's GPU paint against its CPU paint by about 6% where its road
-/// lies (`ground_meshes`), which is not understood yet (B116).
+/// with the disc's own levels and plain box halvings past them, the chain the CPU's paint reads
+/// (B116). They lift free06's GPU paint about 6% at its road against box levels, and that is right:
+/// the GPU reads the layers some levels down, and only the CPU's full-size paint, which
+/// `ground_meshes` once measured against, matched the box levels there.
 pub(super) fn upload_splat_layer(device: &wgpu::Device, queue: &wgpu::Queue, paint: &Splat, i: usize) -> wgpu::TextureView {
-    upload_mips(device, queue, &Mips::of(&paint.gs_layer(i).0, 0))
+    let (t, levels) = paint.gs_layer(i);
+    upload_mips(device, queue, &Mips::of_levels(&t, SOLID_MIPS, Some(&levels)))
 }
 
 /// A ground's pages as one array (mip-mapped), the page each leaf takes as an image a texel a leaf
@@ -262,6 +264,29 @@ pub(super) fn upload_array(device: &wgpu::Device, queue: &wgpu::Queue, label: &s
 pub(super) fn upload_array_shaped(device: &wgpu::Device, queue: &wgpu::Queue, label: &str, layers: &[&Texture], shape: ArrayShape) -> wgpu::TextureView {
     let blank = Texture { width: 1, height: 1, rgba: vec![0; 4] };
     let first = layers.first().copied().unwrap_or(&blank);
+    upload_array_of(device, queue, label, shape, |layer, size| page_layer_mips(layers.get(layer).copied().unwrap_or(first), size))
+}
+
+/// A world's disc maps' splat layers as one array (MD35), each with the disc's own mip levels, as
+/// the CPU's paint reads them (B116, [`splat_layer_mips`]): `layers` as [`world_splat_gs_layers`]
+/// gives them.
+pub(super) fn upload_splat_array(device: &wgpu::Device, queue: &wgpu::Queue, label: &str, layers: &[(Texture, Vec<Texture>)]) -> wgpu::TextureView {
+    let shape = array_shape(&layers.iter().map(|l| &l.0).collect::<Vec<_>>());
+    upload_array_of(device, queue, label, shape, |layer, size| {
+        let (t, levels) = &layers[layer.min(layers.len() - 1)];
+        splat_layer_mips(t, levels, size)
+    })
+}
+
+/// An array texture of `shape`, layer `k`'s mip levels `levels(k, (width, height))`, each layer past
+/// the used ones a copy of one.
+fn upload_array_of(
+    device: &wgpu::Device,
+    queue: &wgpu::Queue,
+    label: &str,
+    shape: ArrayShape,
+    layer_levels: impl Fn(usize, (u32, u32)) -> Vec<(u32, u32, Vec<u8>)>,
+) -> wgpu::TextureView {
     let ArrayShape { width: w, height: h, layers: count, mips: levels } = shape;
     let texture = device.create_texture(&wgpu::TextureDescriptor {
         label: Some(label),
@@ -274,8 +299,7 @@ pub(super) fn upload_array_shaped(device: &wgpu::Device, queue: &wgpu::Queue, la
         view_formats: &[],
     });
     for layer in 0..count as usize {
-        let t = layers.get(layer).copied().unwrap_or(first);
-        for (level, (lw, lh, px)) in page_layer_mips(t, (w, h)).iter().enumerate().take(levels as usize) {
+        for (level, (lw, lh, px)) in layer_levels(layer, (w, h)).iter().enumerate().take(levels as usize) {
             write_layer(queue, &texture, level as u32, layer as u32, (*lw, *lh), 4, px);
         }
     }
@@ -371,6 +395,17 @@ pub(super) fn world_splat_layers<'a>(w: &'a WorldPaint, packed: &[Option<Packed>
         })
         .collect();
     (layers, firsts)
+}
+
+/// [`world_splat_layers`] as the GPU uploads them (B116): each [`Splat::gs_layer`], the GS's own
+/// alpha and the disc's own smaller levels, in the same order.
+pub fn world_splat_gs_layers(w: &WorldPaint, packed: &[Option<Packed>]) -> Vec<(Texture, Vec<Texture>)> {
+    w.tiles
+        .iter()
+        .zip(packed)
+        .filter_map(|(t, at)| t.sharp().filter(|_| at.is_some()))
+        .flat_map(|sharp| (0..sharp.splat.textures.len()).map(|i| sharp.splat.gs_layer(i)))
+        .collect()
 }
 
 /// The maps of a world whose roads and ruts [`world_meshes`] joins (V115): each packed disc map with
@@ -526,11 +561,9 @@ pub(super) fn upload_world_paged(device: &wgpu::Device, queue: &wgpu::Queue, w: 
     let placed: Vec<(&Pages, Packed)> = w.tiles.iter().zip(packed).filter_map(|(t, p)| Some((t.pages.as_ref()?, (*p)?))).collect();
     let details: Vec<&Texture> = placed.iter().filter_map(|(p, _)| p.detail.as_ref()).collect();
     let details = upload_array_shaped(device, queue, "world ground detail", &details, world_detail_shape(array_shape(&details)));
-    let (splats, _) = world_splat_layers(w, packed);
-    // B114: the GS's own alpha, as `splat_passes_wgsl` reads it.
-    let splats: Vec<Texture> = splats.into_iter().map(crate::splat::gs_texture).collect();
-    let splats: Vec<&Texture> = splats.iter().collect();
-    let splats = (!splats.is_empty()).then(|| upload_array(device, queue, "world splat layers", &splats));
+    // B114: the GS's own alpha, as `splat_passes_wgsl` reads it; B116: and the disc's own levels.
+    let splats = world_splat_gs_layers(w, packed);
+    let splats = (!splats.is_empty()).then(|| upload_splat_array(device, queue, "world splat layers", &splats));
     // The far atlas.
     let cols = far_atlas_cols(w) as usize;
     let side = cols * crate::terrain::FAR_PAGE;
