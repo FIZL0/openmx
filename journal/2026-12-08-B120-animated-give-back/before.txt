@@ -1,0 +1,4 @@
+thread 'an_animated_material_given_back_plays_again_when_it_comes_back' (50279) panicked at crates/game-render/src/gpu/texture_frames.rs:32:40:
+index out of bounds: the len is 0 but the index is 0
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+

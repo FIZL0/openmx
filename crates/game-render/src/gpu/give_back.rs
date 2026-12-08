@@ -10,6 +10,8 @@ impl Renderer {
         self.model_ids.clear();
         self.materials.clear();
         self.material_ids.clear();
+        // The last ride's animated materials too (B120), as with a give-back.
+        self.animated.clear();
         self.textures.clear();
         self.statics.truncate(1);
         self.statics_written = 0;
@@ -38,6 +40,9 @@ impl Renderer {
         self.model_ids.clear();
         self.materials.clear();
         self.material_ids.clear();
+        // Animated materials go with the rest (B120): their ids name materials no longer held. Each
+        // is animated again when its material is made again.
+        self.animated.clear();
         self.textures.clear();
         self.statics.truncate(1);
         self.statics_written = 0;
