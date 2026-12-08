@@ -1,1 +1,11 @@
 <!-- What's new since the last release, for players, in plain English: one "- " line per change. tools/release.sh puts this in the release and empties it. -->
+- Ground textures look as sharp at a distance as on the PS2: models now use the disc's own smaller texture levels, picked by distance as the PS2 does.
+- The ground on the nationals tracks is now as bright as on the PS2, and the software renderer draws stadium and nationals dirt as the GPU does.
+- The supercross seat rows now match the original's brightness.
+- The dirt bike's rear tire spray now comes from behind the tire when riding straight, not off to one side.
+- Parked cars now knock over and wake props they drive into, in a car's or a plane's world and in split screen, as in the original.
+- Sleeping parked cars still settle on their tires when another car or two planes are in the world.
+- In split screen, cars handle as the original's split-screen cars do.
+- After too long off the track in a race you are put back facing along the course, where the original puts you, not at the nearest point on the path.
+- A fallen rider's limbs now come to rest as in the original.
+- The golf cart's driver sits on the seat with hands on the wheel, and holds on from the first moment.
