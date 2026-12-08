@@ -62,3 +62,15 @@ Next: identify the texture from the GS upload, then draw it on leaves nearer tha
 ### Not verified (B122)
 
 - The GS dump's numbers (TEX0, tiling, the 448 ft split): not re-run. The dump is not in this worktree and the task was to land the findings.
+
+## B117 closed (2026-12-08)
+
+- B117's plan line said it can close once B117b is queued.
+- B117b is queued and already landed on main (commits 4153d8fed, 442f7c2d6, 1cc1ae0d5; merged as 7243ccc08).
+- free09's near ground gets the detail map within 448 ft. Far ground uses 116/128.
+- This session changed no code. The before/after check belongs to B117b.
+- reproduced: no (this session drew nothing; see B117b's journal for the shots).
+
+### Not verified
+
+- B117b's shots were not re-taken here. That check is B117b's.
