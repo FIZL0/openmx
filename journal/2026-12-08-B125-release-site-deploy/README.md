@@ -48,8 +48,10 @@
 - The first `deploy-pages` step is `continue-on-error`.
 - If it failed, sleep 30 s, then run `deploy-pages` a second time in the same attempt (step id `deployment_retry`).
 - The environment URL takes whichever step's `page_url` is set.
-- A retry in the same attempt avoids the "Multiple artifacts" trap that a re-run hits.
-- Gate: `crates/openmx/tests/player_build.rs` now asserts that `pages.yml` has two `deploy-pages` steps and the retry condition.
+- The upload is named `github-pages-<run attempt>`, and both deploy steps ask for that name.
+  A manual re-run then finds only its own upload, not the failed attempt's ("Multiple artifacts"), so no artifact deleting by hand.
+  (Added after the spec review pointed out the retry alone left re-runs broken.)
+- Gate: `crates/openmx/tests/player_build.rs` now asserts that `pages.yml` has two `deploy-pages` steps, `continue-on-error`, the retry condition, and the per-attempt name in all three places.
 - `cargo test -p openmx --test player_build`: 3 passed.
 
 ## After
@@ -59,6 +61,7 @@
 
 ## Not verified
 
-- The retry path has not run on GitHub. It only runs when a release's first deploy fails.
+- The new workflow has not run on GitHub at all: the site job only runs on a published release, so the next release (0.30.0) is its first run. The per-attempt name uses the `name` / `artifact_name` inputs both pinned actions already have (seen in the run log).
+- The retry path only runs when a release's first deploy fails.
 - Forcing a failure would need a fake release.
 - No actionlint on this machine. The YAML was parsed with Python's `yaml`, and the step ids were checked.

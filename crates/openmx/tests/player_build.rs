@@ -88,9 +88,13 @@ fn the_page_the_app_and_mains_builds_are_native() {
     assert!(pages.contains("actions/deploy-pages@") && pages.contains("github.event_name == 'release'"), "pages.yml no longer deploys the site");
     // B125: v0.29.0's site deploy found no upload half a second after it (GitHub's artifact list lags): try twice
     assert!(
-        pages.matches("actions/deploy-pages@").count() == 2 && pages.contains("steps.deployment.outcome == 'failure'"),
+        pages.matches("actions/deploy-pages@").count() == 2
+            && pages.contains("continue-on-error: true")
+            && pages.contains("steps.deployment.outcome == 'failure'"),
         "pages.yml's site deploy no longer tries again when the first try fails"
     );
+    // and a re-run's deploy finds only its own attempt's upload
+    assert_eq!(pages.matches("github-pages-${{ github.run_attempt }}").count(), 3, "pages.yml's site upload is not named per attempt");
 
     let release = read("tools/release.sh");
     assert!(release.contains("tools/build.sh all\n") && release.contains("tools/web.sh\n"), "the release does not take the default builds");
