@@ -88,7 +88,7 @@ jobs:
       id-token: write
     environment:
       name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
+      url: ${{ steps.deployment.outputs.page_url || steps.deployment_retry.outputs.page_url }}
     steps:
       - env:
           GH_TOKEN: ${{ github.token }}
@@ -96,5 +96,14 @@ jobs:
       - uses: actions/upload-pages-artifact@56afc609e74202658d3ffba0e8f6dda462b719fa  # v3.0.1
         with:
           path: web
+      # B125: v0.29.0's deploy found "0 artifacts" half a second after the upload (GitHub's artifact list lags);
+      # a re-run then finds the old attempt's upload too and fails on "Multiple artifacts". So try once more in this
+      # same attempt, after the list has caught up, instead of failing the release's website.
       - id: deployment
+        continue-on-error: true
+        uses: actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e  # v4.0.5
+      - if: ${{ steps.deployment.outcome == 'failure' }}
+        run: sleep 30
+      - id: deployment_retry
+        if: ${{ steps.deployment.outcome == 'failure' }}
         uses: actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e  # v4.0.5

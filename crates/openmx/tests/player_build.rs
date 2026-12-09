@@ -86,6 +86,11 @@ fn the_page_the_app_and_mains_builds_are_native() {
     // P392: no beta: nothing on main's pushes is deployed, and openmx.dev still gets each published release
     assert!(!pages.contains("beta.") && !pages.contains("/dispatches"), "pages.yml still deploys the beta site");
     assert!(pages.contains("actions/deploy-pages@") && pages.contains("github.event_name == 'release'"), "pages.yml no longer deploys the site");
+    // B125: v0.29.0's site deploy found no upload half a second after it (GitHub's artifact list lags): try twice
+    assert!(
+        pages.matches("actions/deploy-pages@").count() == 2 && pages.contains("steps.deployment.outcome == 'failure'"),
+        "pages.yml's site deploy no longer tries again when the first try fails"
+    );
 
     let release = read("tools/release.sh");
     assert!(release.contains("tools/build.sh all\n") && release.contains("tools/web.sh\n"), "the release does not take the default builds");
