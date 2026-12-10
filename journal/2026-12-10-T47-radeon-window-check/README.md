@@ -37,9 +37,9 @@ Release build of `main` 580674735.
 - B137 fixed, headless: 4.96 / 3.07 / 11.47
 - B137 before the fix: 4.47 / 3.05 / 10.26
 
-- The Radeon shot sits with the fixed shots, above the blurry one on road and rider.
-- The rider is at a slightly different spot and pose, so small gaps are not meaningful.
-- By eye (2x crop of the rider): crisp edges, readable "Baumsteiger", no double image.
+- The numbers do not settle it either way: the road is with the fixed shots, the rider halfway between, the whole frame near the blurry one.
+- The rider is at a slightly different spot and pose, so these small gaps are not meaningful.
+- The evidence is the shot itself. By eye (2x crop of the rider): crisp edges, readable "Baumsteiger", sharp road lines, no double image.
 
 ## Files
 
