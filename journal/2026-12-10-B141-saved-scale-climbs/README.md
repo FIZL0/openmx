@@ -41,11 +41,11 @@ Cause: the ladder's top was the saved fixed scale. A phone that Auto had stepped
 - The monitor was off, and windows on it ran at 1 fps, so the ride ran on a Hyprland headless output (`hyprctl output create headless B141`, focused, removed after; DP-3 focused again).
 - Command: `openmx --menu --screen pause --size 960x540 --seconds 45`, run from a scratch folder target/b141-live.
 - Settings: the phone's saved settings (research/b78/phone-settings.txt, without its track line). free06 ridden.
-- Before (fix reverted for the build), in before.log:
+- Before (fix reverted for the build), in before.txt:
   - `render scale: 0.5`
   - `auto graphics: 60 fps holds at Custom (... scale 50 ...)`
   - no `render scale: ... (auto)` line all ride. Same as the phone's log.
-- After, in after.log:
+- After, in after.txt:
   - same start
   - `render scale: 1 (auto)` right after the timing holds
   - 59.9 fps held
