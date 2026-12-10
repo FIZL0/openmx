@@ -400,6 +400,26 @@ def compositor_gtt_mib() -> dict[str, float]:
     return out
 
 
+def _die_with_parent():
+    """A preexec_fn that has the kernel SIGTERM the child when the process that started it dies, or None.
+
+    T45: `timeout` killed a `./kit display` gate and its weston + Xwayland ran on for ever (their own session,
+    so no process-group kill reaches them). Linux only; the parent must stay in the thread that started them."""
+    if not LINUX:
+        return None
+    try:
+        import ctypes
+        import signal
+        libc = ctypes.CDLL(None, use_errno=True)
+    except OSError:
+        return None
+
+    def tie() -> None:
+        libc.prctl(1, signal.SIGTERM, 0, 0, 0)  # PR_SET_PDEATHSIG
+
+    return tie
+
+
 class PrivateDisplay:
     """A headless weston with a rootful Xwayland in it: test windows land here, not on the desktop.
 
@@ -436,13 +456,15 @@ class PrivateDisplay:
             self.why = 'weston or Xwayland is not installed (pacman -S weston xorg-xwayland)'
             return {}
         w, h = self.size.split('x')
-        bare = {k: v for k, v in os.environ.items() if k not in ('DISPLAY', 'WAYLAND_DISPLAY', 'WAYLAND_SOCKET')}
+        tie = _die_with_parent()
+        bare ={k: v for k, v in os.environ.items() if k not in ('DISPLAY', 'WAYLAND_DISPLAY', 'WAYLAND_SOCKET')}
         logf = open(self.log, 'wb')
         # --idle-time=0: an idle headless output stops repainting, and then no window's frame ever comes back
         self.procs.append(subprocess.Popen(
             [weston, '--backend=headless', '--renderer=gl', '--shell=kiosk', f'--socket={self.name}',
              f'--width={w}', f'--height={h}', '--idle-time=0'],
-            env=bare, stdin=subprocess.DEVNULL, stdout=logf, stderr=subprocess.STDOUT, start_new_session=True))
+            env=bare, stdin=subprocess.DEVNULL, stdout=logf, stderr=subprocess.STDOUT, start_new_session=True,
+            preexec_fn=tie))
         sock = runtime_dir() / self.name
         deadline = time.monotonic() + 15
         while not sock.exists():
@@ -468,7 +490,7 @@ class PrivateDisplay:
             x = subprocess.Popen(
                 ['Xwayland', f':{n}', '-geometry', self.size, '-noreset', '-nolisten', 'tcp'],
                 env={**bare, 'WAYLAND_DISPLAY': self.name}, stdin=subprocess.DEVNULL, stdout=logf,
-                stderr=subprocess.STDOUT, start_new_session=True)
+                stderr=subprocess.STDOUT, start_new_session=True, preexec_fn=tie)
             self.procs.append(x)
             while not Path(f'/tmp/.X11-unix/X{n}').exists() and x.poll() is None and time.monotonic() < deadline:
                 time.sleep(0.05)
@@ -527,6 +549,12 @@ def cmd_display(argv: list[str]) -> int:
     if not argv or argv[0] in ('-h', '--help'):
         print(cmd_display.__doc__.split('\n\n')[0].strip(), file=sys.stderr)
         return 0 if argv else 2
+    import signal
+
+    def stop(signum, _frame):  # a killed gate: subprocess.run kills the command, the block ends the display
+        raise SystemExit(128 + signum)
+
+    signal.signal(signal.SIGTERM, stop)
     shown = PrivateDisplay(size)
     with shown as env:
         if not env:

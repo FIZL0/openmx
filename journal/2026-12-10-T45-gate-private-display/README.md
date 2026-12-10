@@ -22,8 +22,19 @@
 - `runner.toml`: `[run] test = "./kit display cargo test"`. Arguments the runner appends pass straight through.
 - `tests/test_kit_display.py`: new self-test.
   - Run: `python3 tests/test_kit_display.py`.
-  - Result: 8 ok, 0 failed (after the spec review added: `--size` with no command prints usage).
+  - Result: 10 ok, 0 failed (with the spec review's `--size` case and the two kill cases below).
   - Covers: exit code passes back, args pass through with or without a leading `--`, missing command gives 127, weston off PATH runs the command with its env and says why, weston on gives a private display `:200+` with no `WAYLAND_DISPLAY`, and the display is gone after.
+
+## The first `done` was cut off, and left the display running
+
+- The first `done` ran under my own `timeout 3500`. The gate was still going after 58 min, and the timeout killed it.
+  - Not a hang: the other slots' plain `cargo test` gates (T41, T43) were at 40-50 min at the same moment.
+- The kill left that gate's weston and Xwayland `:200` running: they run in their own session, so no group kill reaches them. I stopped both by pid.
+- Fix, in `ps2kit/platform_.py`:
+  - `PrivateDisplay` starts weston and Xwayland with a parent-death signal (`prctl PR_SET_PDEATHSIG`, SIGTERM). If the process that started them dies, even by SIGKILL, the kernel stops them. `./kit check` gets this too.
+  - `./kit display` turns SIGTERM into a clean exit: the command is killed, then the display is closed.
+- Self-test now kills `./kit display` with SIGTERM and with SIGKILL, and checks the X and Wayland sockets are gone: 10 ok, 0 failed.
+- The second `done` ran with a longer limit.
 
 ## Rejected
 

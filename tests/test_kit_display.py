@@ -11,9 +11,11 @@ from __future__ import annotations
 
 import os
 import shutil
+import signal
 import subprocess as sp
 import sys
 import tempfile
+import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -33,6 +35,32 @@ def check(cond, what: str) -> None:
 def kit(*args: str, env: dict | None = None) -> sp.CompletedProcess:
     return sp.run([sys.executable, KIT, 'display', *args], capture_output=True, text=True, timeout=60,
                   env=env or dict(os.environ))
+
+
+def killed_leaves_nothing(env: dict, sig: int) -> bool:
+    """Start `./kit display` on a long command, kill it with `sig` once its display is up, and say whether the
+    display's X socket and its weston's Wayland socket are gone within ten seconds (T45: a `timeout` on the
+    gate left both running)."""
+    with tempfile.TemporaryDirectory() as d:
+        said = Path(d) / 'display'
+        p = sp.Popen([sys.executable, KIT, 'display', sys.executable, '-c',
+                      f'import os, time; open({str(said)!r}, "w").write(os.environ["DISPLAY"]); time.sleep(120)'],
+                     env=env, stdout=sp.DEVNULL, stderr=sp.DEVNULL)
+        deadline = time.monotonic() + 30
+        while not (said.exists() and said.read_text()) and time.monotonic() < deadline and p.poll() is None:
+            time.sleep(0.1)
+        if not said.exists():
+            p.kill()
+            p.wait()
+            return False
+        n = said.read_text()[1:]
+        sock = Path(os.environ.get('XDG_RUNTIME_DIR', f'/run/user/{os.getuid()}')) / f'kit-display-{p.pid}'
+        p.send_signal(sig)
+        p.wait(30)
+        deadline = time.monotonic() + 10
+        while (Path(f'/tmp/.X11-unix/X{n}').exists() or sock.exists()) and time.monotonic() < deadline:
+            time.sleep(0.1)
+        return not Path(f'/tmp/.X11-unix/X{n}').exists() and not sock.exists()
 
 
 def main() -> int:
@@ -69,6 +97,8 @@ def main() -> int:
               f'{r.stderr.strip()[-200:]!r})')
         check(not Path(f'/tmp/.X11-unix/X{disp[1:]}').exists() if disp.startswith(':') else False,
               'the private display ends with the command')
+        for sig in (signal.SIGTERM, signal.SIGKILL):
+            check(killed_leaves_nothing(env, sig), f'{sig.name} on ./kit display ends its weston and Xwayland too')
 
     print(f'{ok} ok, {fail} failed')
     return 1 if fail else 0
