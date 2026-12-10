@@ -21,7 +21,7 @@ Cause: the ladder's top was the saved fixed scale. A phone that Auto had stepped
   - Desktop: High, scale Auto, whole.
   - Weaker phone (iPhone 11, pick at 50%): climbs no higher than 50%.
 - The saved setting does not change. The ladder's scale is never saved.
-- When the ladder starts, it starts from the top. It steps down if the GPU is over budget.
+- In a ride the ladder is stopped until Auto's timing is through, so when it starts it starts from the top. A ladder already running keeps its scale under a raised top and climbs from there (the unit test runs that case). It steps down if the GPU is over budget.
 - Why not "do not save the step-down":
   - the fix is a two-place change
   - Auto's other saved steps (fog, shadows) stay as they were
