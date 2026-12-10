@@ -75,8 +75,10 @@ fn the_original_switch_rides_the_originals_fog_layout_plants_and_picture() {
     let Some(dir) = store("on", &on) else { return };
     let said = ride(&dir);
     // The graphics and texture filtering lines are the GPU's: with no display (a shell without
-    // WAYLAND_DISPLAY), the shell draws in software and says neither (F114's gate).
-    if said.lines().any(|l| l == "renderer: software") {
+    // WAYLAND_DISPLAY), the shell draws in software and says neither (F114's gate). It says so as
+    // "renderer: software", or as "renderer: no GPU window (..); drawing in software" when the
+    // window could not get a GPU (T41).
+    if said.lines().any(|l| l == "renderer: software" || l.starts_with("renderer: no GPU window")) {
         eprintln!("skipped: no GPU window, the shell drew in software");
         return;
     }
