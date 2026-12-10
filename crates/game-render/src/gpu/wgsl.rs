@@ -188,13 +188,12 @@ fn node_matrix(i: u32) -> mat4x4f {
     let flags = u32(material.lod.w);
     let ahead = max(dot(i.at - (view.eye.xyz - view.origin.xyz), normalize(view.forward.xyz)), 1.0);
     var level = select(log2(ahead) * material.lod.z + material.lod.y, material.lod.y, (flags & 2u) != 0u);
-    level = clamp(level, 0.0, material.lod.x);
+    // B137: a render taller than the original's 448 lines reads that many levels finer
+    // (`levels_over_original`, `view.forward.w`), before the nearest level is picked.
+    level = clamp(level - view.forward.w, 0.0, material.lod.x);
     if ((flags & 1u) != 0u) {
       level = min(floor(level + 0.5), material.lod.x);
     }
-    // B137: a render taller than the original's 448 lines reads that many levels finer
-    // (`levels_over_original`, `view.forward.w`).
-    level = max(level - view.forward.w, 0.0);
     // Counted on the uploaded top, where a phone's cap left the largest levels out, and a replaced
     // texture's (B104) is larger than the disc's.
     level = max(level - f32((flags >> 2u) & 15u) + f32((flags >> 6u) & 15u), 0.0);
