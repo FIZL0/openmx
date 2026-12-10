@@ -62,6 +62,8 @@ because its saved settings say `render_scale = 50`, and the GPU has room for mor
   - Same grey boards, dark seams and light patch. The whole 128 px picture spans the ramp's width once.
 - So the ramp is `woodsiding2`, 128 x 128, on trailer A or C. Both use it. Which one the user stood on is not told apart.
 - This replaces the guess in "Ramp texture size" above.
+- MX World (world_mxu_free) shows the same semi: free09 is one of its tiles (see "Not done" above), so the answer holds for both.
+- `free_trailercab` lists `free09_logtrailer` twice: two meshes use the same material.
 - 128 px is under the phone's 512 px cap (P223), so the cap does not touch it.
 - Each texel covers about 5 to 6 screen pixels across in the user's 2622 px wide shot (roughly 760 px of ramp width / 128).
 - The blur is the disc's own detail, not a bug. R75's render scale finding adds to it.
