@@ -719,7 +719,17 @@ pub fn bake_splat_sharp(
                 let c = splat.paint_at(x, z, game_render::splat::PAINT_NEAREST);
                 let lit: [f32; 3] = match splat.light(x, z) {
                     Some(l) => {
-                        let s = sunlit[(lz as usize).min(side - 1) * side + (lx as usize).min(side - 1)];
+                        // B140: the sun between the samples, as the GPU's ground mixes it between
+                        // its corners and multiplies the modulation by it; the nearest sample's
+                        // left a sample-wide step of light and dark along shaded slopes.
+                        let (ix, iz) = ((lx as usize).min(side - 2), (lz as usize).min(side - 2));
+                        let (fx, fz) = (lx - ix as f32, lz - iz as f32);
+                        let at = |dx: usize, dz: usize| sunlit[(iz + dz) * side + ix + dx];
+                        let s = [0, 1, 2].map(|k| {
+                            let near = at(0, 0)[k] + (at(1, 0)[k] - at(0, 0)[k]) * fx;
+                            let far = at(0, 1)[k] + (at(1, 1)[k] - at(0, 1)[k]) * fx;
+                            near + (far - near) * fz
+                        });
                         [0, 1, 2].map(|k| c[k] as f32 * l / s[k])
                     }
                     None => c.map(f32::from),
