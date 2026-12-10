@@ -1,0 +1,9 @@
+# one moment of the original, read out of a save state by research/shots/moment.py
+track free09
+bike_pos 4309.5474 208.0215 3319.9099
+bike_look -0.003408 -0.018104 0.999830
+bike_up 0.026365 0.999486 0.018188
+camera_eye 4309.6431 214.9976 3308.8032
+camera_look -0.001907 -0.312370 0.949959
+camera_up -0.000627 0.949961 0.312369
+camera_fov_v 68.9974
