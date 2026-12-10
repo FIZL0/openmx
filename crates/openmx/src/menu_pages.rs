@@ -166,6 +166,8 @@ pub enum Key {
     FrameLimit,
     /// The Graphics tab's Show FPS (2026-10-29): the ride's frame rate in the top right.
     ShowFps,
+    /// The Graphics tab's 16-Bit Colour (F114): the original's dithered 16-bit frame.
+    Colour16,
     /// The Display tab's Auto Photos switches (P390), by their place in [`super::AutoPhotos::WORDS`].
     AutoPhoto(usize),
     /// The Graphics tab's Preset row (P223): Auto, a preset, or Custom.
@@ -853,6 +855,8 @@ impl Menu {
                 at(&super::video::Detail::ALL, s.detail),
                 "Full draws each model as detailed as the game picks for its distance. Reduced switches to the simpler ones at half the distance, which is faster.",
             ),
+            // F114 (K89, user 2026-12-09): the original's 16-bit frame, off unless turned on.
+            Row::on_off(Key::Colour16, "16-Bit Colour", s.colour16, COLOUR16_HELP),
             Row::heading("Performance"),
             Row::choice(Key::RenderScale, "Render Scale", &scales, at(&RenderScale::ALL, s.render_scale), "How much of the window's resolution the 3D is drawn at. Auto drops it when frames run long and climbs back when there's room."),
             Row::on_off(Key::VSync, "VSync", s.vsync, "Waits for the display before showing a frame. No tearing. Off draws as fast as it can."),
@@ -2041,6 +2045,7 @@ impl Menu {
             Key::RenderScale => s.render_scale = RenderScale::ALL[next(row)],
             Key::VSync => s.vsync = !s.vsync,
             Key::ShowFps => s.show_fps = !s.show_fps,
+            Key::Colour16 => s.colour16 = !s.colour16,
             Key::AutoPhoto(k) => {
                 let a = &mut s.auto_photos;
                 if let Some(on) = [&mut a.wrecks, &mut a.tricks, &mut a.results].into_iter().nth(k) {

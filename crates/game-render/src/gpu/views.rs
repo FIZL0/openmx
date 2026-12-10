@@ -764,7 +764,7 @@ impl Renderer {
         // The frame's timestamps go on its first and last passes (P346: Metal writes none from an
         // empty pass, so the iPhone timed no frame).
         let timestamps = timer::writes;
-        if (scale < 1.0 || self.display_blend) && pw > 0 && ph > 0 && !over {
+        if (scale < 1.0 || self.display_blend || self.frame16) && pw > 0 && ph > 0 && !over {
             // The views into the low texture, each view's edges scaled and rounded so they still meet;
             // then the low texture stretched over the picture (the frame and its bleed), and the
             // overlay over that at full size. The display blend (B93b) goes this way at scale 1 too,
@@ -790,7 +790,9 @@ impl Renderer {
             pass.set_scissor_rect(px, py, pw, ph);
             let [_, _, fw, fh] = target.frame;
             let blend = self.display_blend.then(|| scale::display_blend_offset((fw, fh), scale));
-            self.upscale.draw(&self.queue, &mut pass, picture, blend);
+            // The original's 16-bit frame (F114), each draw of the copy dithered and cut to 5 bits.
+            let ps2 = self.frame16.then(|| scale::frame16_ps2((fw, fh)));
+            self.upscale.draw(&self.queue, &mut pass, picture, blend, ps2);
             drawn.draws += 1;
             self.draw_overlay(&mut pass, target, frame, sprites, &mut drawn);
         } else {

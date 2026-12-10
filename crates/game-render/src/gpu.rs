@@ -333,6 +333,10 @@ pub struct Renderer {
     /// picture one PS2 pixel (the frame's width / 640, height / 448) up and left, as the PS2's two
     /// read circuits show the frame one pixel apart. The overlay stays sharp. Off by default.
     pub display_blend: bool,
+    /// The original's 16-bit frame (F114): the views' copy to the screen dithered with the GS's
+    /// 4x4 table and cut to 5 bits a channel, as the original's PSMCT16S frame, grain and banding
+    /// with it; about 4 levels darker on average. The overlay stays 8-bit. Off by default.
+    pub frame16: bool,
     /// The first piece of ground that is a join between maps ([`Renderer::set_first_join_piece`]).
     first_join: Option<u32>,
     /// The models this frame drew as plants, to count their draws apart (T18).
@@ -731,6 +735,7 @@ impl Renderer {
             sharp_reach: SHARP_EVERYWHERE,
             pages_unlit: false,
             display_blend: false,
+            frame16: false,
             first_join: None,
             plant_models: HashSet::new(),
             bleed: [0; 4],

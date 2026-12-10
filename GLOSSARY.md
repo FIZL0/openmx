@@ -65,3 +65,10 @@ _Said_: haptic tick
 _On screen_: Vibration
 _In code_: touch_pad::Tick, take_tick, haptic
 _Avoid_: buzz, vibrate, rumble
+
+**16-Bit Colour**:
+The original's own screen picture: 5 bits a colour with the PS2's fine dither pattern, a little darker, grainy and banded
+_Said_: 16-bit frame
+_On screen_: 16-Bit Colour
+_In code_: Settings::colour16, Renderer::frame16, --colour16
+_Avoid_: PSMCT16S mode

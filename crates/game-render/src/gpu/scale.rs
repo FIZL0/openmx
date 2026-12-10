@@ -136,7 +136,9 @@ struct Stretch {
     /// How far up and left, in the low texture's 0-1 coordinates, the second read of the display
     /// blend lies ([`Upscale::draw`]); 0 for none.
     blend: [f32; 2],
-    _pad: [f32; 2],
+    /// The 16-bit frame (F114): PS2 pixels per target pixel across and down, whose 4x4 cells pick
+    /// the dither entry ([`Upscale::draw`]); 0 for the port's own 8 bits.
+    ps2: [f32; 2],
 }
 
 /// The low texture and how to stretch it over the frame.
@@ -252,14 +254,26 @@ impl Upscale {
     /// With `blend` (B93b), each pixel is half itself and half the picture that many of the
     /// target's pixels up and left, read filtered: the original's display, whose two read circuits
     /// both show the frame, the second one PS2 pixel down and right of the first.
-    pub(super) fn draw(&self, queue: &wgpu::Queue, pass: &mut wgpu::RenderPass, frame: [u32; 4], blend: Option<[f32; 2]>) {
+    ///
+    /// With `ps2` (F114, [`frame16_ps2`]), the copy is the original's 16-bit frame: each draw,
+    /// the plain copy and then the blend over it, adds the GS's 4x4 ordered dither (the game's DIMX) of
+    /// the PS2 pixel under it and cuts each channel to 5 bits, as the game's copy to the shown frame
+    /// does (DTHE 1, PSMCT16S).
+    pub(super) fn draw(
+        &self,
+        queue: &wgpu::Queue,
+        pass: &mut wgpu::RenderPass,
+        frame: [u32; 4],
+        blend: Option<[f32; 2]>,
+        ps2: Option<[f32; 2]>,
+    ) {
         let Some(low) = &self.low else { return };
         let size = [frame[2].max(1) as f32, frame[3].max(1) as f32];
         let stretch = Stretch {
             origin: [frame[0] as f32, frame[1] as f32],
             size,
             blend: blend.map_or([0.0; 2], |[x, y]| [x / size[0], y / size[1]]),
-            _pad: [0.0; 2],
+            ps2: ps2.unwrap_or([0.0; 2]),
         };
         queue.write_buffer(&self.stretch, 0, bytemuck::bytes_of(&stretch));
         pass.set_pipeline(&self.pipeline);
@@ -278,13 +292,39 @@ pub(super) fn display_blend_offset((fw, fh): (u32, u32), scale: f32) -> [f32; 2]
     [(fw as f32 / 640.0).min(rendered), (fh as f32 / 448.0).min(rendered)]
 }
 
+/// The GS's dither table the game copies its shown frame with (F114): DIMX 0x6071243571603524, read
+/// from R87's GS dump of free09 (K89), the PS2's standard 4x4 table. Rows by the PS2 pixel's y mod
+/// 4, columns by its x mod 4, in 8-bit levels. The shader's `dither` reads it from DIMX's two
+/// words; this copy and [`to16`] are what the tests hold the shader to.
+#[cfg(test)]
+pub(super) const DITHER: [[i32; 4]; 4] = [[-4, 2, -3, 3], [0, -2, 1, -1], [-3, 3, -4, 2], [1, -1, 0, -2]];
+
+/// The game's DIMX register, whose 3-bit signed entries [`DITHER`] spells out.
+#[cfg(test)]
+const DIMX: u64 = 0x6071_2435_7160_3524;
+
+/// One channel of the original's 16-bit frame (F114): the 8-bit `level` with the dither entry `d`
+/// added, clamped (COLCLAMP), cut to 5 bits and read back as 8 (the low three bits zero).
+#[cfg(test)]
+pub(super) fn to16(level: u8, d: i32) -> u8 {
+    ((level as i32 + d).clamp(0, 255) & !7) as u8
+}
+
+/// The 16-bit frame's [`Upscale::draw`] `ps2` for a frame `fw` x `fh`: PS2 pixels per target pixel,
+/// as the original's 640 x 448 frame is stretched over the screen.
+pub(super) fn frame16_ps2((fw, fh): (u32, u32)) -> [f32; 2] {
+    [640.0 / fw.max(1) as f32, 448.0 / fh.max(1) as f32]
+}
+
 /// A triangle over the target that reads the low texture, filtered, across the frame's rectangle.
+/// With `ps2` set, the 16-bit frame (F114): its `to16` is the tests' `to16`, and its dither words
+/// spell the tests' `DITHER` (DIMX's low word for rows 0 and 1, its high word for rows 2 and 3).
 pub(super) const UPSCALE_WGSL: &str = r#"
 struct Stretch {
   origin: vec2f,
   size: vec2f,
   blend: vec2f,
-  pad: vec2f,
+  ps2: vec2f,
 }
 @group(0) @binding(0) var low: texture_2d<f32>;
 @group(0) @binding(1) var samp: sampler;
@@ -294,10 +334,36 @@ struct Stretch {
   return vec4f(f32((i & 1u) << 2u) - 1.0, f32((i & 2u) << 1u) - 1.0, 0.5, 1.0);
 }
 
+// The dither entry of PS2 pixel `p`, in 8-bit levels.
+fn dither(p: vec2u) -> f32 {
+  let x = p.x & 3u;
+  let y = p.y & 3u;
+  let word = select(0x71603524u, 0x60712435u, y >= 2u);
+  let v = i32((word >> (16u * (y & 1u) + 4u * x)) & 7u);
+  return f32(select(v, v - 8, v >= 4));
+}
+
+// 8-bit levels to the 16-bit frame's: dithered, clamped, cut to 5 bits.
+fn to16(levels: vec3f, d: f32) -> vec3f {
+  return floor(clamp(levels + d, vec3f(0.0), vec3f(255.0)) / 8.0) * 8.0;
+}
+
 @fragment fn fs(@builtin(position) pos: vec4f) -> @location(0) vec4f {
   let uv = (pos.xy - stretch.origin) / stretch.size;
   var c = textureSampleLevel(low, samp, uv, 0.0).rgb;
-  if (any(stretch.blend != vec2f(0.0))) {
+  let blend = any(stretch.blend != vec2f(0.0));
+  if (any(stretch.ps2 != vec2f(0.0))) {
+    // The original's two draws to its 16-bit frame, each dithered: the plain copy, then the
+    // display blend over it, the GS's (Cs + Cd) / 2 rounded down.
+    let d = dither(vec2u(max(floor((pos.xy - stretch.origin) * stretch.ps2), vec2f(0.0))));
+    var l = to16(floor(c * 255.0 + 0.5), d);
+    if (blend) {
+      let s = floor(textureSampleLevel(low, samp, uv - stretch.blend, 0.0).rgb * 255.0 + 0.5);
+      l = to16(floor((l + s) * 0.5), d);
+    }
+    return vec4f(l / 255.0, 1.0);
+  }
+  if (blend) {
     c = 0.5 * c + 0.5 * textureSampleLevel(low, samp, uv - stretch.blend, 0.0).rgb;
   }
   return vec4f(c, 1.0);
@@ -318,6 +384,36 @@ mod tests {
         assert_eq!(display_blend_offset((3840, 2160), 1.0), [1.0, 1.0]);
         // At half scale a rendered pixel is two of the target's.
         assert_eq!(display_blend_offset((1600, 720), 0.5), [2.0, 720.0 / 448.0]);
+    }
+
+    /// F114: the dither table is the game's DIMX, and a level in the 16-bit frame is dithered,
+    /// clamped and cut to a multiple of 8.
+    #[test]
+    fn the_16_bit_frame_dithers_with_the_games_table_and_keeps_5_bits() {
+        for (y, row) in DITHER.iter().enumerate() {
+            for (x, &d) in row.iter().enumerate() {
+                let v = (DIMX >> (16 * y + 4 * x) & 7) as i32;
+                assert_eq!(d, if v & 4 != 0 { v - 8 } else { v }, "entry {x},{y}");
+            }
+        }
+        // The shader's two words are DIMX's halves.
+        assert!(UPSCALE_WGSL.contains("0x71603524u") && UPSCALE_WGSL.contains("0x60712435u"));
+        assert_eq!((DIMX as u32, (DIMX >> 32) as u32), (0x7160_3524, 0x6071_2435));
+        assert_eq!(to16(100, 0), 96);
+        assert_eq!(to16(100, 3), 96);
+        assert_eq!(to16(100, -4), 96);
+        assert_eq!(to16(101, 3), 104);
+        assert_eq!(to16(2, -4), 0, "clamped at black");
+        assert_eq!(to16(255, 3), 248, "clamped at white, then cut");
+        // The cut drops 3.5 levels on average and the table's entries average -0.5: about 4 in all.
+        let loss: f64 = (0..=255u32)
+            .flat_map(|l| DITHER.iter().flatten().map(move |&d| l as i32 - to16(l as u8, d) as i32))
+            .map(f64::from)
+            .sum::<f64>()
+            / (256.0 * 16.0);
+        assert!((3.5..4.5).contains(&loss), "mean loss {loss}");
+        assert_eq!(frame16_ps2((640, 448)), [1.0, 1.0]);
+        assert_eq!(frame16_ps2((1280, 896)), [0.5, 0.5]);
     }
 
     #[test]

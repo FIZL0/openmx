@@ -22,6 +22,7 @@ fn parse_args() -> Result<Option<Args>, String> {
         speedometer: None,
         minimap: None,
         show_fps: None,
+        colour16: None,
         auto_photos: None,
         world_sky: None,
         hud_scale: None,
@@ -351,6 +352,13 @@ fn parse_args() -> Result<Option<Args>, String> {
                     "on" => true,
                     "off" => false,
                     word => return Err(format!("--show-fps: {word:?} is not on or off")),
+                });
+            }
+            "--colour16" => {
+                args.colour16 = Some(match next("on or off")?.as_str() {
+                    "on" => true,
+                    "off" => false,
+                    word => return Err(format!("--colour16: {word:?} is not on or off")),
                 });
             }
             "--auto-photos" => {
@@ -734,7 +742,7 @@ fn parse_args() -> Result<Option<Args>, String> {
                             [--scale 1]\n\
                             [--pad /dev/input/js0] [--display :0] [--seconds N] [--shot PATH]\n\
                             [--moment FILE OUT.png] [--no-wrecks] [--no-air-wrecks] [--backwards-bail] [--props-put-back] [--atv NAME] [--no-vibration] [--overlay hud|none] [--speedometer digital|analog] [--tricks original|mxvatv|ID,ID…] [--handling original|mxvatv|untamed] [--handling-pack ID] [--fliers original|mxvatv] [--flier-skin N] [--brake-gyro on|off] [--gas-gyro on|off] [--markers on|off] [--camera NAME]\n\
-                            [--minimap on|off] [--show-fps on|off] [--auto-photos wrecks,tricks,results|off] [--hud-scale 50..150] [--world-sky global|per-map]\n\
+                            [--minimap on|off] [--show-fps on|off] [--colour16 on|off] [--auto-photos wrecks,tricks,results|off] [--hud-scale 50..150] [--world-sky global|per-map]\n\
                             [--camera-view original|default|FOV,DIST,HEIGHT,PDIST,PHEIGHT] [--fp-adjust BOB,UP,FORWARD,FOV]\n\
                             [--modifiers 'gravity=50 bike_speed.2=200']\n\
                             [--shot-frame N] [--shot-pose x,y,z,yaw,pitch,fov]... [--photo-at N] [--overview] [--vehicle bike|biplane]\n\
