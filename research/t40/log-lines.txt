@@ -1,0 +1,18 @@
+# T40: the render scale lines of two windowed 1600x720 rides on free09 (2026-12-10, private headless weston, llvmpipe GL).
+
+## Front end, settings.txt "render_scale = 100", "video = chosen", 25 s under the pause Garage
+render scale: 1
+video: chosen, Custom (draw full, filtering 16, shadows all, shadow quality high, detail full, scale 100, limit off)
+window 1920x1080 (screen 1920x1080), drawing 1600x720 at scale 1, --aspect fill, a 16:9 display
+(no "render scale: ... (auto)" line in the 25 s, at 4-13 fps)
+
+## Direct ride, --render-scale 1 --trace-at 4462,4060,352, 15 s, shot at frame 300 (window-1600x720-scale1.png)
+render scale: 1
+window 1920x1080 (screen 1920x1080), drawing 1600x720 at scale 1, --aspect fill, a 16:9 display
+(no "render scale: ... (auto)" line in the 15 s, at ~13 fps)
+
+## Sharpness (research/b137/sharp.sh: whole / road / rider, higher is sharper)
+window-1600x720-scale1.png (T40, windowed): 5.14 / 3.40 / 11.71
+fixed-1600x720.png (B137, headless, after the fix): 4.96 / 3.07 / 11.47
+main-1600x720.png (B137, headless, before the fix): 4.47 / 3.05 / 10.26
+no-blend-1600x720.png (B137, blend off): 7.44 / 3.57 / 17.00
