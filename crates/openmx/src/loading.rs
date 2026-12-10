@@ -75,7 +75,8 @@ pub const THREADED: &str = "OPENMX_THREADED_LOAD";
 /// The other test hook: `<frames>` presses Back on the loading screen once it has drawn that many,
 /// as Circle or Escape would; with a [`HOLD`] set, not before the load is held there.
 /// `<frames>:<line>` waits besides for the line under the bar to start with `<line>` (P260:
-/// `5:Joining` presses it while a world's joins are built).
+/// `5:Joining` presses it while a world's joins are built). The build waits at the first step on
+/// that line until the hook presses (B145), so a step shorter than a frame is not missed.
 pub const CANCEL: &str = "OPENMX_LOAD_CANCEL";
 /// [`CANCEL`]'s twin for the window's close button (P260), read the same way.
 pub const CLOSE: &str = "OPENMX_LOAD_CLOSE";
@@ -123,6 +124,25 @@ pub struct Progress {
     /// The most of the bar shown yet, as `f32` bits: a world's joins count their pieces again each
     /// pass, and the bar never goes back for it.
     shown: AtomicU32,
+    /// The `<line>` of a [`CANCEL`] or [`CLOSE`] hook (B145): the build waits at the first step whose
+    /// line starts with it until the hook has pressed, so a step shorter than a frame is still caught.
+    wait_at: Option<String>,
+    /// Whether the build has waited there once: it waits at most once.
+    waited: AtomicBool,
+    /// The line it waits on, kept under the bar while it waits, whatever its other threads count.
+    frozen: Mutex<Option<String>>,
+}
+
+/// How long a build waits at a hook's line for the hook to press before it goes on (B145).
+const HOOK_WAIT: Duration = Duration::from_secs(10);
+
+/// The `<line>` of the [`CANCEL`] or [`CLOSE`] hook, when one is set.
+fn hook_line() -> Option<String> {
+    [CANCEL, CLOSE].into_iter().find_map(|var| {
+        let value = std::env::var(var).ok()?;
+        let (_, line) = value.split_once(':')?;
+        (!line.is_empty()).then(|| line.to_string())
+    })
 }
 
 impl Progress {
@@ -135,7 +155,7 @@ impl Progress {
             }),
             _ => None,
         };
-        Progress::with_hold(hold)
+        Progress { wait_at: hook_line(), ..Progress::with_hold(hold) }
     }
 
     pub fn with_hold(hold: Hold) -> Progress {
@@ -148,6 +168,9 @@ impl Progress {
             held: AtomicBool::new(false),
             doing: Mutex::new(None),
             shown: AtomicU32::new(0),
+            wait_at: None,
+            waited: AtomicBool::new(false),
+            frozen: Mutex::new(None),
         }
     }
 
@@ -193,7 +216,36 @@ impl Progress {
                 *doing = Some(what.to_string());
             }
         }
-        self.count(n, of)
+        self.count(n, of)?;
+        let Some(at) = self.wait_at.as_deref() else { return Ok(()) };
+        // Another of the build's threads waiting at the hook's line: this one waits with it, so
+        // the line stays put.
+        while self.frozen().is_some() {
+            self.check()?;
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        let line = self.line();
+        if line.starts_with(at) && !self.waited.swap(true, Ordering::Relaxed) {
+            *self.frozen.lock().unwrap_or_else(|e| e.into_inner()) = Some(line);
+            let from = Instant::now();
+            let waited = loop {
+                if let Err(e) = self.check() {
+                    break Err(e);
+                }
+                if from.elapsed() >= HOOK_WAIT {
+                    break Ok(());
+                }
+                std::thread::sleep(Duration::from_millis(5));
+            };
+            *self.frozen.lock().unwrap_or_else(|e| e.into_inner()) = None;
+            return waited;
+        }
+        Ok(())
+    }
+
+    /// The line kept under the bar while the build waits at a hook's line.
+    fn frozen(&self) -> Option<String> {
+        self.frozen.lock().unwrap_or_else(|e| e.into_inner()).clone()
     }
 
     /// A cancelled load's error, between two steps of a stage.
@@ -238,6 +290,9 @@ impl Progress {
 
     /// The line under the bar: "Ground 12 of 55", "Props".
     pub fn line(&self) -> String {
+        if let Some(l) = self.frozen() {
+            return l;
+        }
         let (n, of) = (self.n.load(Ordering::Relaxed), self.of.load(Ordering::Relaxed));
         let doing = self.doing.lock().unwrap_or_else(|e| e.into_inner()).clone();
         let what = doing.as_deref().unwrap_or(self.stage().label());
