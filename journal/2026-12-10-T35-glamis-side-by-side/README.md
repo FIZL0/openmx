@@ -52,6 +52,7 @@ Original on the left, port on the right.
 - On sunlit dune faces the port looks a little warmer and brighter than the original.
 - Plants look different.
 - The start pose shows a sun flare in the port that the original's shot lacks. The original may simply have been shot at another moment.
+- In the start pose the rider is not where the original's is: the port's sits at its own start spot, farther from the camera, and wears another outfit. Only the camera is posed, not the rider. The detail map is judged from the centre poses, which have no rider in view.
 - None of this is about the detail map. Not filed.
 
 ## Not verified
