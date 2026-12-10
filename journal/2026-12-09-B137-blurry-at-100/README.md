@@ -70,6 +70,13 @@ Render scale: every shot's log read "render scale: 1 (auto, offscreen)". Picking
 - Spec review found that the model shader took the render size's levels off after the nearest level was picked, which left a part level. Fixed: the levels come off first, then the nearest level is picked. The shot's numbers are the same after it.
 - It also asked about paint and the near detail pass. Left as they are, for the reasons under Decisions. The near detail pass adds detail and does not soften. It was not switched off on its own.
 
+## Gate: one_fps red on main too
+
+- The first `done` failed on `crates/openmx/tests/one_fps.rs` `nothing_is_read_or_decoded_after_the_first_frame`: "74160 bytes read" after the first frame.
+- Red with main's own gpu files too, so not this change. The software renderer read 0. 10 frames read 37080, 60 and 120 frames 74160: two one-off reads, not a read a frame.
+- With `MESA_SHADER_CACHE_DISABLE=true` it read 0. So it is the GPU driver loading a pipeline's entry from Mesa's disk cache, for a pipeline built after the first frame. With the cache cold, nothing is read and the test passes. That is why it passed before.
+- Fix: the test's ride runs with Mesa's shader cache off. Which pipeline is built late is filed as a follow-up.
+
 ## Not verified
 
 - The user's own windowed game and its log line. The shots were headless (offscreen) on this machine. A windowed ride here ran at 1 fps before (memory note).
