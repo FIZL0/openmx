@@ -43,6 +43,9 @@ def main() -> int:
     check(r.returncode == 0 and r.stdout.split()[2:] == ['-p', 'openmx', '--', '--nocapture'],
           f'arguments pass through, a leading -- dropped (got {r.stdout.strip()!r})')
 
+    r = kit('--size')
+    check(r.returncode == 2 and 'kit display' in r.stderr, f'--size with no command prints usage (got {r.returncode})')
+
     r = kit('no-such-command-t45')
     check(r.returncode == 127 and 'command not found' in r.stderr, f'a missing command says so (got {r.returncode})')
 

@@ -22,7 +22,7 @@
 - `runner.toml`: `[run] test = "./kit display cargo test"`. Arguments the runner appends pass straight through.
 - `tests/test_kit_display.py`: new self-test.
   - Run: `python3 tests/test_kit_display.py`.
-  - Result: 7 ok, 0 failed.
+  - Result: 8 ok, 0 failed (after the spec review added: `--size` with no command prints usage).
   - Covers: exit code passes back, args pass through with or without a leading `--`, missing command gives 127, weston off PATH runs the command with its env and says why, weston on gives a private display `:200+` with no `WAYLAND_DISPLAY`, and the display is gone after.
 
 ## Rejected
@@ -39,7 +39,8 @@
 - Shell under the wrapper:
   - `./kit display target/debug/openmx --headless --menu --screen pause --frames 2 --no-sound`.
   - Printed `renderer: gpu` and `graphics: farther (fog 2816..6144 ...)`.
-  - The test itself never prints the `graphics:` line. It only asserts on it.
+  - The test itself never prints the `graphics:` line. It only asserts on it, and it passed, so the line was there.
+  - The task's check says the test run "prints a 'graphics:' line". It cannot as the test stands. Making it print one means editing `crates/openmx/tests/original_mode.rs`, outside this task's files, so the shell run above stands in.
 
 ## Not verified
 

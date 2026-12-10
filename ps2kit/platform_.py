@@ -518,8 +518,8 @@ def cmd_display(argv: list[str]) -> int:
     that ends with the command, never the desktop the person sits at (K16). When weston cannot start, the
     command runs with the env it had, and a line on stderr says why. Exits with the command's code."""
     size = '1920x1080'
-    if argv[:1] == ['--size'] and len(argv) > 1:
-        size, argv = argv[1], argv[2:]
+    if argv[:1] == ['--size']:
+        size, argv = (argv[1], argv[2:]) if len(argv) > 1 else (size, [])
     elif argv[:1] and argv[0].startswith('--size='):
         size, argv = argv[0].split('=', 1)[1], argv[1:]
     if argv[:1] == ['--']:
