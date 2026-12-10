@@ -12,11 +12,18 @@ on:
   release:
     types: [published]
   workflow_dispatch:
+    inputs:
+      # T37: the Linux job's sniper SDK from repo.steampowered.com, as when Valve's registry is down (nothing deploys)
+      sniper_fallback:
+        description: Build the Linux job's SDK image from repo.steampowered.com, skipping the registry
+        type: boolean
+        default: false
 permissions:
   contents: read
 # a running check always finishes; GitHub keeps only the newest queued one. Releases have their own group.
 concurrency:
-  group: pages-${{ github.event_name == 'release' && 'release' || 'main' }}
+  # (a dispatch on another branch, T37, has its own group, so it never displaces main's queued check)
+  group: pages-${{ github.event_name == 'release' && 'release' || github.ref_name }}
   cancel-in-progress: false
 jobs:
   ci:
@@ -49,6 +56,8 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4.4.0
       - run: tools/sniper-image.sh
+        env:
+          SNIPER_IMAGE_SKIP_PULL: ${{ inputs.sniper_fallback && '1' || '' }}
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0  # v2.9.3
         with:
           # the container's cargo home (its toolchain and registry); its build is in target/steamrt
