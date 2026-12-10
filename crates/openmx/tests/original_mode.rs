@@ -74,6 +74,12 @@ fn the_original_switch_rides_the_originals_fog_layout_plants_and_picture() {
     on.set_original(true);
     let Some(dir) = store("on", &on) else { return };
     let said = ride(&dir);
+    // The graphics and texture filtering lines are the GPU's: with no display (a shell without
+    // WAYLAND_DISPLAY), the shell draws in software and says neither (F114's gate).
+    if said.lines().any(|l| l == "renderer: software") {
+        eprintln!("skipped: no GPU window, the shell drew in software");
+        return;
+    }
     assert!(line(&said, "graphics:").starts_with("graphics: original (fog"), "{said}");
     // Not its plants since 2026-10-29: the original's distance fade read as bushes that were not
     // there, so plant detail is ours on or off.

@@ -102,6 +102,10 @@ sx24 (off / on):
 
 - `agent-runner publish-page` could not publish to claude.ai. Its one-shot balked at the 500 KB inlined page.
 - The run page copy works.
+- The gate failed three times.
+  - 1) The gate output was cut by `tail`, so the first failure was not seen.
+  - 2) `crates/openmx/tests/menu.rs` builds a full Settings and lists the Graphics tab's rows: added `colour16` and the 16-Bit Colour row to both.
+  - 3) `crates/openmx/tests/original_mode.rs` failed on its "graphics:" line: this session's shell has no WAYLAND_DISPLAY, so the shell drew in software, which prints no graphics line. It passes with WAYLAND_DISPLAY=wayland-1 (74 passed). Fixed the test: it now skips, with "skipped: no GPU window", when the shell says "renderer: software".
 
 ## Not verified
 
@@ -114,3 +118,4 @@ sx24 (off / on):
   - It was run on this desktop's GPU only.
 - Grain strength against the real PS2 screen. The original shots are scaled PCSX2 captures.
 - Why the port without the setting already matches the original's levels on both tracks.
+- original_mode's graphics checks are skipped when the gate has no display; they passed here once with WAYLAND_DISPLAY=wayland-1.
