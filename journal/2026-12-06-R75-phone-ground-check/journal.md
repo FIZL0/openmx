@@ -16,3 +16,9 @@ result: partial: ground checked on the iPhone 15 Pro; the truck ramp was not sho
 - The semi truck's wooden ramp: not reached by touch. Ground near the machine was shot instead.
 - The ramp's disc texture size (`--dump-textures`): not run.
 - Where the saved `render_scale = 50` came from: not traced.
+
+## Update 12-10
+- Ran `--dump-textures` (old built game from the main checkout, output in scratch). Ramp-like textures are 128 to 256 px, under the 512 cap. See research/b78/findings.md, "Ramp texture size".
+- Ramp still not shot on the phone; the file match is a guess.
+
+**Not verified**: ramp shot on phone; which file is the ramp's texture; origin of the saved scale 50.
