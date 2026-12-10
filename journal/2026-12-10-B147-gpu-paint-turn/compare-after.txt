@@ -1,0 +1,20 @@
+== early
+strip corners (x, z): [[3298.6, 4329.6], [4235.9, 3306.2], [5321.4, 4329.2], [4383.7, 3306.1]]
+  TBP 14323 scale 0.010000 angle 30.0: soft (-0.00, -0.00) worst 0.04 | gpu (-0.00, -0.00) worst 0.04
+  TBP 15010 scale 0.000145 angle  0.0: soft (-0.00, -0.00) worst 0.04 | gpu (-0.00, -0.00) worst 0.04
+  TBP 15697 scale 0.020000 angle 30.0: soft (-0.00, -0.00) worst 0.04 | gpu (-0.00, -0.00) worst 0.04
+  TBP 14323 scale 0.000145 angle  0.0: soft (-0.00, -0.00) worst 0.04 | gpu (-0.00, -0.00) worst 0.04
+  TBP 15010 scale 0.010000 angle 45.0: soft (-0.00, -0.00) worst 0.04 | gpu (-0.00, -0.00) worst 0.04
+  TBP 15697 scale 0.000145 angle  0.0: soft (-0.00, -0.00) worst 0.04 | gpu (-0.00, -0.00) worst 0.04
+  TBP 14323 scale 0.020000 angle 45.0: soft (-0.00, -0.00) worst 0.04 | gpu (-0.00, -0.00) worst 0.04
+  TBP 15010 scale 0.010000 angle 30.0: soft (-0.00, -0.00) worst 0.04 | gpu (-0.00, -0.00) worst 0.04
+8 passes (10 other draws into the target left out); software path off at most 0.04 ft, GPU ground shader at most 0.04 ft
+== late
+strip corners (x, z): [[3299.9, 4328.5], [4235.9, 3308.7], [5315.3, 4332.5], [4383.4, 3309.0]]
+  TBP 15697 scale 0.010000 angle 30.0: soft (-0.00, -0.00) worst 0.00 | gpu (-0.00, -0.00) worst 0.00
+  TBP 14323 scale 0.000145 angle  0.0: soft (-0.00, -0.00) worst 0.00 | gpu (-0.00, -0.00) worst 0.00
+  TBP 15697 scale 0.000145 angle  0.0: soft (-0.00, -0.00) worst 0.00 | gpu (-0.00, -0.00) worst 0.00
+  TBP 14323 scale 0.010000 angle 45.0: soft (-0.00, -0.00) worst 0.00 | gpu (-0.00, -0.00) worst 0.00
+  TBP 15010 scale 0.000145 angle  0.0: soft (-0.00, -0.00) worst 0.00 | gpu (-0.00, -0.00) worst 0.00
+  TBP 14323 scale 0.010000 angle 30.0: soft (-0.00, -0.00) worst 0.00 | gpu (-0.00, -0.00) worst 0.00
+6 passes (12 other draws into the target left out); software path off at most 0.00 ft, GPU ground shader at most 0.00 ft

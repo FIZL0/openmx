@@ -41,7 +41,8 @@ pub(super) fn ground_wgsl(paint: Option<&Splat>, dirt: [f32; 3]) -> String {
     let f = |v: f32| format!("{v:?}");
     if let Some(p) = paint {
         for (j, pass) in p.passes.iter().enumerate() {
-            let (sin, cos) = pass.angle.sin_cos();
+            // B147: the curve table's turn, as the software path and the original take it (B123).
+            let (sin, cos) = pass.turn;
             s.push_str(&format!(
                 "  uv = vec2f((x * {c} + z * {sn}) * {su}, (z * {c} - x * {sn}) * {sv});\n",
                 c = f(cos),
@@ -455,7 +456,8 @@ pub(super) fn splat_passes_wgsl(paint: &Splat, first: u32) -> String {
     let f = |v: f32| format!("{v:?}");
     let mut s = String::new();
     for (j, pass) in paint.passes.iter().enumerate() {
-        let (sin, cos) = pass.angle.sin_cos();
+        // B147: the curve table's turn, as the software path and the original take it (B123).
+        let (sin, cos) = pass.turn;
         let uv = |p: &str| {
             format!(
                 "vec2f(({p}.x * {c} + {p}.y * {sn}) * {su}, ({p}.y * {c} - {p}.x * {sn}) * {sv})",

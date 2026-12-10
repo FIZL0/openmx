@@ -1,0 +1,2 @@
+thread 'gpu::tests::paint_turn::ground_shaders_turn_each_pass_by_the_tables_entry' (4118200) panicked at crates/game-render/src/gpu/tests/paint_turn.rs:24:9:
+world shader, Angle 30: wants (x * 0.15361476 + z * -0.9881308)

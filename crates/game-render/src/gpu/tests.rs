@@ -5,6 +5,7 @@ use super::*;
 mod mips;
 mod overlay;
 mod ground;
+mod paint_turn;
 mod shaders;
 mod views;
 
