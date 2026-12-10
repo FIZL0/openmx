@@ -1,16 +1,18 @@
 # R75: phone ground check after B78
 
-result: check skipped: iPhone 15 Pro rides (omarchy-desktop unreachable)
+result: partial: ground checked on the iPhone 15 Pro; the truck ramp was not shot
 
 ## What I did
-- B78 is merged (1c6db0e14: F97's pages-alone ground was the blur). Release 0.25.0 is the latest tag on main.
-- `ssh omarchy-desktop` timed out on port 22 (08:xx 12-06, same as 12-05). The iPhone rig hangs off that machine, so no ride, no shots, no log.
+- ssh to omarchy-desktop answers now. Took the phone lock, installed v0.29.0 (has B78) with `ui-15.sh install`.
+- WDA had a stale runner (pid 546) on the phone; killed it with `ios kill --pid`, then it came up.
+- Rode free09 (MX World's "freeride maps") with Graphics Auto: shots and log. Then pushed settings with `render_scale = 100`, rode again, shot the same spot. Put the original settings back, unlocked the phone.
+- Findings, shots and logs are in research/b78/ (findings.md first). Short: the phone sat at saved scale 50 with the GPU at about 5 ms; at 100 the ladder settles at 0.75 and holds 60 fps.
+- Filed B141: let Auto climb back from a saved stepped-down scale.
+
+## Tried that failed
+- First `launch` over ssh failed: WDA did not answer (stale runner on the phone, above).
 
 ## Not verified
-- Sharpness of the ground and the truck's wooden ramp on the iPhone 15 Pro (MX World, free09, Graphics Auto): no phone access.
-- GPU ms a frame and render scale in the phone log: same reason.
-- Ramp texture size from `--dump-textures`: not run; it matters only if the ramp is still blurry, which needs the phone shots first.
-
-## Next
-- When omarchy-desktop answers ssh: install the release that holds B78 (0.25.0 or later) with `ui-15.sh <ID> install`, ride both worlds, shoot with `ui-15.sh shot`, pull `openmx-log.txt`, put shots in research/b78/ beside the user's three.
-- If the ramp is still soft: `--dump-textures` for its disc size, then compare with the 512 px cap (P223) and the render scale lines (P399).
+- The semi truck's wooden ramp: not reached by touch. Ground near the machine was shot instead.
+- The ramp's disc texture size (`--dump-textures`): not run.
+- Where the saved `render_scale = 50` came from: not traced.
