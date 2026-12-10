@@ -344,6 +344,24 @@ fn closing_the_window_while_a_worlds_joins_build_ends_the_shell_promptly() {
     eprintln!("{id}: shell gone {stopped:.2} s after the close, {took:.1} s from the start");
 }
 
+/// B145: the joins now build in one short pass, and a step of it is over well inside a frame, so
+/// the hook, which looks once a frame, missed it and the ride ran. The build waits at the hook's
+/// line until the hook has pressed: one solving step of the pass is caught every time.
+#[test]
+fn a_cancel_aimed_at_one_step_of_a_worlds_joins_is_caught() {
+    let id = "world_mxu_free";
+    let Some(dir) = world_store("world-step", id) else { return };
+    let said = shell(
+        &dir,
+        &[(loading::CANCEL, "5:Joining the maps, pass 1 17 of")],
+        &["--headless", "--menu", "--screen", "pause", "--seconds", "1", "--no-sound"],
+    );
+    assert!(line(&said, "loading: cancelled at ").starts_with("loading: cancelled at Joining the maps, pass 1 17 of "), "{said}");
+    assert!(stopped_in(&said) < 5.0, "{said}");
+    assert!(!said.contains("ride hash"), "no ride ran:\n{said}");
+    assert_eq!(cache_left(&dir, id), Vec::<String>::new(), "nothing half-built is kept");
+}
+
 /// P260: a stage says what it is at under the bar, a count too, until the next stage; a count that
 /// starts again (a world's joins, pass after pass) never takes the bar back.
 #[test]
