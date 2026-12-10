@@ -180,6 +180,12 @@ pub(super) fn near_detail_wgsl(near: Option<&crate::splat::NearDetail>) -> Strin
 /// splat and baked page blended, made near or far by its leaf, in the map's own feet `q`, the eye
 /// moved into them as the pixel is. The map is read from `splat_layers` at `layer`, with gradients,
 /// as a map's block runs in non-uniform control flow. Nothing for a map with no near detail.
+///
+/// B140: it works on the paint under the light, `mixed` times the sun on the pixel (`ground_sun`),
+/// clipped at 255 as alone's `shaded` is, and gives back that over the sun, which the world's ground
+/// multiplies by last. Clipping `mixed` itself at 255 capped a disc map's shaded slopes at 255 times
+/// the ambient light: a map's modulate page divides its light map by the sun, so in shade `mixed`
+/// is some 3.5 times the lit paint, and free06's red there came out 108 in place of 135.
 pub(super) fn world_near_detail_wgsl(near: Option<&crate::splat::NearDetail>, layer: u32) -> String {
     use crate::splat::{NEAR_DETAIL_LEAF, NEAR_DETAIL_REACH};
     let Some(n) = near else {
@@ -194,11 +200,13 @@ pub(super) fn world_near_detail_wgsl(near: Option<&crate::splat::NearDetail>, la
   let nearest = clamp(eye, leaf, leaf + vec2f({leaf}));
   let detail_near = distance(vec3f(nearest.x, ground_y, nearest.y), vec3f(eye.x, view.eye.y, eye.y)) < {reach};
   let d = textureSampleGrad(splat_layers, tiled, q / {repeat}, {layer}, gx / {repeat}, gy / {repeat}) * 255.0;
+  let sun = max(ground_sun, vec3f(1e-3));
+  let shaded = min(mixed * sun, vec3f(255.0));
   if detail_near {{
-  let base = floor(mixed * {near} / 128.0);
-  mixed = clamp(floor((d.rgb - base) * d.a / 128.0) + base, vec3f(0.0), vec3f(255.0));
+  let base = floor(shaded * {near} / 128.0);
+  mixed = clamp(floor((d.rgb - base) * d.a / 128.0) + base, vec3f(0.0), vec3f(255.0)) / sun;
   }} else {{
-  mixed = floor(mixed * {far} / 128.0);
+  mixed = floor(shaded * {far} / 128.0) / sun;
   }}
   }}
 ",
@@ -573,6 +581,7 @@ fn far_paint(cell: i32, local: vec2f) -> vec3f {{
     s.push_str("// log2 of the pixel's depth from the original's paint camera, for the splat passes' mips (V97).\nvar<private> paint_level: f32;\n// One paint-target texel's width on the ground there, in feet (V101).\nvar<private> paint_texel_ft: f32;\n");
     s.push_str(&format!("// How much of a disc map's splat the pixel shows over its baked page (F97): 1 inside the view's sharp reach (`view.eye.w`), 0 past it.\nvar<private> sharp_mix: f32;\n{}", sharp_mix_wgsl()));
     s.push_str("// The pixel's height, for a disc map's near detail leaves (F115).\nvar<private> ground_y: f32;\n");
+    s.push_str("// The sun on the pixel's normal, which the world's ground multiplies its paint by last: a disc map's near detail works on the paint under it, as alone (B140).\nvar<private> ground_sun: vec3f;\n");
     s.push_str(&format!(
         "fn inside(p: vec2f, r: vec4f) -> bool {{ return all(p >= r.xy) && all(p < r.zw); }}
 fn near1(v: f32, lo: f32, hi: f32, period: f32) -> f32 {{
@@ -696,7 +705,7 @@ fn mirror(xz: vec2f, r: vec4f) -> vec2f {{ let p = near(xz, r); return vec2f(mir
         s.push_str(&format!("fn tile{i}(xz: vec2f, gx: vec2f, gy: vec2f) -> vec3f {{\n  {body}\n}}\n"));
     }
     let n = w.tiles.len();
-    s.push_str("@fragment fn fs(i: Out) -> @location(0) vec4f {\n  let xz = i.world.xz;\n  let gx = dpdx(xz);\n  let gy = dpdy(xz);\n  paint_level = log2(max(paint_depth(i.world), 1.0));\n  paint_texel_ft = paint_texel(max(paint_depth(i.world), 1.0));\n  sharp_mix = sharp_mix_at(distance(i.world, view.eye.xyz));\n  ground_y = i.world.y;\n  var owner = -1;\n");
+    s.push_str("@fragment fn fs(i: Out) -> @location(0) vec4f {\n  let xz = i.world.xz;\n  let gx = dpdx(xz);\n  let gy = dpdy(xz);\n  paint_level = log2(max(paint_depth(i.world), 1.0));\n  paint_texel_ft = paint_texel(max(paint_depth(i.world), 1.0));\n  sharp_mix = sharp_mix_at(distance(i.world, view.eye.xyz));\n  ground_y = i.world.y;\n  ground_sun = i.sunlit;\n  var owner = -1;\n");
     for i in (0..n).rev() {
         s.push_str(&format!("  if inside(xz, {}) {{ owner = {i}; }}\n", rect(i)));
     }

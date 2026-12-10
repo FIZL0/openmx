@@ -285,6 +285,9 @@ mod mod_kinds;
 mod music_packs;
 mod worlds;
 mod world_dress;
+// B140: free06 as a world's map against free06 alone, drawn on the GPU.
+#[cfg(test)]
+mod world_disc_paint_tests;
 mod paint_stream;
 mod phy_editor;
 mod photo;

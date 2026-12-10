@@ -77,7 +77,9 @@ fn a_worlds_disc_map_takes_its_near_detail() {
     let s = ground_world_wgsl(&world, &packed);
     assert_eq!(s.matches("textureSampleGrad(splat_layers, tiled, q / 24.0, 2, gx / 24.0, gy / 24.0)").count(), 1, "{s}");
     assert_eq!(s.matches("< 448.0").count(), 1, "{s}");
-    assert!(s.contains("mixed = floor(mixed * vec3f(116.0, 116.0, 116.0) / 128.0)"), "{s}");
+    assert!(s.contains("mixed = floor(shaded * vec3f(116.0, 116.0, 116.0) / 128.0) / sun"), "{s}");
+    // B140: the near detail works on the paint under the light, as alone's does.
+    assert!(s.contains("let shaded = min(mixed * sun, vec3f(255.0));") && s.contains("ground_sun = i.sunlit;"), "{s}");
     let source = faded_ground(s);
     let module = naga::front::wgsl::parse_str(&source).unwrap_or_else(|e| panic!("{}", e.emit_to_string(&source)));
     naga::valid::Validator::new(naga::valid::ValidationFlags::all(), naga::valid::Capabilities::empty()).validate(&module).expect("the shader validates");
