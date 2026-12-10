@@ -2,7 +2,7 @@
 # see docs/REFERENCE.md#runnertoml in agent-runner for all of them.
 
 [run]
-test = "cargo test"   # the gate: `done` and every merge run it
+test = "./kit display cargo test"   # the gate: `done` and every merge run it, windows on a private headless display (T45)
 slots = 3
 notes = ".runner"            # the runner's own files here: git-ignore it
 auto_audit = false

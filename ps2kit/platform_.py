@@ -510,6 +510,35 @@ def with_env(base: dict, extra: dict) -> dict:
     return out
 
 
+def cmd_display(argv: list[str]) -> int:
+    """`./kit display [--size WxH] [--] <command…>`: run a command with its windows on a PrivateDisplay.
+
+    For the runner's gate (runner.toml `[run] test`): agent sessions have no DISPLAY or WAYLAND_DISPLAY, so
+    tests meant for the GPU window drew in software or skipped (T45). This gives them a display of their own
+    that ends with the command, never the desktop the person sits at (K16). When weston cannot start, the
+    command runs with the env it had, and a line on stderr says why. Exits with the command's code."""
+    size = '1920x1080'
+    if argv[:1] == ['--size'] and len(argv) > 1:
+        size, argv = argv[1], argv[2:]
+    elif argv[:1] and argv[0].startswith('--size='):
+        size, argv = argv[0].split('=', 1)[1], argv[1:]
+    if argv[:1] == ['--']:
+        argv = argv[1:]
+    if not argv or argv[0] in ('-h', '--help'):
+        print(cmd_display.__doc__.split('\n\n')[0].strip(), file=sys.stderr)
+        return 0 if argv else 2
+    shown = PrivateDisplay(size)
+    with shown as env:
+        if not env:
+            print(f'./kit display: no private display ({shown.why}); running with the display env it had',
+                  file=sys.stderr)
+        try:
+            return subprocess.run(argv, env=with_env(dict(os.environ), env)).returncode
+        except FileNotFoundError:
+            print(f'./kit display: {argv[0]}: command not found', file=sys.stderr)
+            return 127
+
+
 def main(argv: list[str]) -> int:
     """`python3 -m ps2kit.platform_ room GIB`: exit 1 while MemAvailable is under GIB (agent-runner's
     `[run] before_start` holds every new slot on it); exit 0 where it cannot be read."""
