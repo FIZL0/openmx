@@ -1,0 +1,12 @@
+car free_trailerA: free09_logtrailer (81 strips at the finest level): 256x256 from free09_logtrailer.pst
+car free_trailerA: woodsiding2 (11 strips at the finest level): 128x128 from woodsiding2.pst
+car free_trailerC: free09_logtrailer (81 strips at the finest level): 256x256 from free09_logtrailer.pst
+car free_trailerC: woodsiding2 (9 strips at the finest level): 128x128 from woodsiding2.pst
+car free_trailerC: chain (11 strips at the finest level): 64x128 from Chain.pst
+car free_trailerC: free07_concrt (23 strips at the finest level): 256x256 from free07_concrt.pst
+car free_trailerD: free09_logtrailer (81 strips at the finest level): 256x256 from free09_logtrailer.pst
+car free_trailerD: chain (10 strips at the finest level): 64x128 from Chain.pst
+car free_trailerD: free07_concrt (12 strips at the finest level): 256x256 from free07_concrt.pst
+car free_trailercab: free09_logcab (77 strips at the finest level): 256x256 from free09_logcab.pst
+car free_trailercab: free09_logtrailer (15 strips at the finest level): 256x256 from free09_logtrailer.pst
+car free_trailercab: free09_logtrailer (54 strips at the finest level): 256x256 from free09_logtrailer.pst
