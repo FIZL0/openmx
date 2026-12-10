@@ -30,3 +30,13 @@ because its saved settings say `render_scale = 50`, and the GPU has room for mor
   The ground near the machine was shot instead. The ramp texture's disc size (`--dump-textures`) was not read.
 - MX World (world_mxu_free) is the "freeride maps" entry and was ridden; free09 is one of its five tiles, so one ride covers both.
 - Who saved `render_scale = 50` was not traced; the likely cause is an earlier Auto step-down being saved.
+
+## Ramp texture size (added 12-10, after B143 landed)
+- Ran `openmx --dump-textures` on the disc (10786 textures). Every wooden or trailer texture in the free09 set is small:
+  `free09_logtrailer` 256 x 256; `woodsiding2`, `woodsiding4`, `woodentowerwood` 128 x 128.
+  The semi truck's own textures (`semi_trailer_*`, `semi_cab`) are 256 x 256 (sx12 set).
+- I could not tie the ramp in the user's shot (`IMG_2759`) to one file by name. Its planks look like one of these 128 to 256 px pictures.
+- All are under the phone's 512 px cap (P223), so the cap does not touch them. It cannot be why the ramp is soft.
+- Why it is soft: a 128 to 256 px picture covers about a third of a 2600 px wide screen in the shot, so each texel is many screen pixels.
+  The render scale (50 at the time) softens it further, but even at 100 it stays soft. This is the disc's own detail, not a bug.
+- Not shot on the phone: the ramp itself (hard to reach by touch). The ramp-to-file match is a guess.
