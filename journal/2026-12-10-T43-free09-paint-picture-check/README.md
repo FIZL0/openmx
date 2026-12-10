@@ -1,11 +1,12 @@
 # T43: picture check of free09 ground paint, after B123
 
-Result: the picture check agrees with T34. After B123 the port's software ground paint lines up with the original's frame. Before B123 it sat visibly off. The GPU ground, which players see by default, was not pictured and is still off until B147 lands.
+Result: the picture check agrees with T34. After B123 the port's software ground paint sits within about 5 px of the original's frame on the patch where paint shows. Before B123 it sat 17 to 19 px off there. The GPU ground, which players see by default, was not pictured and is still off until B147 lands.
 
 ## Answer
 
-- The software ground paint now lines up with the original's frame.
-- Before B123 the paint was off by about 13 px on the right patch.
+- The software ground paint now sits within 4 to 5 px of the original's frame on the right patch.
+- Before B123 it was 17 to 19 px off there; B123 moved it by 13 to 14 px.
+- The left patch is off by 7 to 9 px both before and after B123, so that part is not the paint turn (likely camera or projection).
 - The GPU ground was not checked. It still turns by the exact angle.
 - Picturing the GPU ground needs B147 first.
 
@@ -51,8 +52,8 @@ Best shift in px, with r at that shift and r at no shift.
   - Late: after (-9, 0), r 0.851; before (-8, 0), r 0.828.
   - Port after against port before: (0, 0), r 0.961. The left patch does not move with the turn.
   - The left patch is mostly shading that the turn does not move.
-- The right patch is where the paint shows. The before-to-after move there is 13 px.
-- Expected size: at about 17 ft ahead on this camera, T34's 2.5 ft sideways offset is tens of pixels. The 13 px measured is in that range.
+- The right patch is where the paint shows. The before-to-after move there is 13 px (early) and 14 px (late).
+- Expected size: a rough estimate is bigger. The patch's ground is 12 to 31 ft ahead; 2.5 ft sideways at 20 ft is about 40 px. The 13 to 14 px measured is smaller. Not explained: the turn also moves the blotches along the view, and the soft blotches give a broad match peak. It shows the check sees the turn, not its exact size; T34's numbers are the exact measure.
 
 ## Size note
 
