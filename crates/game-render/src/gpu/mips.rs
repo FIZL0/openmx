@@ -8,6 +8,14 @@ use super::*;
 /// a sprite's picture is read by its texels, and a font page halved showed other glyphs' pieces.
 pub static TEXTURE_CAP: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
 
+/// How many texture levels finer than the original's a picture `lines` rendered pixels tall needs
+/// (B137): the GS picks a model's level by depth (B101a, [`crate::scene::TextureLod::level`]) for
+/// its 448 lines, so a taller render reads `log2(lines / 448)` levels sharper; at 448 lines and
+/// under, none, and the original's level stands, as captures read it.
+pub(super) fn levels_over_original(lines: f32) -> f32 {
+    (lines / 448.0).log2().max(0.0)
+}
+
 /// `(w, h)` halved till neither side is over `cap` (0 for none), as a mip level of it is.
 pub fn capped_size((w, h): (u32, u32), cap: u32) -> (u32, u32) {
     let (mut w, mut h) = (w.max(1), h.max(1));
@@ -435,6 +443,16 @@ mod splat_levels {
     fn mean(px: &[u8]) -> [f64; 4] {
         let n = (px.len() / 4).max(1) as f64;
         std::array::from_fn(|k| px.iter().skip(k).step_by(4).map(|&c| c as f64).sum::<f64>() / n)
+    }
+
+    /// B137: a model's texture reads the original's level at its 448 lines and under, and one level
+    /// finer for each doubling of the render's height past them.
+    #[test]
+    fn a_taller_render_reads_models_levels_finer() {
+        assert_eq!(levels_over_original(448.0), 0.0);
+        assert_eq!(levels_over_original(224.0), 0.0, "under the original's size, its level");
+        assert_eq!(levels_over_original(896.0), 1.0);
+        assert!((levels_over_original(720.0) - (720.0f32 / 448.0).log2()).abs() < 1e-6);
     }
 
     /// B116: both GPU paths hold a freeride track's paint layers at the levels the CPU's paint reads

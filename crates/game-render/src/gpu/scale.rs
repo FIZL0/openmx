@@ -268,6 +268,16 @@ impl Upscale {
     }
 }
 
+/// How far up and left, in the target's pixels, the display blend (B93b) reads its second picture
+/// for a frame `fw` x `fh` drawn at render `scale`: one PS2 pixel (the frame over 640 x 448), as
+/// the original's display, but never more than one rendered pixel (B137). Over the original's size
+/// a whole PS2 pixel is a few rendered ones (2.5 x 1.6 at 1600 x 720), which doubled the picture
+/// and left it soft; at the original's size and under it, the offset is the original's.
+pub(super) fn display_blend_offset((fw, fh): (u32, u32), scale: f32) -> [f32; 2] {
+    let rendered = 1.0 / scale.max(1e-3);
+    [(fw as f32 / 640.0).min(rendered), (fh as f32 / 448.0).min(rendered)]
+}
+
 /// A triangle over the target that reads the low texture, filtered, across the frame's rectangle.
 pub(super) const UPSCALE_WGSL: &str = r#"
 struct Stretch {
@@ -297,6 +307,18 @@ struct Stretch {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// B137: the display blend's second picture is one PS2 pixel away at the original's size and
+    /// under it, but no more than one rendered pixel over it, where a PS2 pixel is several.
+    #[test]
+    fn the_display_blend_reads_no_further_than_a_rendered_pixel() {
+        assert_eq!(display_blend_offset((640, 448), 1.0), [1.0, 1.0], "the original's size");
+        assert_eq!(display_blend_offset((320, 224), 1.0), [0.5, 0.5], "under it, the original's");
+        assert_eq!(display_blend_offset((1600, 720), 1.0), [1.0, 1.0], "the user's 1600x720 was 2.5 x 1.6");
+        assert_eq!(display_blend_offset((3840, 2160), 1.0), [1.0, 1.0]);
+        // At half scale a rendered pixel is two of the target's.
+        assert_eq!(display_blend_offset((1600, 720), 0.5), [2.0, 720.0 / 448.0]);
+    }
 
     #[test]
     fn the_scale_keeps_to_sixteenths_between_half_and_whole() {
