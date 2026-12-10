@@ -77,6 +77,11 @@ Render scale: every shot's log read "render scale: 1 (auto, offscreen)". Picking
 - With `MESA_SHADER_CACHE_DISABLE=true` it read 0. So it is the GPU driver loading a pipeline's entry from Mesa's disk cache, for a pipeline built after the first frame. With the cache cold, nothing is read and the test passes. That is why it passed before.
 - Fix: the test's ride runs with Mesa's shader cache off. Which pipeline is built late is filed as a follow-up.
 
+## Reopened after B145
+
+- The second gate was red on `loading.rs` (B145), not on this change. The work merged; the task waited on B145.
+- B145 landed on 2026-12-10. The task was reopened and `done` run again with no code change.
+
 ## Not verified
 
 - The user's own windowed game and its log line. The shots were headless (offscreen) on this machine. A windowed ride here ran at 1 fps before (memory note).
