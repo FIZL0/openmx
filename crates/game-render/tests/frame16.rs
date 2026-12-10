@@ -59,6 +59,11 @@ fn board() -> Model {
 /// The board 20 ft in front of the eye, over a black backdrop: its texture a ramp from black to
 /// white across.
 fn draw(gpu: &mut Renderer, blend: bool, frame16: bool) -> Vec<u8> {
+    draw_at(gpu, blend, frame16, (W, H))
+}
+
+/// [`draw`] into a target `w` x `h`, the frame the whole of it.
+fn draw_at(gpu: &mut Renderer, blend: bool, frame16: bool, (w, h): (u32, u32)) -> Vec<u8> {
     let mut assets = Assets::default();
     let ramp = (0..64u32).flat_map(|x| {
         let v = (x * 255 / 63) as u8;
@@ -93,12 +98,12 @@ fn draw(gpu: &mut Renderer, blend: bool, frame16: bool) -> Vec<u8> {
     gpu.set_sky(None);
     gpu.display_blend = blend;
     gpu.frame16 = frame16;
-    let texture = gpu.offscreen(W, H);
+    let texture = gpu.offscreen(w, h);
     let view = texture.create_view(&Default::default());
     let light = Lighting::of(&scene);
-    let views = [View { rect: [0, 0, W, H], camera: &camera, actors: &[] }];
+    let views = [View { rect: [0, 0, w, h], camera: &camera, actors: &[] }];
     gpu.render(
-        &Target { view: &view, size: (W, H), frame: [0, 0, W, H], scale: 1 },
+        &Target { view: &view, size: (w, h), frame: [0, 0, w, h], scale: 1 },
         &assets,
         &Scene3 { views: &views, poses: &[], overlay: &[], sprites: &[], light: &light },
     );
@@ -143,4 +148,27 @@ fn the_16_bit_frame_is_the_8_bit_picture_dithered_and_cut_to_5_bits() {
     // Over the board's ramp the loss is about 4 levels, as K89 measured on free09.
     let mean = loss as f64 / n.max(1) as f64;
     assert!(n > 10_000 && mean > 3.0 && mean < 4.5, "mean loss {mean} over {n} pixels");
+}
+
+/// Over the original's size each PS2 pixel spans several of the screen's, and takes one dither
+/// entry: at twice 640x448, 2x2 blocks.
+#[test]
+fn over_the_originals_size_a_dither_entry_spans_a_ps2_pixel() {
+    let mut gpu = match Renderer::headless() {
+        Ok(r) => r,
+        Err(e) => {
+            println!("SKIPPED: {e}");
+            return;
+        }
+    };
+    let (w, h) = (2 * W, 2 * H);
+    let full = draw_at(&mut gpu, false, false, (w, h));
+    let plain = draw_at(&mut gpu, false, true, (w, h));
+    let at = |rgb: &[u8], x: u32, y: u32| rgb[((y * w + x) * 3) as usize] as i32;
+    for y in 0..h {
+        for x in 0..w {
+            let d = DITHER[(y / 2 % 4) as usize][(x / 2 % 4) as usize];
+            assert_eq!(at(&plain, x, y), to16(at(&full, x, y), d), "at {x},{y}: 8-bit {}, entry {d}", at(&full, x, y));
+        }
+    }
 }

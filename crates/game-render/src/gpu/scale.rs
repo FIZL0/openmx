@@ -139,6 +139,10 @@ struct Stretch {
     /// The 16-bit frame (F114): PS2 pixels per target pixel across and down, whose 4x4 cells pick
     /// the dither entry ([`Upscale::draw`]); 0 for the port's own 8 bits.
     ps2: [f32; 2],
+    /// The frame's own top left, in the target's pixels, where the PS2 pixels start (the picture
+    /// can run past the frame into its bleed).
+    ps2_origin: [f32; 2],
+    _pad: [f32; 2],
 }
 
 /// The low texture and how to stretch it over the frame.
@@ -265,15 +269,18 @@ impl Upscale {
         pass: &mut wgpu::RenderPass,
         frame: [u32; 4],
         blend: Option<[f32; 2]>,
-        ps2: Option<[f32; 2]>,
+        ps2: Option<Frame16>,
     ) {
         let Some(low) = &self.low else { return };
         let size = [frame[2].max(1) as f32, frame[3].max(1) as f32];
+        let ps2 = ps2.unwrap_or(Frame16 { per_pixel: [0.0; 2], origin: [0.0; 2] });
         let stretch = Stretch {
             origin: [frame[0] as f32, frame[1] as f32],
             size,
             blend: blend.map_or([0.0; 2], |[x, y]| [x / size[0], y / size[1]]),
-            ps2: ps2.unwrap_or([0.0; 2]),
+            ps2: ps2.per_pixel,
+            ps2_origin: ps2.origin,
+            _pad: [0.0; 2],
         };
         queue.write_buffer(&self.stretch, 0, bytemuck::bytes_of(&stretch));
         pass.set_pipeline(&self.pipeline);
@@ -310,10 +317,19 @@ pub(super) fn to16(level: u8, d: i32) -> u8 {
     ((level as i32 + d).clamp(0, 255) & !7) as u8
 }
 
-/// The 16-bit frame's [`Upscale::draw`] `ps2` for a frame `fw` x `fh`: PS2 pixels per target pixel,
-/// as the original's 640 x 448 frame is stretched over the screen.
-pub(super) fn frame16_ps2((fw, fh): (u32, u32)) -> [f32; 2] {
-    [640.0 / fw.max(1) as f32, 448.0 / fh.max(1) as f32]
+/// Where the 16-bit frame's PS2 pixels lie on the target (F114), for [`Upscale::draw`].
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) struct Frame16 {
+    /// PS2 pixels per target pixel, across and down.
+    per_pixel: [f32; 2],
+    /// The first PS2 pixel's top left, in the target's pixels.
+    origin: [f32; 2],
+}
+
+/// The 16-bit frame's [`Upscale::draw`] `ps2` for the target's `frame` (x, y, width, height): the
+/// original's 640 x 448 frame stretched over it, from its top left.
+pub(super) fn frame16_ps2([x, y, fw, fh]: [u32; 4]) -> Frame16 {
+    Frame16 { per_pixel: [640.0 / fw.max(1) as f32, 448.0 / fh.max(1) as f32], origin: [x as f32, y as f32] }
 }
 
 /// A triangle over the target that reads the low texture, filtered, across the frame's rectangle.
@@ -325,6 +341,8 @@ struct Stretch {
   size: vec2f,
   blend: vec2f,
   ps2: vec2f,
+  ps2_origin: vec2f,
+  pad: vec2f,
 }
 @group(0) @binding(0) var low: texture_2d<f32>;
 @group(0) @binding(1) var samp: sampler;
@@ -355,7 +373,8 @@ fn to16(levels: vec3f, d: f32) -> vec3f {
   if (any(stretch.ps2 != vec2f(0.0))) {
     // The original's two draws to its 16-bit frame, each dithered: the plain copy, then the
     // display blend over it, the GS's (Cs + Cd) / 2 rounded down.
-    let d = dither(vec2u(max(floor((pos.xy - stretch.origin) * stretch.ps2), vec2f(0.0))));
+    // From the frame's own top left; in the bleed past it, the cells go on (two's complement & 3).
+    let d = dither(bitcast<vec2u>(vec2i(floor((pos.xy - stretch.ps2_origin) * stretch.ps2))));
     var l = to16(floor(c * 255.0 + 0.5), d);
     if (blend) {
       let s = floor(textureSampleLevel(low, samp, uv - stretch.blend, 0.0).rgb * 255.0 + 0.5);
@@ -412,8 +431,8 @@ mod tests {
             .sum::<f64>()
             / (256.0 * 16.0);
         assert!((3.5..4.5).contains(&loss), "mean loss {loss}");
-        assert_eq!(frame16_ps2((640, 448)), [1.0, 1.0]);
-        assert_eq!(frame16_ps2((1280, 896)), [0.5, 0.5]);
+        assert_eq!(frame16_ps2([0, 0, 640, 448]), Frame16 { per_pixel: [1.0, 1.0], origin: [0.0, 0.0] });
+        assert_eq!(frame16_ps2([8, 4, 1280, 896]), Frame16 { per_pixel: [0.5, 0.5], origin: [8.0, 4.0] });
     }
 
     #[test]

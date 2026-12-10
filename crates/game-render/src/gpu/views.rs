@@ -791,7 +791,7 @@ impl Renderer {
             let [_, _, fw, fh] = target.frame;
             let blend = self.display_blend.then(|| scale::display_blend_offset((fw, fh), scale));
             // The original's 16-bit frame (F114), each draw of the copy dithered and cut to 5 bits.
-            let ps2 = self.frame16.then(|| scale::frame16_ps2((fw, fh)));
+            let ps2 = self.frame16.then(|| scale::frame16_ps2(target.frame));
             self.upscale.draw(&self.queue, &mut pass, picture, blend, ps2);
             drawn.draws += 1;
             self.draw_overlay(&mut pass, target, frame, sprites, &mut drawn);
