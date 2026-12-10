@@ -1,0 +1,25 @@
+# openmx's front end (P36)
+name = Rider
+overlay = hud
+speedometer = digital
+wrecks = on
+track = world_mxu_free
+split_screen = v
+music = shuffle
+music_volume = 70
+effects_volume = 80
+folder_volume = 70
+crowd_volume = 45
+engine_volume = 60
+menu_volume = 100
+mix = game
+custom = 70 70 80 45 60 100
+graphics = far
+render_scale = 50
+vsync = on
+frame_limit = 60
+texture_filtering = 4
+shadows = on
+shadow_quality = low
+video = auto
+model_detail = reduced

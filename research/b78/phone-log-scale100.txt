@@ -1,0 +1,285 @@
+openmx 0.29.0 (350e88a build 6772, native sim) on iOS, memory 3 MB, 6652 MB left before iOS closes the app
+ios: the screen up to 120 fps, low power mode off, thermal state nominal
+audio: read hint false, other audio playing false
+ios: audio session AVAudioSessionCategoryPlayback with options 0x1, active, other audio false
+iOS UIApplicationWillEnterForegroundNotification, memory 7 MB, 6648 MB left before iOS closes the app
+iOS UIApplicationDidBecomeActiveNotification (0 controllers)
+audio: read hint false, other audio playing false
+audio: UIApplicationDidBecomeActiveNotification (Active): other audio false, restart 0
+ios: system gestures deferred on bottom, top, left, right, home indicator shown
+ios: holding Landscape
+textures: 512 px at most (a phone's)
+front end: settings in /private/var/mobile/Containers/Data/Application/AD84B731-C86B-4F69-9F50-6E6D65A9AA0E/Documents
+music: 13 songs from disc and folder and mod; your own .wav files go in /private/var/mobile/Containers/Data/Application/AD84B731-C86B-4F69-9F50-6E6D65A9AA0E/Documents/music
+sound: through an AudioQueue
+music: songs from MX Unleashed (13)
+camera: the Camera page lists ["Race Cam 1", "Race Cam 2", "Freestyle Cam", "Slot Cam"] and ["Flight Cam 1", "Flight Cam 2", "Slot Cam"]
+camera: the Camera page lists the helicopter's ["Aero Cam 1", "Aero Cam 2", "Slot Cam"]
+camera: the Camera page lists the cars' [(Buggy, ["Race Cam 1", "Race Cam 2", "Freestyle Cam", "Slot Cam"]), (Monster, ["Race Cam 1", "Race Cam 2", "Freestyle Cam", "Slot Cam"]), (Baja, ["Race Cam 1", "Race Cam 2", "Freestyle", "Slot Cam"])]
+garage: 54 bikes, 80 riders; seat 1 rides 125sx on race125p as thq1
+mods: 0 tracks, 2 worlds
+mods: 2 tracks with no picture of their own, and this build takes no stills: world_mxvatv, world_ultra
+gpu: Apple A17 Pro GPU (Metal) into a Bgra8Unorm surface, Fifo
+pad: none found — the menus are on the keyboard (arrows, Space, Return, Escape)
+music: playing disc:ooc
+ios: the screen at 60 fps
+update check: v0.29.0 is the latest
+menu rate: at rest, 30 fps
+ios: the screen at 30 fps
+1P: Touch pad (gamepad/16) — the menus and the first seat are its
+menu rate: up to the asked rate (60)
+ios: the screen at 60 fps
+menu rate: at rest, 30 fps
+ios: the screen at 30 fps
+menu rate: up to the asked rate (60)
+ios: the screen at 60 fps
+menu rate: at rest, 30 fps
+ios: the screen at 30 fps
+textures: 0 from 0 texture packs, 0 key-named in mods/texture-replacements, 0 PCSX2-named, 0 mods' own upscales
+ios: the screen at 60 fps
+stunts: 57 on the disc, 24 this rider can do
+world spawn: mxu_free07 at 13876.0,3503.0
+world: world_mxu_free (MX Unleashed: the freeride maps), 5 tiles and 48 joins, 27477 x 5589 feet, lit by mxu_free06
+world wraps: x every 27477 feet and z every 5589 feet, closed by 15 seam joins
+world holes: none, so only the outer edge throws
+Supercross01[Quadzilla]: 577 props, 353 collision shapes, ground 6903 x 6903 feet in 768 x 768 samples
+solid: 353 of 353 collision meshes
+loaded: 33 of 0 models, 10 textures, bike
+wrecks: 1043 bytes of wreck bike, 16916 bytes of rider wreck set
+rider: thq1 wearing mrider.mcf -> rider.mcf -> mrider.psg, 63 clips bound, 24 of 24 gesture slots, 3 airborne
+rider: 24 of 24 gesture slots and 36 of 36 pose clips for its own machine
+ragdoll: 18 parts off the riding pose
+rider contact: the bikes push each other apart
+chassis: bike.mcf -> bike.psg, 12 clips bound, 7 of 24 gesture slots, 3 of 36              pose clips, nodes Nodes { root: Some(0), bars: Some(3), shocks: Some(9), front: Some(14), swingarm: Some(5), rear: Some(20) }
+chassis: no bike clip on the disc for lazyboy, cancan, nohandedlander, pendulum, hartattack, indianair, barhop, supercan, superman, saranwrap, stalelin, onehandindianair, shoalin, cordova, deadbody, rigamortis, stripper; the rider's hands hold the bars through them
+machines: 1 biplane, 1 helicopter, 1 buggy, 1 monster, 1 baja for 1 players
+biplane: flies on its biplane.phy
+biplane: parked by tracks\free06\machine.txt at 13836, 199, 3503 facing 180 degrees
+cars: buggy, monster, baja (switch from the pause); buggy, monster, baja parked here
+biplane: 5 camera presets in biplanecpresets.ini
+kiowa: 1 of 1 skins loaded, flown from the pause or its bay; 4 camera presets in helocpresets.ini
+cars: 3 of 3 models loaded
+biplane: 1 of 1 liveries loaded
+biplane: particles: Vehicle Dust (CollisionModel) from "Dust 1"
+biplane: particles: Vehicle Chunks (CollisionModel) from "Chunks 1"
+biplane: particles: Smoke (Generic) from "Smoke 2"
+biplane: particles: Left Exhaust (Exhaust { max_speed: 35.0 }) from "Smoke 1"
+biplane: particles: Right Exhaust (Exhaust { max_speed: 35.0 }) from "Smoke 1"
+biplane: particles: Front Left Tire Dust (Dust(DustKeys { min_compression: 0.0, burst_compression: 0.85, burst: true, growth: 2.0, velocity: 5.0, base: 0.5, scale: 5.0, burst_scale: 5.0, offset: V3 { x: 0.0, y: 0.0, z: 0.0 } })) from "Dust 1"
+biplane: particles: Front Right Tire Dust (Dust(DustKeys { min_compression: 0.0, burst_compression: 0.85, burst: true, growth: 2.0, velocity: 5.0, base: 0.5, scale: 5.0, burst_scale: 5.0, offset: V3 { x: 0.0, y: 0.0, z: 0.0 } })) from "Dust 1"
+biplane: particles: Rear Tire Dust (Dust(DustKeys { min_compression: 0.0, burst_compression: 0.85, burst: true, growth: 2.0, velocity: 5.0, base: 0.5, scale: 5.0, burst_scale: 5.0, offset: V3 { x: 0.0, y: 0.0, z: 0.0 } })) from "Dust 1"
+biplane: particles: Dust (HelicopterDust { begin: 20.0, end: 25.0 }) from "Dust 1"
+world moving: free06: 23 cars, 0 toys, 6 prop collections
+world moving: free07: 4 cars, 0 toys, 23 prop collections
+world moving: free09: 6 cars, 5 toys, 62 prop collections
+world moving: free10: 4 cars, 2 toys, 63 prop collections
+world moving: free11: 12 cars, 0 toys, 27 prop collections
+animated toys: 7 on clips, 0 left out
+world moving: 49 cars, 7 toys, 181 prop collections, 196 bodies
+start: 13876, 208, 3503 facing 0 degrees, 11 camera presets
+the dirt under the start line is at 208.5 feet
+the dirt under the biplane is at 198.7 feet
+tricks page: 27 tricks
+kiowa: its camera starts on Aero Cam 1
+buggy: its camera starts on Race Cam 1, 6 presets in buggycpresets.ini
+monster: its camera starts on Race Cam 1, 6 presets in monstertruckcpresets.ini
+baja: its camera starts on Race Cam 1, 6 presets in fourwheelcpresets.ini
+loading: built, 47 frames drawn over 0.82 s
+bike: particles: Vehicle Dust (CollisionModel) from "Dust 1"
+bike: particles: Vehicle Chunks (CollisionModel) from "Chunks 1"
+bike: particles: Rider Dust (Constraint { mask: 508 }) from "Dust 1"
+bike: particles: Rider Chunks (Constraint { mask: 508 }) from "Chunks 1"
+bike: particles: Foot Dust (Constraint { mask: 3 }) from "Dust 1"
+bike: particles: Right Exhuast (Exhaust { max_speed: 15.0 }) from "Smoke 1"
+bike: particles: Left Exhuast (Exhaust { max_speed: 15.0 }) from "Smoke 1"
+bike: particles: Rear Tire Dust Spray (Generic) from "Dust 1"
+bike: particles: Front Tire Dirt Spray (Spray(SprayKeys { side_scale: 1.5, side_threshold: 8.0, min_y: 0.0, max_y: 2.0, ramp: 0.0 })) from "Dirt 1"
+bike: particles: Rear Tire Dirt Spray (Spray(SprayKeys { side_scale: 1.0, side_threshold: 5.0, min_y: 0.0, max_y: 5.0, ramp: 0.0 })) from "Dirt 1"
+bike: particles: Front Tire Chunks (Spray(SprayKeys { side_scale: 1.75, side_threshold: 4.0, min_y: 0.0, max_y: 10.0, ramp: 0.0 })) from "Chunks 1"
+bike: particles: Rear Tire Chunks (Spray(SprayKeys { side_scale: 4.0, side_threshold: 5.0, min_y: 0.0, max_y: 20.0, ramp: 0.0 })) from "Chunks 1"
+bike: particles: Rear Tire Collision Chunks (Spray(SprayKeys { side_scale: 4.0, side_threshold: 3.0, min_y: 0.0, max_y: 10.0, ramp: 0.0 })) from "Chunks 1"
+bike: particles: Front Tire Track (TireTrack) laid by the tire tracks
+bike: particles: Rear Tire Track (TireTrack) laid by the tire tracks
+kiowa: particles: MainBody Dust (CollisionModel) from "Dust 1"
+kiowa: particles: MainBody Dirt (CollisionModel) from "Dirt 1"
+kiowa: particles: MainBody Chunks (CollisionModel) from "Chunks 1"
+kiowa: particles: Blade 1 Dust (CollisionModel) from "Dust 1"
+kiowa: particles: Blade 1 Chunks (CollisionModel) from "Chunks 1"
+kiowa: particles: Blade 2 Dust (CollisionModel) from "Dust 1"
+kiowa: particles: Blade 2 Chunks (CollisionModel) from "Chunks 1"
+kiowa: particles: Blade 3 Dust (CollisionModel) from "Dust 1"
+kiowa: particles: Blade 3 Chunks (CollisionModel) from "Chunks 1"
+kiowa: particles: Blade 4 Dust (CollisionModel) from "Dust 1"
+kiowa: particles: Blade 4 Chunks (CollisionModel) from "Chunks 1"
+kiowa: particles: Dust (HelicopterDust { begin: 15.0, end: 40.0 }) from "Dust 1"
+car: buggy: particles: 18 entries off buggyparticles.dat; 4 laid by the tire tracks (Front Left Tire Track, Front Right Tire Track, Rear Left Tire Track, Rear Right Tire Track); 0 not run ()
+car: monstertruck: particles: 18 entries off monsterparticles.dat; 4 laid by the tire tracks (Front Left Tire Track, Front Right Tire Track, Rear Left Tire Track, Rear Right Tire Track); 0 not run ()
+car: baja: particles: 17 entries off bajaparticles.dat; 4 laid by the tire tracks (Front Left Tire Track, Front Right Tire Track, Rear Left Tire Track, Rear Right Tire Track); 0 not run ()
+sound: 96 clips decoded, 5.9 MB
+sound: 1 fixed emitters on 5 maps (free06 0, free07 0, free09 0, free10 1, free11 0)
+controls: new
+biplane controls: new
+renderer: gpu
+chassis: the fork is drawn to a compression of 0.814
+world props: mxu_free07 built, 235 props, 1212 plants, 4 car models
+world props: mxu_free09 built, 318 props, 726 plants, 6 car models
+world props: mxu_free10 built, 336 props, 6160 plants, 4 car models
+world props: 3 of 5 tiles dressed before the ride in 0.17 s, 14 cars on clips
+world look: 5 of 5 tiles painted from their pages, 3 with a sky of their own, 2 skies read near the riders
+world: mxu_free06 loaded, 353 shapes
+world: mxu_free07 loaded, 209 shapes
+world: mxu_free11 loaded, 86 shapes
+world: mxu_free09 loaded, 275 shapes
+world: mxu_free10 loaded, 282 shapes
+world: j004_000 loaded, 0 shapes
+world: j004_001 loaded, 0 shapes
+world: j004_002 loaded, 0 shapes
+world: j005_000 loaded, 0 shapes
+world: j005_001 loaded, 0 shapes
+world: j005_002 loaded, 0 shapes
+world: j006_000 loaded, 0 shapes
+world: j006_002 loaded, 0 shapes
+world: j007_000 loaded, 0 shapes
+world: j007_001 loaded, 0 shapes
+world: j007_002 loaded, 0 shapes
+world: seam_z_4 loaded, 0 shapes
+world: seam_z_5 loaded, 0 shapes
+world: seam_z_6 loaded, 0 shapes
+world: seam_z_7 loaded, 0 shapes
+world paint: 5 of 5 paged maps on the GPU, pages 128x128 x 1441, detail 1x1 x 2, 5 sharp splats, layers 256x256 x 43
+world paint: roads and ruts of mxu_free06, mxu_free07, mxu_free09, mxu_free10, mxu_free11 (103802 triangles, 11 textures)
+world stand-in: 200 x 48 cells of 144 ft, 14 chunks in 0.03 s
+world ground: mxu_free07 built, 400 chunks
+world ground: mxu_free09 built coarse, 36 chunks
+world ground: mxu_free10 built coarse, 36 chunks
+world ground: j004_000 built coarse, 3 chunks
+world ground: j004_001 built coarse, 2 chunks
+world ground: j004_002 built coarse, 2 chunks
+world ground: j005_000 built, 15 chunks
+world ground: j005_001 built, 8 chunks
+world ground: j005_002 built, 11 chunks
+world ground: j006_000 built, 8 chunks
+world ground: j006_002 built, 8 chunks
+world ground: j007_000 built, 15 chunks
+world ground: j007_001 built, 8 chunks
+world ground: j007_002 built, 11 chunks
+world ground: seam_z_4 built coarse, 2 chunks
+world ground: seam_z_5 built coarse, 2 chunks
+world ground: seam_z_6 built coarse, 2 chunks
+world ground: seam_z_7 built coarse, 2 chunks
+world ground: 18 of 53 pieces built before the ride in 0.38 s (near the start; load 3000 ft, drop 4500 ft; 9 coarse past 1500 ft)
+world paint: 3 maps on their own pages at the start, the rest on far pages; layers held 864 of 1152 (load 3000 ft, drop 4500 ft)
+gpu: 384 models, 231 materials, 230 textures and 585 ground chunks uploaded in 0.79 s
+texture filtering: 4x (anisotropy 4, this device 16 at most)
+shadows: on, quality low (the original's in 25,25,25 at 0.700)
+model detail: reduced
+graphics: far (fog 1408..3072 up to 100%, far clip 3072; the disc's fog 352..768 in [97, 93, 92])
+loading: done, 73 frames drawn over 4.20 s
+render scale: 1
+video: auto, Custom (draw far, filtering 4, shadows on, shadow quality low, detail reduced, scale 100, limit 60)
+world sky: global (the whole world's from mxu_free06)
+window 2202x1179 (screen 1179x2556), drawing 2202x1179 at scale 1, --aspect fill, a 16:9 display
+picture shape: fill
+camera: cpresets.ini's Preset{n}w copies, 11 of 11, for full screen on a 16:9 display
+camera: biplanecpresets.ini's Preset{n}w copies, 5 of 5, for full screen on a 16:9 display
+camera: helocpresets.ini's Preset{n}w copies, 4 of 4, for full screen on a 16:9 display
+camera: buggycpresets.ini's Preset{n}w copies, 6 of 6, for full screen on a 16:9 display
+camera: monstertruckcpresets.ini's Preset{n}w copies, 6 of 6, for full screen on a 16:9 display
+camera: fourwheelcpresets.ini's Preset{n}w copies, 6 of 6, for full screen on a 16:9 display
+radar maps: 5: Dallas, Norfolk, Bridgeport, Rochester, Cleveland
+map: 27477 x 5589 feet to its edge, shot back from 150 feet short of it; radar 1728 feet across
+tire tracks: Front Tire Track on tire 0, 32 strips, ttrack
+tire tracks: Rear Tire Track on tire 1, 32 strips, ttrack
+car: buggy: tire tracks: 4 on tires 0, 1, 2, 3
+car: monstertruck: tire tracks: 4 on tires 0, 1, 2, 3
+car: baja: tire tracks: 4 on tires 0, 1, 2, 3
+freestyle event: 1 stunt zones, target 400000
+ai seek: 79 targets, 12 zones, 1 riders, 1 slots
+parked: baja at rest at 14126.5, 136.42, 1718.1, in the riders' world
+parked: monster at rest at 20290.0, 133.57, 3118.0, in the riders' world
+parked: buggy at rest at 25767.0, 134.62, 2582.0, in the riders' world
+vehicle: bike
+world shapes: near sets cut in 0.67 ms
+1P: Touch pad (gamepad/16)
+camera: cpresets.ini's Preset{n}w copies, 11 of 11, for full screen on a 16:9 display
+camera: biplanecpresets.ini's Preset{n}w copies, 5 of 5, for full screen on a 16:9 display
+camera view: 4 115 110 120 115
+camera: helocpresets.ini's Preset{n}w copies, 4 of 4, for full screen on a 16:9 display
+camera: buggycpresets.ini's Preset{n}w copies, 6 of 6, for full screen on a 16:9 display
+camera: monstertruckcpresets.ini's Preset{n}w copies, 6 of 6, for full screen on a 16:9 display
+camera: fourwheelcpresets.ini's Preset{n}w copies, 6 of 6, for full screen on a 16:9 display
+world sky: over the whole world at 13876,3491 in view 1: sun of mxu_free07 0.551,-0.506,0.664 ambient 0.463,0.451,0.502 fog 97,93,92 352..768
+music: playing disc:naturallife
+warm frame: 32.44 ms behind the loading screen
+load: the ride's first frame 22.63 s after launch, memory peak 952 MB, now 913 MB (419 MB of it the GPU's), 5742 MB left before iOS closes the app, cpu not known here
+  1s 58.6 fps, 234936 triangles a frame,   0.0 mph, memory 887 MB (5768 MB left, GPU 424 MB)
+     bike particles: none
+     ms a frame: input 0.05 sim 1.27 ground 0.16 scene 0.13 hud 0.39 upload 0.07 submit 1.10 wait 11.58 present 1.64, all 16.50; worst 27.66 ms (wait 26.39, present 0.61), 31 over 16.7; widest gap 27.7 ms, waited 11.58 ms a frame, 483 sprites, gpu 7.94 ms a frame (worst 13.22), shadows 0.19 ms before it; parts plants 12 draws 1k tris, maps' ground 7 draws 193k tris, joins' ground 10 draws 15k tris, stand-in 2 draws 8k tris, pictures 16.2-41.3 ms apart
+  2s 60.0 fps, 233671 triangles a frame,   0.1 mph, memory 813 MB (5842 MB left, GPU 424 MB)
+     bike particles: none
+     ms a frame: input 0.06 sim 1.43 ground 0.21 scene 0.15 hud 0.46 upload 0.08 submit 1.42 wait 10.81 present 1.98, all 16.67; worst 18.04 ms (wait 12.28, present 3.38), 27 over 16.7; widest gap 18.1 ms, waited 10.81 ms a frame, 483 sprites, gpu 9.89 ms a frame (worst 13.79), shadows 0.22 ms before it; parts plants 12 draws 1k tris, maps' ground 7 draws 192k tris, joins' ground 10 draws 15k tris, stand-in 2 draws 8k tris, pictures 16.6-16.7 ms apart
+  3s 60.0 fps, 232905 triangles a frame,   0.1 mph, memory 784 MB (5871 MB left, GPU 424 MB)
+     bike particles: none
+     ms a frame: input 0.06 sim 1.52 ground 0.20 scene 0.15 hud 0.47 upload 0.09 submit 1.38 wait 10.70 present 2.02, all 16.67; worst 18.81 ms (wait 12.28, present 4.15), 30 over 16.7; widest gap 18.9 ms, waited 10.70 ms a frame, 483 sprites, gpu 10.35 ms a frame (worst 12.03), shadows 0.24 ms before it; parts plants 12 draws 1k tris, maps' ground 7 draws 191k tris, joins' ground 10 draws 15k tris, stand-in 2 draws 8k tris, pictures 16.7-16.7 ms apart
+  4s 60.0 fps, 232936 triangles a frame,   0.1 mph, memory 758 MB (5897 MB left, GPU 424 MB)
+     bike particles: none
+     ms a frame: input 0.06 sim 1.48 ground 0.20 scene 0.16 hud 0.49 upload 0.07 submit 1.38 wait 10.72 present 2.03, all 16.68; worst 20.08 ms (wait 12.59, present 5.19), 27 over 16.7; widest gap 20.1 ms, waited 10.72 ms a frame, 483 sprites, gpu 9.98 ms a frame (worst 13.01), shadows 0.23 ms before it; parts plants 12 draws 1k tris, maps' ground 7 draws 191k tris, joins' ground 10 draws 15k tris, stand-in 2 draws 8k tris, pictures 16.6-16.8 ms apart
+  5s 60.0 fps, 232937 triangles a frame,   0.2 mph, memory 758 MB (5897 MB left, GPU 424 MB)
+     bike particles: none
+     ms a frame: input 0.05 sim 1.48 ground 0.20 scene 0.16 hud 0.48 upload 0.09 submit 1.40 wait 10.79 present 1.95, all 16.67; worst 18.06 ms (wait 12.73, present 2.62), 26 over 16.7; widest gap 18.1 ms, waited 10.79 ms a frame, 483 sprites, gpu 11.06 ms a frame (worst 11.76), shadows 0.24 ms before it; parts plants 12 draws 1k tris, maps' ground 7 draws 191k tris, joins' ground 10 draws 15k tris, stand-in 2 draws 8k tris, pictures 16.6-16.7 ms apart
+  6s 60.0 fps, 232937 triangles a frame,   0.2 mph, memory 758 MB (5897 MB left, GPU 424 MB)
+     bike particles: none
+     ms a frame: input 0.06 sim 1.50 ground 0.19 scene 0.16 hud 0.46 upload 0.08 submit 1.39 wait 10.76 present 1.99, all 16.67; worst 17.53 ms (wait 13.00, present 2.16), 32 over 16.7; widest gap 17.6 ms, waited 10.76 ms a frame, 483 sprites, gpu 9.85 ms a frame (worst 12.76), shadows 0.24 ms before it; parts plants 12 draws 1k tris, maps' ground 7 draws 191k tris, joins' ground 10 draws 15k tris, stand-in 2 draws 8k tris, pictures 16.6-16.7 ms apart
+auto graphics: 60 fps holds at Custom (draw far, filtering 4, shadows on, shadow quality low, detail reduced, scale 100, limit 60)
+  7s 60.0 fps, 232642 triangles a frame,   0.2 mph, memory 758 MB (5897 MB left, GPU 424 MB)
+     bike particles: none
+     ms a frame: input 0.06 sim 1.48 ground 0.22 scene 0.16 hud 0.46 upload 0.08 submit 1.41 wait 10.76 present 1.98, all 16.67; worst 17.75 ms (wait 13.20, present 1.91), 29 over 16.7; widest gap 17.8 ms, waited 10.76 ms a frame, 483 sprites, gpu 10.56 ms a frame (worst 12.19), shadows 0.23 ms before it; parts plants 12 draws 1k tris, maps' ground 7 draws 191k tris, joins' ground 10 draws 15k tris, stand-in 2 draws 8k tris, pictures 16.6-16.7 ms apart
+  8s 60.0 fps, 230922 triangles a frame,   0.2 mph, memory 759 MB (5896 MB left, GPU 424 MB)
+     bike particles: none
+     ms a frame: input 0.05 sim 1.53 ground 0.19 scene 0.17 hud 0.50 upload 0.09 submit 1.33 wait 10.79 present 1.93, all 16.67; worst 17.65 ms (wait 12.51, present 2.62), 31 over 16.7; widest gap 17.7 ms, waited 10.79 ms a frame, 483 sprites, gpu 11.03 ms a frame (worst 11.91), shadows 0.23 ms before it; parts plants 12 draws 1k tris, maps' ground 7 draws 189k tris, joins' ground 9 draws 15k tris, stand-in 2 draws 8k tris, pictures 16.7-16.7 ms apart
+  9s 60.0 fps, 230880 triangles a frame,   0.2 mph, memory 758 MB (5897 MB left, GPU 424 MB)
+     bike particles: none
+     ms a frame: input 0.05 sim 1.49 ground 0.20 scene 0.17 hud 0.50 upload 0.08 submit 1.33 wait 10.85 present 1.90, all 16.66; worst 17.82 ms (wait 12.95, present 2.21), 29 over 16.7; widest gap 17.8 ms, waited 10.85 ms a frame, 483 sprites, gpu 10.47 ms a frame (worst 12.10), shadows 0.23 ms before it; parts plants 12 draws 1k tris, maps' ground 8 draws 189k tris, joins' ground 9 draws 15k tris, stand-in 2 draws 8k tris, pictures 16.6-16.7 ms apart
+ 10s 60.0 fps, 230650 triangles a frame,   0.3 mph, memory 758 MB (5897 MB left, GPU 424 MB)
+     bike particles: none
+     ms a frame: input 0.06 sim 1.52 ground 0.22 scene 0.17 hud 0.50 upload 0.08 submit 1.32 wait 10.82 present 1.91, all 16.67; worst 17.45 ms (wait 9.46, sim 3.04), 29 over 16.7; widest gap 17.5 ms, waited 10.82 ms a frame, 483 sprites, gpu 10.56 ms a frame (worst 12.65), shadows 0.23 ms before it; parts plants 12 draws 1k tris, maps' ground 8 draws 189k tris, joins' ground 9 draws 15k tris, stand-in 2 draws 8k tris, pictures 16.6-16.7 ms apart
+ 11s 60.0 fps, 230283 triangles a frame,   0.3 mph, memory 759 MB (5896 MB left, GPU 424 MB)
+     bike particles: none
+     ms a frame: input 0.05 sim 1.48 ground 0.19 scene 0.16 hud 0.48 upload 0.09 submit 1.30 wait 10.95 present 1.89, all 16.67; worst 17.36 ms (wait 9.48, sim 3.22), 24 over 16.7; widest gap 17.4 ms, waited 10.95 ms a frame, 483 sprites, gpu 10.10 ms a frame (worst 13.57), shadows 0.23 ms before it; parts plants 12 draws 1k tris, maps' ground 8 draws 189k tris, joins' ground 9 draws 15k tris, stand-in 2 draws 8k tris, pictures 16.6-16.7 ms apart
+ 12s 60.0 fps, 229582 triangles a frame,   0.3 mph, memory 758 MB (5897 MB left, GPU 424 MB)
+     bike particles: none
+     ms a frame: input 0.06 sim 1.55 stream 0.05 ground 0.19 scene 0.18 hud 0.54 upload 0.09 submit 1.33 wait 10.70 present 1.95, all 16.68; worst 17.74 ms (wait 9.27, sim 3.12), 31 over 16.7; widest gap 17.8 ms, waited 10.70 ms a frame, 483 sprites, gpu 11.13 ms a frame (worst 11.92), shadows 0.24 ms before it; parts plants 12 draws 1k tris, maps' ground 8 draws 188k tris, joins' ground 9 draws 15k tris, stand-in 2 draws 8k tris, pictures 16.6-16.7 ms apart
+ 13s 60.0 fps, 230958 triangles a frame,   0.4 mph, memory 759 MB (5896 MB left, GPU 424 MB)
+     bike particles: none
+     ms a frame: input 0.07 sim 1.53 ground 0.20 scene 0.17 hud 0.51 upload 0.09 submit 1.32 wait 10.79 present 1.90, all 16.66; worst 17.61 ms (wait 13.01, present 2.41), 30 over 16.7; widest gap 17.7 ms, waited 10.79 ms a frame, 483 sprites, gpu 10.77 ms a frame (worst 12.34), shadows 0.24 ms before it; parts plants 12 draws 1k tris, maps' ground 8 draws 189k tris, joins' ground 9 draws 15k tris, stand-in 2 draws 8k tris, pictures 16.7-16.7 ms apart
+ 14s 60.0 fps, 229414 triangles a frame,   0.4 mph, memory 759 MB (5896 MB left, GPU 424 MB)
+     bike particles: none
+     ms a frame: input 0.06 sim 1.49 ground 0.19 scene 0.16 hud 0.49 upload 0.09 submit 1.27 wait 10.94 present 1.89, all 16.67; worst 18.02 ms (wait 9.24, sim 3.29), 30 over 16.7; widest gap 18.1 ms, waited 10.94 ms a frame, 483 sprites, gpu 10.71 ms a frame (worst 12.38), shadows 0.23 ms before it; parts plants 12 draws 1k tris, maps' ground 8 draws 188k tris, joins' ground 9 draws 15k tris, stand-in 2 draws 8k tris, pictures 16.7-16.7 ms apart
+ 15s 60.0 fps, 229414 triangles a frame,   0.4 mph, memory 759 MB (5896 MB left, GPU 424 MB)
+     bike particles: none
+     ms a frame: input 0.06 sim 1.48 ground 0.20 scene 0.17 hud 0.52 upload 0.09 submit 1.32 wait 10.79 present 1.95, all 16.67; worst 17.89 ms (wait 12.54, present 2.75), 27 over 16.7; widest gap 18.1 ms, waited 10.79 ms a frame, 483 sprites, gpu 9.50 ms a frame (worst 12.81), shadows 0.22 ms before it; parts plants 12 draws 1k tris, maps' ground 8 draws 188k tris, joins' ground 9 draws 15k tris, stand-in 2 draws 8k tris, pictures 16.6-16.7 ms apart
+ 16s 60.0 fps, 229416 triangles a frame,   0.5 mph, memory 759 MB (5896 MB left, GPU 424 MB)
+     bike particles: none
+     ms a frame: input 0.06 sim 1.53 stream 0.05 ground 0.20 scene 0.17 hud 0.52 upload 0.09 submit 1.32 wait 10.75 present 1.94, all 16.67; worst 17.65 ms (wait 12.33, present 2.73), 32 over 16.7; widest gap 17.7 ms, waited 10.75 ms a frame, 483 sprites, gpu 10.48 ms a frame (worst 13.01), shadows 0.23 ms before it; parts plants 12 draws 1k tris, maps' ground 8 draws 188k tris, joins' ground 9 draws 15k tris, stand-in 2 draws 8k tris, pictures 16.7-16.7 ms apart
+ 17s 60.0 fps, 229415 triangles a frame,   0.5 mph, memory 759 MB (5896 MB left, GPU 424 MB)
+     bike particles: none
+     ms a frame: input 0.07 sim 1.48 ground 0.19 scene 0.16 hud 0.49 upload 0.09 submit 1.33 wait 10.87 present 1.91, all 16.68; worst 17.65 ms (wait 12.80, present 2.03), 30 over 16.7; widest gap 17.7 ms, waited 10.87 ms a frame, 483 sprites, gpu 10.90 ms a frame (worst 11.90), shadows 0.22 ms before it; parts plants 12 draws 1k tris, maps' ground 8 draws 188k tris, joins' ground 9 draws 15k tris, stand-in 2 draws 8k tris, pictures 16.7-16.7 ms apart
+ 18s 60.0 fps, 229482 triangles a frame,   0.6 mph, memory 759 MB (5896 MB left, GPU 424 MB)
+     bike particles: none
+     ms a frame: input 0.06 sim 1.53 ground 0.20 scene 0.17 hud 0.52 upload 0.09 submit 1.33 wait 10.75 present 1.93, all 16.67; worst 17.84 ms (wait 9.52, sim 3.19), 30 over 16.7; widest gap 17.9 ms, waited 10.75 ms a frame, 483 sprites, gpu 10.67 ms a frame (worst 12.11), shadows 0.22 ms before it; parts plants 12 draws 1k tris, maps' ground 8 draws 188k tris, joins' ground 9 draws 15k tris, stand-in 2 draws 8k tris, pictures 16.7-16.7 ms apart
+ 19s 60.0 fps, 229911 triangles a frame,   0.6 mph, memory 759 MB (5896 MB left, GPU 424 MB)
+     bike particles: none
+     ms a frame: input 0.06 sim 1.56 ground 0.20 scene 0.17 hud 0.54 upload 0.08 submit 1.32 wait 10.73 present 1.91, all 16.66; worst 17.64 ms (wait 8.98, sim 3.21), 31 over 16.7; widest gap 17.7 ms, waited 10.73 ms a frame, 483 sprites, gpu 10.97 ms a frame (worst 12.04), shadows 0.22 ms before it; parts plants 12 draws 1k tris, maps' ground 8 draws 188k tris, joins' ground 9 draws 15k tris, stand-in 2 draws 8k tris, pictures 16.6-16.7 ms apart
+ 20s 60.0 fps, 229904 triangles a frame,   0.7 mph, memory 759 MB (5896 MB left, GPU 424 MB)
+     bike particles: none
+     ms a frame: input 0.05 sim 1.55 ground 0.21 scene 0.17 hud 0.51 upload 0.12 submit 1.31 wait 10.65 present 2.01, all 16.67; worst 17.72 ms (wait 12.77, present 2.33), 33 over 16.7; widest gap 17.8 ms, waited 10.65 ms a frame, 483 sprites, gpu 12.98 ms a frame (worst 13.95), shadows 0.25 ms before it; parts plants 12 draws 1k tris, maps' ground 8 draws 188k tris, joins' ground 9 draws 15k tris, stand-in 2 draws 8k tris, pictures 16.7-16.7 ms apart
+render scale: 0.9375 (auto)
+render scale: 0.875 (auto)
+ 21s 59.9 fps, 229592 triangles a frame,   0.8 mph, memory 755 MB (5900 MB left, GPU 419 MB)
+     bike particles: none
+     ms a frame: input 0.06 sim 1.57 ground 0.23 scene 0.17 hud 0.51 upload 0.11 submit 1.35 wait 10.52 present 2.07, all 16.68; worst 17.62 ms (wait 12.74, present 2.25), 28 over 16.7; widest gap 17.7 ms, waited 10.52 ms a frame, 483 sprites, gpu 13.59 ms a frame (worst 14.30), shadows 0.26 ms before it; parts plants 12 draws 1k tris, maps' ground 8 draws 188k tris, joins' ground 9 draws 15k tris, stand-in 2 draws 8k tris, pictures 16.6-16.7 ms apart
+render scale: 0.8125 (auto)
+ 22s 60.0 fps, 229586 triangles a frame,   0.9 mph, memory 781 MB (5874 MB left, GPU 416 MB)
+     bike particles: none
+     ms a frame: input 0.07 sim 1.46 ground 0.20 scene 0.14 hud 0.44 upload 0.08 submit 1.32 wait 10.83 present 2.02, all 16.65; worst 21.01 ms (wait 13.24, present 4.12), 31 over 16.7; widest gap 21.1 ms, waited 10.83 ms a frame, 483 sprites, gpu 13.45 ms a frame (worst 14.47), shadows 0.39 ms before it; parts plants 12 draws 1k tris, maps' ground 8 draws 188k tris, joins' ground 9 draws 15k tris, stand-in 2 draws 8k tris, pictures 16.6-16.8 ms apart
+render scale: 0.75 (auto)
