@@ -546,7 +546,8 @@ impl Renderer {
                 ambient: [light.ambient[0], light.ambient[1], light.ambient[2], 0.0],
                 fog_color: [light.fog_color[0] as f32, light.fog_color[1] as f32, light.fog_color[2] as f32, 0.0],
                 fog: [fog.near, fog.far, if has_sky { 1.0 } else { 0.0 }, fog.max],
-                forward: [forward.x, forward.y, forward.z, 0.0],
+                // w: how many texture levels finer than the original's the render size needs (B137).
+                forward: [forward.x, forward.y, forward.z, levels_over_original(target.frame[3] as f32 * scale::quantise(self.render_scale))],
                 right: [right.x * half_w, right.y * half_w, right.z * half_w, 0.0],
                 up: [up.x * half_h, up.y * half_h, up.z * half_h, 0.0],
                 origin: [camera.eye.x, camera.eye.y, camera.eye.z, 0.0],
@@ -788,7 +789,7 @@ impl Renderer {
             let mut pass = begin_pass(&mut encoder, target.view, &depth, "frame", timestamps(&self.timer, timed, false, true));
             pass.set_scissor_rect(px, py, pw, ph);
             let [_, _, fw, fh] = target.frame;
-            let blend = self.display_blend.then(|| [fw as f32 / 640.0, fh as f32 / 448.0]);
+            let blend = self.display_blend.then(|| scale::display_blend_offset((fw, fh), scale));
             self.upscale.draw(&self.queue, &mut pass, picture, blend);
             drawn.draws += 1;
             self.draw_overlay(&mut pass, target, frame, sprites, &mut drawn);

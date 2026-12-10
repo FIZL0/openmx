@@ -192,6 +192,9 @@ fn node_matrix(i: u32) -> mat4x4f {
     if ((flags & 1u) != 0u) {
       level = min(floor(level + 0.5), material.lod.x);
     }
+    // B137: a render taller than the original's 448 lines reads that many levels finer
+    // (`levels_over_original`, `view.forward.w`).
+    level = max(level - view.forward.w, 0.0);
     // Counted on the uploaded top, where a phone's cap left the largest levels out, and a replaced
     // texture's (B104) is larger than the disc's.
     level = max(level - f32((flags >> 2u) & 15u) + f32((flags >> 6u) & 15u), 0.0);
