@@ -21,10 +21,9 @@ fn ride(args: &[&str]) -> Option<String> {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let out = Command::new(env!("CARGO_BIN_EXE_openmx"))
         .current_dir(&root)
-        // Mesa's own shader cache is not the game's reads: with it warm, a pipeline the driver
-        // builds after the first frame reads its 37080-byte entry from disk, and the count below
-        // went red on every run (B137, on main too); with it cold, it read nothing.
-        .env("MESA_SHADER_CACHE_DISABLE", "true")
+        // Mesa's shader cache stays on: B137 turned it off when the driver's buffer-copy shaders,
+        // built at a ride's first copies of each shape, were read from it after the first frame;
+        // the renderer now makes every shape at its start (B146).
         .args(["--headless", "--track", "free06", "--timings"])
         .args(args)
         .output()
