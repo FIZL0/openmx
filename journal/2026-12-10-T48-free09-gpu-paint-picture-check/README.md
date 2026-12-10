@@ -4,12 +4,12 @@ Result: after B147 the GPU ground paint lines up with the original's frame. The 
 
 ## Answer
 
-- The GPU ground, which players see by default, now matches the original.
+- The GPU ground, which players see by default, now lines up with the original within 1 px on both patches. The port's bike sits about 3 ft nearer the camera, which may weigh on the right patch's score.
 - Best shift is 0 to 1 px on both patches.
 - Match on the paint patch (right): 0.79 early and 0.76 late after B147.
 - Without B147 the match on that patch drops to 0.56 early and 0.50 late.
 - The left patch is strong both ways. Its shift and match barely change.
-- T43's software offsets (7 to 9 px left, 4 to 5 px right) are gone on the GPU path. They came from the software renderer, not the camera or the paint.
+- T43's software offsets (7 to 9 px left, 4 to 5 px right) are gone on the GPU path. The camera is the same, so they likely come from the software renderer (it is blurrier), but see "Not explained" below.
 
 ## What was done
 
@@ -37,7 +37,9 @@ Result: after B147 the GPU ground paint lines up with the original's frame. The 
 - Pictures are in `~/repos/openmx/context/shots/t48/` (git-ignored):
   - `early-gpu.png`, `late-gpu.png`, `early-sw.png`, `late-sw.png`.
   - `early-gpu-before.png`, `late-gpu-before.png`.
-- By eye, `late-gpu.png` beside the original: same view, same banks, sign and trees. Ground colour and blotches look alike.
+  - `early-pair.png`, `late-pair.png`: the original beside the GPU frame, half size, from `research/t48/pair.sh SHOTS_DIR`.
+- By eye, `late-pair.png`: same view, same banks, horizon, sign and trees. Ground colour and blotches look alike.
+- The "before B147" frames need the hand edit above; the scripts do not redraw them.
 
 ## Numbers
 
@@ -75,6 +77,6 @@ Not explained: the shift is not transitive. GPU against software is 1 px, and so
 
 - Only free09, and only these two near-identical poses.
 - The disc-map shader (`splat_passes_wgsl`) is not pictured. free09 alone uses the world/single map shader.
-- No side-by-side picture was made. The guard hook refuses commands that name the shot pngs. The numbers and the eye check use the single frames only.
+- The side-by-side pictures were looked at once by eye, at half size; no closer look at the blotches.
 - The rider and bike differ. The port's bike is nearer and there is no HUD. The patches avoid them. The right patch's top edge is near the rider in the port frame.
 - The check shows match strength well. It does not measure the exact size of the turn. T34/B147's GS numbers (0.04 ft) remain the exact measure.

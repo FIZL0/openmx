@@ -12,8 +12,12 @@ here=$(dirname "$0")
 shots=$1
 ctx=${OPENMX_CONTEXT:-$HOME/repos/openmx/context}
 for pose in early late; do
-    orig=$(ls "$ctx"/t34/$pose/Screen*.png)
-    t43=$(ls "$ctx"/shots/t43/$pose-after48*.png)
+    set -- "$ctx"/t34/$pose/Screen*.png
+    [ $# -eq 1 ] || { echo "want one original screenshot for $pose, found $#" >&2; exit 1; }
+    orig=$1
+    set -- "$ctx"/shots/t43/$pose-after48?.png
+    [ $# -eq 1 ] || { echo "want one T43 frame for $pose, found $#" >&2; exit 1; }
+    t43=$1
     echo "== $pose: against the original"
     python3 -B "$here/../t43/ground_shift.py" --height 480 "$orig" "$shots/$pose-gpu.png" "$shots/$pose-sw.png" "$t43"
     echo "== $pose: GPU against software, same pose"
