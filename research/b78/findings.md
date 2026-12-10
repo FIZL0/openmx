@@ -40,3 +40,32 @@ because its saved settings say `render_scale = 50`, and the GPU has room for mor
 - Why it is soft: a 128 to 256 px picture covers about a third of a 2600 px wide screen in the shot, so each texel is many screen pixels.
   The render scale (50 at the time) softens it further, but even at 100 it stays soft. This is the disc's own detail, not a bug.
 - Not shot on the phone: the ramp itself (hard to reach by touch). The ramp-to-file match is a guess.
+
+## Ramp matched to its file (F116, 12-10)
+
+- New reader: `cargo run --release -p game-render --example model_textures -- free09`
+  (`crates/game-render/examples/model_textures.rs`).
+- It lists every model the track shows (scene, toy cars, animated toys), each material, and the texture file and size it ends at.
+- Its semi lines are saved in `research/b78/f116-semi-materials.txt`.
+- The semi truck is four path toys in `free09.toy`:
+  - `free_trailercab` (the cab)
+  - `free_trailerA`, `free_trailerC`, `free_trailerD` (the trailers)
+- Their textures:
+  - `free09_logcab` and `free09_logtrailer`: 256 x 256, light grey metal parts (panels, tyres, stripes).
+  - `woodsiding2`: 128 x 128, on trailers A and C only.
+  - `Chain`: 64 x 128.
+  - `free07_concrt`: 256 x 256.
+- The only wooden plank picture on the semi is `woodsiding2`.
+- Compared by eye:
+  - `research/b78/f116-user-ramp-crop.png` (crop of the user's `IMG_2759`)
+  - `research/b78/f116-woodsiding2.png` (the disc picture, from `openmx --dump-textures`)
+  - Same grey boards, dark seams and light patch. The whole 128 px picture spans the ramp's width once.
+- So the ramp is `woodsiding2`, 128 x 128, on trailer A or C. Both use it. Which one the user stood on is not told apart.
+- This replaces the guess in "Ramp texture size" above.
+- 128 px is under the phone's 512 px cap (P223), so the cap does not touch it.
+- Each texel covers about 5 to 6 screen pixels across in the user's 2622 px wide shot (roughly 760 px of ramp width / 128).
+- The blur is the disc's own detail, not a bug. R75's render scale finding adds to it.
+- Not shot on the phone. The person asked (12-05) that the iPhone 15 Pro be used only when nothing else can show it.
+  - The texture match does not depend on the device.
+  - R75 already measured the phone's render scale and cap.
+  - omarchy-desktop did answer ssh today.
