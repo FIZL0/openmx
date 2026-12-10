@@ -3133,6 +3133,9 @@ async fn ride(mut args: Args, shell: Option<&mut Shell>) -> Result<Leave, String
     let tune_target = menu::video::target(Some(refresh));
     let mut tune = menu::video::Tune::default();
     let tuning = offscreen.is_none() && window.is_some() && !args.video_asked;
+    // B141: the Auto preset's first pick on this device, whose scale the ladder may climb back to
+    // over a stepped-down scale an earlier ride saved.
+    let auto_first = menu::video::pick(&menu::video::Device::here());
     let mut tune_at: Option<Instant> = None;
     if let Some(r) = renderer_of(&mut offscreen, window) {
         r.render_scale = render_scale.unwrap_or(1.0);
@@ -7951,9 +7954,12 @@ async fn ride(mut args: Args, shell: Option<&mut Shell>) -> Result<Leave, String
             // The scale the GPU-timed ladder climbs back to: whole when the scale is Auto; under the
             // Auto preset (P399), its fixed scale, once its timing is through for the ride, so a
             // phone that throttles later steps down from there; none for a scale picked by hand.
+            // B141: or this device's first pick's, when higher: a saved step-down is no ceiling.
             let ladder_top = match render_scale {
                 None => Some(1.0),
-                Some(f) if tuning && tune.done && !args.render_scale_asked && front.as_deref().is_some_and(|f| f.menu.settings.video_auto) => Some(f),
+                Some(_) if tuning && tune.done && !args.render_scale_asked && front.as_deref().is_some_and(|f| f.menu.settings.video_auto) => {
+                    front.as_deref().map(|f| menu::video::ladder_top(f.menu.settings.render_scale, auto_first))
+                }
                 Some(_) => None,
             };
             let out = match (&mut offscreen, window.as_mut().and_then(|w| w.gpu())) {

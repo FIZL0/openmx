@@ -571,6 +571,17 @@ impl Tune {
     }
 }
 
+/// The most the GPU-timed scale ladder (P399) climbs back to under the Auto preset with the fixed
+/// scale `saved`, where `first` is the Auto preset's first pick on this device ([`pick`]): the higher
+/// of the two (B141). A step-down saved by an earlier ride (an iPhone 15 Pro kept `render_scale = 50`
+/// and its GPU sat at 5 of 16.7 ms) is no ceiling: the ladder climbs from it to the device's own
+/// pick (the Phone preset's 75%, whole on a desktop) while the GPU has room, and steps down from
+/// there when it has not. A weaker phone's pick is lower, so it climbs no higher than that.
+pub fn ladder_top(saved: RenderScale, first: Look) -> f32 {
+    let whole = |s: RenderScale| s.fraction().unwrap_or(1.0);
+    whole(saved).max(whole(first.scale))
+}
+
 /// A look as a log line says it.
 pub fn name(l: Look) -> String {
     format!(
@@ -819,6 +830,37 @@ mod tests {
         }
         assert_eq!(run(&mut t, &mut l, 10, 60.0), 0);
         assert!(t.bottom);
+    }
+
+    /// B141: under the Auto preset a saved stepped-down scale (50%) is no ceiling for the GPU-timed
+    /// ladder: on an iPhone 15 Pro with the GPU at 5 of 16.7 ms it climbs back to the Phone preset's
+    /// 75%, and no higher; a weaker phone's lower pick, or a higher saved scale, is its top.
+    #[test]
+    fn a_saved_step_down_climbs_back_to_the_devices_pick() {
+        let iphone15 = Device { touch: true, model: Some("iPhone16,1".into()), ..Device::default() };
+        let first = pick(&iphone15);
+        assert_eq!(ladder_top(RenderScale::Half, first), 0.75);
+        assert_eq!(ladder_top(RenderScale::Forty, first), 0.75);
+        assert_eq!(ladder_top(RenderScale::Full, first), 1.0);
+        assert_eq!(ladder_top(RenderScale::Half, pick(&Device::default())), 1.0);
+        let iphone11 = Device { touch: true, model: Some("iPhone12,1".into()), ..Device::default() };
+        assert_eq!(pick(&iphone11).scale, RenderScale::Half);
+        assert_eq!(ladder_top(RenderScale::Forty, pick(&iphone11)), 0.5);
+        // The phone's ride: the ladder under that top, the GPU at 5 ms a frame at 50%, climbs to 75%
+        // and holds there.
+        let mut ladder = game_render::gpu::AutoScale::new(std::time::Duration::from_secs_f32(0.8 / 60.0));
+        ladder.stop();
+        ladder.under(RenderScale::Half.fraction().unwrap());
+        ladder.under(ladder_top(RenderScale::Half, first));
+        let mut scale = ladder.scale;
+        let mut seen = vec![];
+        for _ in 0..600 {
+            // The GPU's cost goes with the pixels: 5 ms at half scale.
+            let ms = 5.0 * (scale / 0.5f32).powi(2);
+            scale = ladder.gpu(std::time::Duration::from_secs_f32(ms / 1000.0), scale);
+            seen.push(scale);
+        }
+        assert_eq!(scale, 0.75, "{seen:?}");
     }
 
     /// B78: the Phone preset (and Low, sharing its Reduced detail) keeps the disc maps' splat per
