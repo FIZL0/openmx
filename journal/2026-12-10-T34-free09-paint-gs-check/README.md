@@ -9,7 +9,7 @@ Result: the software paint path now matches the original within 0.04 ft. The GPU
 - The cause is the same table turn R88 found. The GPU shader does not copy it.
 - What players see on free09 is still off until B147 lands.
 - The game draws the ground on the GPU by default.
-- Disc maps in a world (`splat_passes_wgsl`) have the same problem.
+- Disc maps in a world (`splat_passes_wgsl`) turn by the same exact angle in the code. Not measured.
 
 ## What was done
 
@@ -40,7 +40,7 @@ Mean dx, dz, then worst. Feet.
   - Software: (0.00, -0.00), worst 0.04.
   - GPU: (-2.00, +2.25), worst 3.60.
 - Angle 45:
-  - Software: 0.00, worst 0.04.
+  - Software: (-0.00, -0.00), worst 0.04.
   - GPU: (-0.69, +0.78), worst 1.25.
 - Late pose: software worst 0.00 ft. GPU matches early (4.42, 3.59, 1.24).
 
@@ -61,4 +61,9 @@ Mean dx, dz, then worst. Feet.
 - No picture comparison. The port's frame was not set against the original's frame. The check compares texture mapping numbers, which is what the offset is.
 - Only free09. Other tracks are inferred.
 - Both poses have nearly the same camera. The late pose camera barely moved, with strip corners within about 6 ft of the early pose.
-- The dumps are kept only in the session scratchpad, not in `context/`. They are about 14 MB of states.
+
+## Where the dumps are
+
+- `context/t34/early/` and `context/t34/late/` in the shared context (`~/repos/openmx/context`): `state.p2s`, `dump.gs.zst`, `eyes.json`, the pass json, and `probe.txt` beside them.
+- Every draw into the paint target that is one strip of four corners was compared, the masks (Angle 0) too. `compare.py` leaves out the rest and counts them (early 10, late 12): the screen-space meshes (roads and the like), with dozens to thousands of vertices each, as `uvfit.py` lists.
+- The late dump holds 6 such strips, not 8. Not looked into; R88's `uvfit.py` finds the same 6.

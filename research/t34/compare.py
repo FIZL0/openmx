@@ -54,18 +54,21 @@ for v in json.load(open(dump)):
 corners = np.frombuffer(ee[camera + 0x7d8:camera + 0x7f8], '<f4').reshape(4, 2).astype(float)
 print('strip corners (x, z):', np.round(corners, 1).tolist())
 worst = {'soft': 0.0, 'gpu': 0.0}
-n = 0
+n, skipped = 0, 0
 for (tbp, *_), vs in runs:
     if len(vs) != 4:
+        skipped += 1  # not one strip of four corners: a screen-space mesh (roads), not a pass
         continue
     pts = np.array([ground(v['x'], v['y']) for v in vs])
     st = np.array([(v['s'] / v['q'], v['t'] / v['q']) for v in vs])
     A = np.column_stack([pts, np.ones(4)])
     fit, *_ = np.linalg.lstsq(A, st, rcond=None)
     if np.abs(A @ fit - st).max() > 1e-3:
+        skipped += 1
         continue
     slopes = fit[:2].T
-    p = min(port, key=lambda e: np.abs(matrix(e['us'], e['vs'], *e['gpu']) - slopes).max() / abs(e['us']))
+    # Which pass this is, by scale and Angle alone (the exact turn), judging neither path.
+    p = min(port, key=lambda e: np.abs(matrix(e['us'], e['vs'], np.sin(e['angle']), np.cos(e['angle'])) - slopes).max() / abs(e['us']))
     out = []
     for path in ('soft', 'gpu'):
         off = feet(matrix(p['us'], p['vs'], *p[path]), st, corners)
@@ -74,4 +77,4 @@ for (tbp, *_), vs in runs:
         out.append(f'{path} ({off[:, 0].mean():+.2f}, {off[:, 1].mean():+.2f}) worst {far:.2f}')
     n += 1
     print(f'  TBP {tbp:5} scale {abs(p["us"]):.6f} angle {p["angle"]:4}: ' + ' | '.join(out))
-print(f'{n} passes; software path off at most {worst["soft"]:.2f} ft, GPU ground shader at most {worst["gpu"]:.2f} ft')
+print(f'{n} passes ({skipped} other draws into the target left out); software path off at most {worst["soft"]:.2f} ft, GPU ground shader at most {worst["gpu"]:.2f} ft')
