@@ -517,6 +517,10 @@ pub struct Settings {
     /// Graphics tab's Show FPS): [`crate::ride_hud::FpsMeter`]'s average, on either renderer. Off
     /// unless turned on.
     pub show_fps: bool,
+    /// The Graphics tab's 16-Bit Colour (F114, K89's option B): the GPU's picture copied to the
+    /// screen as the original's 16-bit frame, dithered and cut to 5 bits a channel. Off unless
+    /// turned on: the port draws 8 bits.
+    pub colour16: bool,
     /// The Display tab's Auto Photos (P390): the moments a ride takes a picture of on its own.
     pub auto_photos: AutoPhotos,
     /// The whole HUD's size, in percent of the original's (V52): [`HUD_SCALE_MIN`] to
@@ -821,6 +825,8 @@ pub const FILTERING_HELP: &str = "How sharp textures stay when seen at a glance,
 
 /// Shadows' row's help, on the Graphics tab (V108, user 2026-10-30).
 pub const SHADOWS_HELP: &str = "What casts shadows in the sun. On, the bikes, riders, machines and planes; All, the buildings, props and trees too, the whole world's baked when the track loads, so none come and go. The ground's own shadows are always there. The software renderer draws none.";
+/// The Graphics tab's 16-Bit Colour help (F114).
+pub const COLOUR16_HELP: &str = "The PlayStation 2's own picture: 5 bits a colour with its fine dither pattern, a little darker, with its grain and banding. Off draws full colour. The software renderer always draws full colour.";
 
 /// Shadow Quality's row's help, on the Graphics tab and in the Original switch's reach.
 pub const SHADOW_QUALITY_HELP: &str = "How shadows are drawn. Original is the game's soft patch under each rider, on the ground alone; Low and High cast onto everything, as dark as the ground's own shadows, High sharper near and softer where the shadow lies far from what casts it.";
@@ -1638,6 +1644,7 @@ impl Default for Settings {
             speedometer: Speedometer::default(),
             minimap: true,
             show_fps: false,
+            colour16: false,
             auto_photos: AutoPhotos::default(),
             hud_scale: HUD_SCALE_DEFAULT,
             world_sky: WorldSky::Global,
@@ -1948,6 +1955,7 @@ impl Settings {
                 "speedometer" => s.speedometer = Speedometer::from_word(v).unwrap_or(s.speedometer),
                 "minimap" => s.minimap = v != "off",
                 "show_fps" => s.show_fps = v == "on",
+                "colour16" => s.colour16 = v == "on",
                 "auto_photos" => s.auto_photos = AutoPhotos::from_word(v).unwrap_or(s.auto_photos),
                 "hud_scale" => s.hud_scale = hud_scale_word(v).unwrap_or(s.hud_scale),
                 "world_sky" => s.world_sky = WorldSky::from_word(v).unwrap_or(s.world_sky),
@@ -2147,6 +2155,7 @@ impl Settings {
             + if self.store_rules { "store_rules = agreed\n" } else { "" }
             + &self.hud_text()
             + &self.auto_photos_text()
+            + if self.colour16 { "colour16 = on\n" } else { "" }
             + &self.button_icons_text()
             + &self.original_text()
             + &self.filtering_text()
@@ -7431,5 +7440,18 @@ mod tests {
         assert_eq!(Settings::parse("fliers = original\nflier_skin = 3\n").old_fliers, None);
         assert_eq!(Settings::parse("fliers = sideways\n").old_fliers, None);
         assert_eq!(Settings::parse("fliers = mxvatv\nflier_skin = 9\n").old_fliers, Some(0));
+    }
+
+    #[test]
+    fn sixteen_bit_colour_is_off_unless_turned_on_and_written_only_when_on() {
+        use super::Settings;
+        // F114: off by default, and an older file is written as it was.
+        let s = Settings::default();
+        assert!(!s.colour16);
+        assert!(!s.text().contains("colour16"), "{}", s.text());
+        let on = Settings::parse("colour16 = on\n");
+        assert!(on.colour16);
+        assert!(on.text().contains("colour16 = on\n"));
+        assert_eq!(Settings::parse(&on.text()), on, "round trip");
     }
 }

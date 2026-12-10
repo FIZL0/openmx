@@ -1,0 +1,50 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>F114: 16-Bit Colour, before and after</title>
+<style>
+body{font:15px/1.45 system-ui,sans-serif;max-width:1000px;margin:1em auto;padding:0 12px;background:#111;color:#ddd}
+img{width:100%;height:auto;display:block;margin:.3em 0 1em;image-rendering:pixelated}
+h1{font-size:1.4em}h2{font-size:1.15em;margin-top:1.6em}
+table{border-collapse:collapse;margin:.5em 0}td,th{border:1px solid #444;padding:3px 8px;text-align:right}
+th:first-child,td:first-child{text-align:left}.cap{color:#999;font-size:.9em}
+</style></head><body>
+<h1>16-Bit Colour (F114): before and after</h1>
+<p>Built as K89's option B: the original's 4x4 dither and 5 bits a colour, as a Graphics setting,
+<b>16-Bit Colour</b>, <b>off by default</b>. Each strip: <b>original (PCSX2)</b> | <b>port, off</b> | <b>port, on</b>.</p>
+<ul>
+<li>On, the picture drops about 5 levels on average (free09 91.6 → 86.8, sx24 65.7 → 60.8), as K89 measured on the original (4.8).</li>
+<li>On, the sky gets the original's dither grid. Off, it is smooth.</li>
+<li>Today the port's ground is already close to the original on both tracks, so On makes it a little too dark. That is why it stays off.</li>
+</ul>
+
+<h2>free09</h2>
+<img src="shots/side-free09.jpg" alt="free09: original, off, on">
+<p class="cap">Sky, 4x zoom (original | off | on): the grid of the dither.</p>
+<img src="shots/zoom-sky-free09.png" alt="free09 sky zoom">
+<p class="cap">Ground, 4x zoom.</p>
+<img src="shots/zoom-ground-free09.png" alt="free09 ground zoom">
+<table><tr><th>ground patch (port − original, levels)</th><th>off</th><th>on</th></tr>
+<tr><td>near_l</td><td>−1.0</td><td>−5.7</td></tr>
+<tr><td>near_r</td><td>−3.7</td><td>−8.3</td></tr>
+<tr><td>mid_r</td><td>+3.0</td><td>−1.3</td></tr>
+<tr><td>mid_l</td><td>−2.7</td><td>−7.3</td></tr>
+<tr><td>bank_l</td><td>+5.0</td><td>0.0</td></tr>
+<tr><td><b>mean gap size</b></td><td><b>3.1</b></td><td><b>4.5</b></td></tr></table>
+
+<h2>sx24</h2>
+<img src="shots/side-sx24.jpg" alt="sx24: original, off, on">
+<p class="cap">Sky / stands, 4x zoom.</p>
+<img src="shots/zoom-sky-sx24.png" alt="sx24 top zoom">
+<p class="cap">Dirt, 4x zoom.</p>
+<img src="shots/zoom-ground-sx24.png" alt="sx24 dirt zoom">
+<table><tr><th>dirt patch (port − original, levels)</th><th>off</th><th>on</th></tr>
+<tr><td>dirt_mid_l</td><td>+1.0</td><td>−3.7</td></tr>
+<tr><td>dirt_mid_r</td><td>+1.0</td><td>−4.0</td></tr>
+<tr><td>dirt_near_l</td><td>+4.3</td><td>+0.3</td></tr>
+<tr><td>dirt_near_r</td><td>+1.3</td><td>−3.0</td></tr>
+<tr><td>dirt_far</td><td>+1.0</td><td>−4.0</td></tr>
+<tr><td><b>mean gap size</b></td><td><b>1.7</b></td><td><b>3.0</b></td></tr></table>
+
+<p class="cap">Shots: 960x720, B107's and B94's poses, the GPU renderer. Patches measured on 640x448 with
+K89's and B93's boxes. The original shots are PCSX2's, scaled to 1284x963, so their grain is softer than the real screen's.</p>
+</body></html>

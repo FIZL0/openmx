@@ -480,6 +480,7 @@ async fn front_end(args: Args) -> Result<(), String> {
                 a.speedometer = Some(args.speedometer.unwrap_or(shell.front.menu.settings.speedometer));
                 a.minimap = Some(args.minimap.unwrap_or(shell.front.menu.settings.minimap));
                 a.show_fps = Some(args.show_fps.unwrap_or(shell.front.menu.settings.show_fps));
+                a.colour16 = Some(args.colour16.unwrap_or(shell.front.menu.settings.colour16));
                 a.auto_photos = Some(args.auto_photos.unwrap_or(shell.front.menu.settings.auto_photos));
                 a.world_sky = Some(args.world_sky.unwrap_or(shell.front.menu.settings.world_sky));
                 a.hud_scale = Some(args.hud_scale.unwrap_or(shell.front.menu.settings.hud_scale));
@@ -616,6 +617,7 @@ async fn front_end(args: Args) -> Result<(), String> {
                 a.speedometer = Some(args.speedometer.unwrap_or(shell.front.menu.settings.speedometer));
                 a.minimap = Some(args.minimap.unwrap_or(shell.front.menu.settings.minimap));
                 a.show_fps = Some(args.show_fps.unwrap_or(shell.front.menu.settings.show_fps));
+                a.colour16 = Some(args.colour16.unwrap_or(shell.front.menu.settings.colour16));
                 a.auto_photos = Some(args.auto_photos.unwrap_or(shell.front.menu.settings.auto_photos));
                 a.world_sky = Some(args.world_sky.unwrap_or(shell.front.menu.settings.world_sky));
                 a.hud_scale = Some(args.hud_scale.unwrap_or(shell.front.menu.settings.hud_scale));

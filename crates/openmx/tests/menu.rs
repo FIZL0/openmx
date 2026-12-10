@@ -665,6 +665,8 @@ fn the_settings_file_reads_back_as_it_was_written() {
         picture: menu::Picture::Television,
         // The frame-rate counter on (2026-10-29).
         show_fps: true,
+        // The original's dithered 16-bit frame on (F114).
+        colour16: true,
         // Wrecks and the race results photographed on their own (P390).
         auto_photos: menu::AutoPhotos { wrecks: true, tricks: false, results: true },
         // The original's blended leaves (V57).
@@ -5870,7 +5872,7 @@ fn the_graphics_tab_has_each_graphics_setting_once_under_its_group() {
     use menu::{Departure, Key};
     let groups = [
         ("World", vec![Key::DrawDistance, Key::Departure(Departure::Foliage), Key::Departure(Departure::Textures), Key::WorldSky]),
-        ("Picture", vec![Key::TextureFiltering, Key::Shadows, Key::ShadowQuality, Key::Detail]),
+        ("Picture", vec![Key::TextureFiltering, Key::Shadows, Key::ShadowQuality, Key::Detail, Key::Colour16]),
         ("Performance", vec![Key::RenderScale, Key::VSync, Key::FrameLimit, Key::ShowFps]),
     ];
     let graphics: Vec<Key> = groups.iter().flat_map(|(_, keys)| keys.clone()).collect();

@@ -50,6 +50,10 @@ struct Args {
     /// `--show-fps on|off` (2026-10-29): whether a ride draws its frame rate in the top right, the
     /// Settings' Show FPS. Unset, the front end's setting decides, and without one it does not.
     show_fps: Option<bool>,
+    /// `--colour16 on|off` (F114): whether the GPU's picture is the original's dithered 16-bit
+    /// frame, the Settings' 16-Bit Colour. Unset, the front end's setting decides, and without one
+    /// it is not.
+    colour16: Option<bool>,
     /// `--auto-photos wrecks,tricks,results|off` (P390): the moments a ride takes a picture of on
     /// its own, the Display tab's Auto Photos. Unset, the front end's setting decides, and without
     /// one none.

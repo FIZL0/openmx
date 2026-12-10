@@ -3141,6 +3141,8 @@ async fn ride(mut args: Args, shell: Option<&mut Shell>) -> Result<Leave, String
         r.render_scale = render_scale.unwrap_or(1.0);
         // The original's display: the frame shown twice at half weight, one PS2 pixel apart (B93b).
         r.display_blend = true;
+        // The original's 16-bit frame, dithered (F114): the Settings' 16-Bit Colour, off by default.
+        r.frame16 = args.colour16.unwrap_or(false);
         println!(
             "render scale: {}",
             match render_scale {
@@ -4713,6 +4715,9 @@ async fn ride(mut args: Args, shell: Option<&mut Shell>) -> Result<Leave, String
                 speedometer = front.menu.settings.speedometer;
                 minimap = front.menu.settings.minimap;
                 show_fps = front.menu.settings.show_fps;
+                if let Some(r) = renderer_of(&mut offscreen, window) {
+                    r.frame16 = front.menu.settings.colour16;
+                }
                 auto_photos = front.menu.settings.auto_photos;
                 world_sky = front.menu.settings.world_sky;
                 hud_scale = front.menu.settings.hud_scale;
