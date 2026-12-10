@@ -73,3 +73,10 @@ Result: a world holding a disc map now paints on the GPU the same as the map alo
 - Not looked at in the running game, only headless frames.
 - Far chunks at coarser mesh levels mix the sun over bigger triangles than the bake's samples.
 - Past the sharp reach, the baked page is drawn anyway.
+
+## Reopened after B143 (2026-12-10)
+
+- The fix had already merged. B140 was held only by the one_fps red, which B143 fixed.
+- Re-ran `a_disc_map_in_a_world_is_painted_on_the_gpu_as_alone` on main: passes.
+  - All four views have 0.0% of squares off. Worst squares: 5.2, 4.9, 2.9, 7.5.
+- No code change in this run. The full gate runs in `done`.
