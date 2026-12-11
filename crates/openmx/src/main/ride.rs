@@ -1369,6 +1369,10 @@ async fn ride(mut args: Args, shell: Option<&mut Shell>) -> Result<Leave, String
         }
         _ => None,
     };
+    let hidden_flashes = camera_flashes::hide_numbered(&mut look);
+    if hidden_flashes > 0 {
+        println!("stadium: {hidden_flashes} camera flashes hidden, none lit");
+    }
     if let Some(s) = &stadium_flashes {
         println!("race: {} camera flashes, floor {}", s.len(), s.flashes.as_ref().map_or(0.0, |f| f.floor.0));
     }
