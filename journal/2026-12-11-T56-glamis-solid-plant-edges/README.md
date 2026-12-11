@@ -21,7 +21,8 @@ Result: partial. No port setting today gives solid plant edges. The fix is B150,
 - Original picture: T42's shot, `~/repos/openmx-mods/out/accuracy/nat03-2026-12-10/centre-e.original.png`.
 - Pictures in this folder:
   - `centre-e-six.jpg`: whole frames. Top row: original, GPU default, GPU original plant flags. Bottom row: GPU original flags with filtering off and original textures, software default, software original flags.
-  - `centre-e-bushes-3x.jpg`: same order. Crop x 400-640, y 300-480, 3x nearest-neighbour.
+  - `centre-e-bushes-3x.jpg`: same order. Crop x 400-640, y 300-480, 3x nearest-neighbour. The original's HUD covers much of this crop.
+  - `centre-e-hill-bushes-3x.jpg`: same order. Crop x 260-460, y 180-310 (the two bushes on the hill, clear of the HUD), 3x nearest-neighbour. The fairest view: the original's two bushes are filled, the port's are holed or speckled, and under the original plant flags (GPU) both are gone.
 
 ## What was seen
 
@@ -29,7 +30,7 @@ Result: partial. No port setting today gives solid plant edges. The fix is B150,
 - GPU default: near bushes are hard-edged cut-outs with holes. Mid bushes are thin and streaky.
 - GPU with original plant flags: the dither speckle is gone. Most mid-distance bushes vanish from the frame. The near bush stays a hard, holed cut-out.
 - Filtering off and original textures: no visible change on the bushes.
-- Software, both settings: the worst speckle. Single-pixel dots cover every bush, because with no texture filtering a sparse leaf alpha reads as dots.
+- Software, both settings: the worst speckle. Single-pixel dots cover every bush. The likely reason, not tested: with no texture filtering a sparse leaf alpha reads as dots.
 - None of the port shots is solid.
 - Dither is not the whole story. The leaf edge (mip levels, R94's lead) is not tested until B150.
 
