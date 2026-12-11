@@ -146,12 +146,12 @@ fn node_matrix(i: u32) -> mat4x4f {
     sun = vec3f(0.0);
   } else if (material.shading == 3u) {
     // An MX vs. ATV plant (B149, `world::plant_light`): the ambient's colour twice, scaled by the
-    // scene's Eco scales, the second by the sun's horizontal lambert, clamped at 1 before the paint.
-    // The sun's share our shadows take away is what the second term adds.
+    // scene's Eco scales, the second by the sun's horizontal lambert, clamped at 2 (the GS modulate's
+    // top, B155) before the paint. The sun's share our shadows take away is what the second term adds.
     let flat = vec3f(view.sun.x, 0.0, view.sun.z);
     let k = select(0.0, max(-dot(normal, normalize(flat)), 0.0), length(flat) > 1e-6);
-    let base = min(view.ambient.rgb * material.constant.rgb, vec3f(1.0));
-    lit = min(view.ambient.rgb * material.constant.rgb + view.ambient.rgb * material.diffuse.rgb * k, vec3f(1.0)) * paint;
+    let base = min(view.ambient.rgb * material.constant.rgb, vec3f(2.0));
+    lit = min(view.ambient.rgb * material.constant.rgb + view.ambient.rgb * material.diffuse.rgb * k, vec3f(2.0)) * paint;
     sun = lit - base * paint;
   }
   var o: Out;

@@ -207,10 +207,17 @@ pub fn plant_lambert(sun: V3, normal: V3) -> f32 {
 
 /// An MX vs. ATV plant's light before its vertex colour (B149, read in R93): the ambient light's
 /// colour times the scene's `EcoAmbientScale`, plus the same colour times `EcoDiffuseScale` and
-/// `lambert`, each colour clamped at 1. The sun's own colour takes no part.
+/// `lambert`, each colour clamped at [`PLANT_LIGHT_TOP`]. The sun's own colour takes no part.
 pub fn plant_light(ambient: [f32; 3], ambient_scale: [f32; 3], diffuse_scale: [f32; 3], lambert: f32) -> [f32; 3] {
-    std::array::from_fn(|c| (ambient[c] * ambient_scale[c] + ambient[c] * diffuse_scale[c] * lambert).clamp(0.0, 1.0))
+    std::array::from_fn(|c| {
+        (ambient[c] * ambient_scale[c] + ambient[c] * diffuse_scale[c] * lambert).clamp(0.0, PLANT_LIGHT_TOP)
+    })
 }
+
+/// The most light an MX vs. ATV plant takes (B155): 2, the GS modulate's top (a vertex colour of
+/// 255 of 128). T58's GS dump of the original at Glamis shows plant colours up to twice the
+/// ambient (137,141,171 of 128), so there is no clamp at 1 (128), as R93 had read.
+pub const PLANT_LIGHT_TOP: f32 = 2.0;
 
 /// The member `file` names, from the first archive that has it by its whole name, and failing that
 /// from the first with a member merely ending in it; the first `map` archives are tried last
