@@ -22,6 +22,9 @@ pub(super) struct MaterialUniform {
     /// [`lod_uniform`]: the level of its texture the original reads at a depth, which the shader
     /// reads no sharper than (B101a).
     pub(super) lod: [f32; 4],
+    /// A plant's ([`Shading::Plant`], shading 3): the scene's `EcoDiffuseScale` in `rgb`, its
+    /// `EcoAmbientScale` going in `constant`'s (B149).
+    pub(super) diffuse: [f32; 4],
 }
 
 /// [`MaterialUniform::lod`] of a material's [`TextureLod`]: its levels (0: no floor), `K / 16`,
@@ -82,7 +85,7 @@ impl PipelineKey {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub(super) struct MaterialKey {
     pub(super) texture: Option<usize>,
-    pub(super) shading: (u8, [u32; 4]),
+    pub(super) shading: (u8, [u32; 6]),
     pub(super) cutoff: u8,
     pub(super) depth_cutoff: u8,
     pub(super) pipeline: PipelineKey,
@@ -95,9 +98,10 @@ pub(super) struct MaterialKey {
 impl MaterialKey {
     pub(super) fn of(texture: Option<usize>, s: &Surface) -> MaterialKey {
         let shading = match s.shading {
-            Shading::Diffuse => (0, [0; 4]),
-            Shading::Prelit => (1, [0; 4]),
-            Shading::Constant(c) => (2, c.map(f32::to_bits)),
+            Shading::Diffuse => (0, [0; 6]),
+            Shading::Prelit => (1, [0; 6]),
+            Shading::Constant(c) => (2, [c[0], c[1], c[2], c[3], 0.0, 0.0].map(f32::to_bits)),
+            Shading::Plant { ambient: a, diffuse: d } => (3, [a[0], a[1], a[2], d[0], d[1], d[2]].map(f32::to_bits)),
         };
         let blend = match (s.blend, s.additive) {
             (false, _) => Blend::Opaque,
@@ -174,7 +178,7 @@ pub(super) fn texture_sampler(device: &wgpu::Device, (clamp, nearest): SamplerKe
 impl Renderer {
     /// A material bind group with no texture of its own, for a dropped material's place.
     pub(super) fn blank_material(&self) -> wgpu::BindGroup {
-        let uniform = MaterialUniform { constant: [128.0; 4], cutoff: 0.0, shading: 0, coverage: 0, below: 256.0, lod: [0.0; 4] };
+        let uniform = MaterialUniform { constant: [128.0; 4], cutoff: 0.0, shading: 0, coverage: 0, below: 256.0, lod: [0.0; 4], diffuse: [0.0; 4] };
         let buffer = self.device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
             label: Some("dropped material"),
             contents: bytemuck::bytes_of(&uniform),
@@ -306,9 +310,10 @@ impl Renderer {
                 .clone(),
             None => self.white.clone(),
         };
-        let constant = match surface.shading {
-            Shading::Constant(c) => c,
-            _ => [128.0; 4],
+        let (constant, diffuse) = match surface.shading {
+            Shading::Constant(c) => (c, [0.0; 4]),
+            Shading::Plant { ambient: a, diffuse: d } => ([a[0], a[1], a[2], 1.0], [d[0], d[1], d[2], 1.0]),
+            _ => ([128.0; 4], [0.0; 4]),
         };
         let split = surface.depth_write && surface.depth_cutoff > surface.cutoff;
         // A kept coverage's texels pass or fail by the material's test as they are uploaded, and are
@@ -320,6 +325,7 @@ impl Renderer {
             coverage: key.keep_coverage as u32 | if key.pipeline.blend == Blend::Add { ADDITIVE } else { 0 },
             below,
             lod: lod_uniform(surface, over, texture.map_or(0, |t| assets.upscaled(t))),
+            diffuse,
         };
         let buffer = |uniform: MaterialUniform| {
             self.device.create_buffer_init(&wgpu::util::BufferInitDescriptor {

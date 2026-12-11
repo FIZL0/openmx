@@ -76,6 +76,7 @@ struct Material {
   coverage: u32,
   below: f32,
   lod: vec4f,
+  diffuse: vec4f,
 }
 @group(1) @binding(0) var<uniform> material: Material;
 @group(1) @binding(1) var tex: texture_2d<f32>;
@@ -143,6 +144,15 @@ fn node_matrix(i: u32) -> mat4x4f {
   } else if (material.shading == 2u) {
     lit = material.constant.rgb / 128.0;
     sun = vec3f(0.0);
+  } else if (material.shading == 3u) {
+    // An MX vs. ATV plant (B149, `world::plant_light`): the ambient's colour twice, scaled by the
+    // scene's Eco scales, the second by the sun's horizontal lambert, clamped at 1 before the paint.
+    // The sun's share our shadows take away is what the second term adds.
+    let flat = vec3f(view.sun.x, 0.0, view.sun.z);
+    let k = select(0.0, max(-dot(normal, normalize(flat)), 0.0), length(flat) > 1e-6);
+    let base = min(view.ambient.rgb * material.constant.rgb, vec3f(1.0));
+    lit = min(view.ambient.rgb * material.constant.rgb + view.ambient.rgb * material.diffuse.rgb * k, vec3f(1.0)) * paint;
+    sun = lit - base * paint;
   }
   var o: Out;
   o.at = world;

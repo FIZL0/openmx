@@ -39,6 +39,7 @@
 use crate::disc::Res;
 use crate::mat::{M4, V3, v3};
 use crate::psg::{Mesh, Model, Node, Strip, Vertex};
+use crate::scene::Shading;
 use crate::world::{Assets, Camera, Lighting, Loaded, Surface};
 use std::sync::Mutex;
 
@@ -724,8 +725,24 @@ impl Grove {
         let mut eco = Ecosystem::parse(&bytes, extent).map_err(|e| format!("{file}: {e}"))?;
         eco.stand(extent, |p| ground_under(layout, terrain, p));
         let mut grove = Grove::new(eco, scene.eco_distance_3d, scene.eco_distance_2d, archives, assets);
+        if let Some([ambient, diffuse]) = scene.eco_scale {
+            grove.light_as_plants(Shading::Plant { ambient, diffuse }, assets);
+        }
         grove.match_billboards(Some(&Lighting::of(scene)), archives, assets);
         Ok(Some(grove))
+    }
+
+    /// Light the species' models, and their [`cut_out`] copies, as MX vs. ATV lights its plants
+    /// (B149, [`Shading::Plant`]): every material lit by the sun becomes `plant`. The billboards
+    /// keep their light; the matched ones are painted after this to look like the models under it.
+    pub fn light_as_plants(&self, plant: Shading, assets: &mut Assets) {
+        for name in self.models.iter().flat_map(|n| [n.clone(), cut_name(n)]) {
+            if let Some(loaded) = assets.models.get_mut(&name) {
+                for s in loaded.surfaces.iter_mut().filter(|s| s.shading == Shading::Diffuse) {
+                    s.shading = plant;
+                }
+            }
+        }
     }
 
     /// Keep only the plants `keep` says yes to, each with its own turn and [`jitter`], and say how
