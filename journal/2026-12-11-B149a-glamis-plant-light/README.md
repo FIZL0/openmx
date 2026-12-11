@@ -13,14 +13,14 @@ Result: the fix holds on main. The plants' brightness now matches the original's
 - New `Shading::Plant` in `scene.rs`. `Scene::eco_scale` reads `[Environment]` EcoAmbientScale and EcoDiffuseScale.
 - Scenes that name those scales (MX vs. ATV, Untamed) get `Grove::light_as_plants` in `eco.rs`. Their species' Diffuse surfaces, and cut-out copies, become Plant.
 - `world.rs` `plant_lambert`: sun direction with height dropped, normalised. 0 behind, 0 under an overhead sun.
-- `world.rs` `plant_light`: ambient colour × EcoAmbientScale, plus ambient colour × EcoDiffuseScale × lambert. Each part is clamped to 0..1, then multiplied by the vertex colour.
+- `world.rs` `plant_light`: ambient colour × EcoAmbientScale, plus ambient colour × EcoDiffuseScale × lambert. The sum is clamped to 0..1 per colour (R93: `min(128, ambient×128 + diffuse×128 × k)`), then multiplied by the vertex colour.
 - GPU shader `wgsl.rs` shading 3 does the same. `materials.rs` carries the diffuse scale in a new uniform field.
 - Billboards keep their light. Matched ones are painted after, to look like the models.
 - Follows R93 (`journal/2026-12-10-R93-glamis-plant-light`).
 
 ## Proof
 
-- Unit test `world::tests::a_glamis_plant_takes_the_ambient_colour_twice_and_no_more_than_one`. It uses Nat03 ambient 137,141,170 and sun colour 212,179,122. It passes on this branch (`cargo test -p game-render --lib a_glamis_plant`).
+- Unit test `world::tests::a_glamis_plant_takes_the_ambient_colour_twice_and_no_more_than_one`. It uses Nat03 ambient 137,141,170 and sun colour 212,179,122. It passes on this branch, whose code is main's (`cargo test -p game-render --lib a_glamis_plant`).
 - Lit colour with the fix:
   - lambert 0: 0.537, 0.553, 0.667
   - lambert 0.5: 0.806, 0.829, 1.0
