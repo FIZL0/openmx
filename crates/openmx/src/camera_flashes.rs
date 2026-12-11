@@ -96,6 +96,16 @@ pub fn is_numbered_flash(model: &str) -> bool {
     name.strip_prefix(camera_flash::MODEL).is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
 }
 
+/// F119a: of a scene's numbered flashes, in scene order, the ones MX vs. ATV's scene loader loads:
+/// every fourth (the 4th, the 8th …). The loader counts each model whose name holds `cameraflash`
+/// (any case) on a counter it zeroes as it starts a scene, and loads one only when the count is a
+/// multiple of 4; the rest never exist. On SX04 that leaves 1,163 of 4,652: groups of 498, 311 and
+/// 354, which at its floor light 1, 0 and 0 a batch (read in PCSX2, F119a's journal). The disc's
+/// scenes hold no other name with `cameraflash` in it, so counting the numbered ones is the same count.
+fn loaded_flashes(flashes: Vec<Placement>) -> Vec<Placement> {
+    flashes.into_iter().skip(3).step_by(4).collect()
+}
+
 /// F119: MX vs. ATV's `[CameraFlash]` words off a track's `.toy` (its first such section), read as
 /// its toy loader reads them, each with the loader's own default where the word is missing: the
 /// burst's shortest length (`BurstDuration`, 2), a player's race win (`PlayerWinBurstPercent`, 0.4)
@@ -142,7 +152,9 @@ impl GroupLevels {
 ///
 /// The mods made from the disc do not carry the `.aty`: the groups are counted off the scene's
 /// highest flash number instead. On the disc every track with numbered flashes has `NumFlashGroups =
-/// 3` and flashes numbered 01 to 03 (F119's journal), so the two agree. The original's picks draw on
+/// 3` and flashes numbered 01 to 03 (F119's journal), so the two agree. F119a: the original's scene
+/// loader loads only every fourth flash ([`loaded_flashes`]), so the pools are a quarter of the
+/// scene's and SX04 stands 1 flash lit at a time at its floor. The original's picks draw on
 /// its own `rand()`, seeded from the clock; the port keeps a generator of its own here, outside the
 /// simulation.
 pub struct FlashGroups {
@@ -163,7 +175,9 @@ impl FlashGroups {
             return None;
         }
         let number = |p: &Placement| p.model[camera_flash::MODEL.len()..].parse::<u32>().unwrap_or(0);
+        // The groups are the original's `NumFlashGroups`, which no thinning changes.
         let count = taken.iter().map(number).max().unwrap_or(0);
+        let taken = loaded_flashes(taken);
         let levels = GroupLevels::read(toy);
         let groups = (1..=count)
             .map(|k| {
@@ -287,14 +301,19 @@ mod tests {
     }
 
     /// B148: MX vs. ATV's numbered flashes leave the drawn scene on any track; Unleashed's whole-name
-    /// `cameraflash` and other names that merely start with it stay.
+    /// `cameraflash` and other names that merely start with it stay. F119a: of the eight numbered
+    /// ones only the 4th and the 8th load, one of group 1 and one of group 3.
     #[test]
     fn numbered_camera_flashes_are_hidden() {
-        let text = "[Model1]\nSLT=CameraFlash01\n[Model2]\nSLT=cameraflash\n[Model3]\nSLT=CameraFlash03\n\
-                    [Model4]\nSLT=Crowd01_SX04\n[Model5]\nSLT=cameraflashpole\n";
+        let text = "[Model1]\nSLT=CameraFlash03\n[Model2]\nSLT=cameraflash\n[Model3]\nSLT=CameraFlash03\n\
+                    [Model4]\nSLT=CameraFlash01\n[Model5]\nSLT=CameraFlash01\n\
+                    [Model6]\nSLT=Crowd01_SX04\n[Model7]\nSLT=cameraflashpole\n\
+                    [Model8]\nSLT=CameraFlash01\n[Model9]\nSLT=CameraFlash01\n[Model10]\nSLT=CameraFlash01\n[Model11]\nSLT=CameraFlash03\n";
         let mut scene = Scene::parse(text);
         let groups = FlashGroups::take(&mut scene, "").unwrap();
         assert_eq!((groups.len(), groups.groups()), (2, 3));
+        let loaded: Vec<&str> = groups.groups.iter().flat_map(|g| g.1.iter().map(|p| p.model.as_str())).collect();
+        assert_eq!(loaded, ["CameraFlash01", "CameraFlash03"]);
         let left: Vec<&str> = scene.models.iter().map(|p| p.model.as_str()).collect();
         assert_eq!(left, ["cameraflash", "Crowd01_SX04", "cameraflashpole"]);
         // F119: a group no model matched has no object, as the original's lights nothing.
@@ -318,9 +337,10 @@ mod tests {
         assert_eq!(bits, [0x3dcc_cccd, 0x4040_0000, 0x3ecc_cccd, 0x3ecc_cccd, 0x3e99_999a, 0x3e99_999a]);
     }
 
-    /// F119: SX04's three groups (1992, 1244 and 1416 flashes) at its floor light 4, 3 and 3 flashes
-    /// a batch, a batch every 0.18 s, so 10 stand lit at a time; a player's race win sends them up
-    /// toward 6% and back down over two seconds; each group lights only its own flashes.
+    /// F119: SX04's three groups (1992, 1244 and 1416 flashes in its scene; F119a: 498, 311 and 354
+    /// loaded, as PCSX2 shows the original's pools) at its floor light 1, 0 and 0 flashes a batch, a
+    /// batch every 0.18 s, so 1 stands lit at a time, as in the original; a player's race win sends
+    /// them up toward 6% and back down over two seconds; each group lights only its own flashes.
     #[test]
     fn sx04s_groups_light_at_its_floor_and_burst_at_a_win() {
         let mut text = String::new();
@@ -331,17 +351,19 @@ mod tests {
         }
         let mut scene = Scene::parse(&text);
         let mut g = FlashGroups::take(&mut scene, SX04).unwrap();
-        assert_eq!((g.groups(), g.len(), scene.models.len()), (3, 4652, 0));
+        assert_eq!((g.groups(), g.len(), scene.models.len()), (3, 1163, 0));
+        let pools: Vec<usize> = g.groups.iter().map(|p| p.1.len()).collect();
+        assert_eq!(pools, [498, 311, 354]);
         let dt = F(1.0 / 30.0);
         let lit = |g: &FlashGroups| g.objects().map(|o| o.map_or(0, |f| f.lit_count())).collect::<Vec<_>>();
         g.tick(dt);
-        assert_eq!(lit(&g), [4, 3, 3]);
+        assert_eq!(lit(&g), [1, 0, 0]);
         // Each group's lit flashes stand where its own models do.
         for (k, f) in g.objects().enumerate() {
             let placed = &g.groups[k].1;
             assert!(f.unwrap().shown().all(|(i, _)| placed[i as usize].model == format!("CameraFlash{:02}", k + 1)));
         }
-        assert_eq!(g.shown().count(), 10);
+        assert_eq!(g.shown().count(), 1);
         // A batch stays up 0.18 s, so at 30 ticks a second a new one is lit every sixth tick.
         let head = |g: &FlashGroups| g.objects().next().unwrap().unwrap().head();
         let mut batches = 0;
@@ -349,7 +371,7 @@ mod tests {
             let was = head(&g);
             g.tick(dt);
             batches += usize::from(head(&g) != was);
-            assert_eq!(lit(&g), [4, 3, 3]);
+            assert_eq!(lit(&g), [1, 0, 0]);
         }
         assert_eq!(batches, 10);
         // A player's win: up toward 6% for a second, the first group lighting near 6% of its pool at
@@ -360,11 +382,11 @@ mod tests {
             g.tick(dt);
             top = top.max(lit(&g)[0]);
         }
-        assert!((80..=120).contains(&top), "{top}");
+        assert!((20..=32).contains(&top), "{top}");
         for _ in 0..60 {
             g.tick(dt);
         }
-        assert_eq!(lit(&g), [4, 3, 3]);
+        assert_eq!(lit(&g), [1, 0, 0]);
         // Fourth place bursts nothing.
         let before = g.objects().next().unwrap().unwrap().burst;
         g.finish(4, false);

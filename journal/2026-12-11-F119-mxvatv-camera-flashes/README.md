@@ -64,6 +64,7 @@ B148 hid MX vs. ATV's numbered camera flashes, because they whitened the crowd. 
 - The original was not run. No SX04 race was watched in PCSX2, and no lit counts were read from its RAM.
   - Why: the rate comes straight from the decomp's code and the track's own numbers. Running copy 9 to an SX04 race was not done in this session.
   - Needs a person or a PCSX2 run.
+  - F119a ran it: the original loads only every 4th flash, so SX04 lights 1, 0 and 0 a batch, not 4, 3 and 3. Fixed there.
 - AI stunt bursts are not wired. The port's AI riders raise no landed-trick event.
   - Why: there is no such event for them in the port yet.
 - The "landed" trick event stands in for the original's scored-stunt event. They may differ for tricks that score nothing.
