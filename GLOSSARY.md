@@ -72,3 +72,7 @@ _Said_: 16-bit frame
 _On screen_: 16-Bit Colour
 _In code_: Settings::colour16, Renderer::frame16, --colour16
 _Avoid_: PSMCT16S mode
+
+**flash group**:
+One of the numbered sets of crowd camera flashes in an MX vs. ATV stadium (CameraFlash01, 02, 03); each set pops its own few flashes at a time and bursts at a finish or a trick.
+_In code_: camera_flashes::FlashGroups

@@ -15,6 +15,7 @@ use game_render::mat::M4;
 use game_render::scene::{Placement, Scene};
 use game_sim::camera_flash::{self, CameraFlashes};
 use game_sim::race::{FlashLevels, HallOfFame, LapCard, PodiumFlashes, Race, RaceOver, ResultEvent, ResultSeat, Supercross};
+use game_sim::rng::Rng;
 use ps2_float::F;
 
 /// The track's flash words off its `.toy`'s first `[CameraFlash]` (sx01 has two; the original keeps
@@ -95,15 +96,144 @@ pub fn is_numbered_flash(model: &str) -> bool {
     name.strip_prefix(camera_flash::MODEL).is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
 }
 
-/// B148: MX vs. ATV's numbered camera flashes taken out of what `scene` draws; how many were. Each is
-/// one big white glow added over the stands (SX04 places 4,652 of them), and the original shows none
-/// standing there (T51's SX04 shots): drawn all at once they whitened its crowd, wholly on the
-/// software renderer and in dots on the GPU's. The port has no object that lights them, so they stay
-/// hidden.
-pub fn hide_numbered(scene: &mut Scene) -> usize {
-    let before = scene.models.len();
-    scene.models.retain(|p| !is_numbered_flash(&p.model));
-    before - scene.models.len()
+/// F119: MX vs. ATV's `[CameraFlash]` words off a track's `.toy` (its first such section), read as
+/// its toy loader reads them, each with the loader's own default where the word is missing: the
+/// burst's shortest length (`BurstDuration`, 2), a player's race win (`PlayerWinBurstPercent`, 0.4)
+/// and landed stunt (`PlayerStuntBurstPercent`, 0.4), an AI rider's podium finish
+/// (`AIFinishBurstPercent`, 0.3) and stunt (`AIStuntWinBurstPercent`, 0.3), and the floor
+/// (`ConstantFlashPercent`, 0.1).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct GroupLevels {
+    pub shortest: F,
+    pub player_win: F,
+    pub player_stunt: F,
+    pub ai_finish: F,
+    pub ai_stunt: F,
+    pub floor: F,
+}
+
+impl GroupLevels {
+    pub fn read(toy: &str) -> GroupLevels {
+        let sections = ini::parse(toy);
+        let s = sections.iter().find(|s| s.name.eq_ignore_ascii_case("CameraFlash"));
+        let word = |key: &str, bits: u32| s.and_then(|s| s.get(key)).map_or(F(f32::from_bits(bits)), game_sim::phy::number);
+        GroupLevels {
+            shortest: word("BurstDuration", 0x4000_0000),
+            player_win: word("PlayerWinBurstPercent", 0x3ecc_cccd),
+            player_stunt: word("PlayerStuntBurstPercent", 0x3ecc_cccd),
+            ai_finish: word("AIFinishBurstPercent", 0x3e99_999a),
+            ai_stunt: word("AIStuntWinBurstPercent", 0x3e99_999a),
+            floor: word("ConstantFlashPercent", 0x3dcc_cccd),
+        }
+    }
+}
+
+/// F119: an MX vs. ATV stadium's camera flashes as its race and free ride activities light them.
+///
+/// The activity's file (`Env\SX04\SX04.aty`, and `FreeRide.aty` beside it) has `[CameraFlashGroups]
+/// NumFlashGroups = 3`. For each group `k` from 1 the activity makes one flash object (the same
+/// object as Unleashed's, [`CameraFlashes`]: its tick, batches of 0.18 s and burst are word for word
+/// the same) over every scene model named `cameraflash%02d` (`CameraFlash01` …), hides them, and ticks
+/// it as a child of the activity, in a race and in a free ride alike. Each group rests at the track's
+/// floor and lights its own batches from its own pool. A racer's finish in the top three bursts every
+/// group (a player's win to `PlayerWinBurstPercent`, anyone else to `AIFinishBurstPercent`), and so
+/// does a scored stunt (a player's to `PlayerStuntBurstPercent`, an AI rider's to
+/// `AIStuntWinBurstPercent`).
+///
+/// The mods made from the disc do not carry the `.aty`: the groups are counted off the scene's
+/// highest flash number instead. On the disc every track with numbered flashes has `NumFlashGroups =
+/// 3` and flashes numbered 01 to 03 (F119's journal), so the two agree. The original's picks draw on
+/// its own `rand()`, seeded from the clock; the port keeps a generator of its own here, outside the
+/// simulation.
+pub struct FlashGroups {
+    groups: Vec<(Option<CameraFlashes>, Vec<Placement>)>,
+    pub levels: GroupLevels,
+    rng: Rng,
+}
+
+impl FlashGroups {
+    /// Every numbered flash taken out of `scene`, and the groups over them that `toy`'s levels light;
+    /// `None` where the scene has none. B148: none may stay in what the scene draws. Each is one big
+    /// white glow added over the stands (SX04 places 4,652 of them), and the original shows none
+    /// standing there (T51's SX04 shots): drawn all at once they whitened its crowd.
+    pub fn take(scene: &mut Scene, toy: &str) -> Option<FlashGroups> {
+        let (taken, kept): (Vec<Placement>, Vec<Placement>) = std::mem::take(&mut scene.models).into_iter().partition(|p| is_numbered_flash(&p.model));
+        scene.models = kept;
+        if taken.is_empty() {
+            return None;
+        }
+        let number = |p: &Placement| p.model[camera_flash::MODEL.len()..].parse::<u32>().unwrap_or(0);
+        let count = taken.iter().map(number).max().unwrap_or(0);
+        let levels = GroupLevels::read(toy);
+        let groups = (1..=count)
+            .map(|k| {
+                let name = format!("{}{k:02}", camera_flash::MODEL);
+                let placed: Vec<Placement> = taken.iter().filter(|p| p.model.eq_ignore_ascii_case(&name)).cloned().collect();
+                (CameraFlashes::new(placed.len() as u32, levels.floor), placed)
+            })
+            .collect();
+        Some(FlashGroups { groups, levels, rng: Rng::new() })
+    }
+
+    /// How many groups, and how many flashes in all.
+    pub fn groups(&self) -> usize {
+        self.groups.len()
+    }
+
+    pub fn len(&self) -> usize {
+        self.groups.iter().map(|g| g.1.len()).sum()
+    }
+
+    /// Each group's object (`None` for a group no model matched: the original's object then has an
+    /// empty pool and never lights anything).
+    pub fn objects(&self) -> impl Iterator<Item = Option<&CameraFlashes>> + '_ {
+        self.groups.iter().map(|g| g.0.as_ref())
+    }
+
+    /// One tick of `dt` seconds of every group, in their order, on the groups' generator.
+    pub fn tick(&mut self, dt: F) {
+        for f in self.groups.iter_mut().filter_map(|g| g.0.as_mut()) {
+            f.tick(dt, &mut self.rng);
+        }
+    }
+
+    /// Every group's brightness sent toward `to` over a burst at least the track's shortest long: the
+    /// original's burst (as Unleashed's podium burst).
+    pub fn burst(&mut self, to: F) {
+        for f in self.groups.iter_mut().filter_map(|g| g.0.as_mut()) {
+            let b = &mut f.burst;
+            b.length = F(ps2_float::fpu::max(self.levels.shortest.0, b.length.0));
+            b.half = F(ps2_float::fpu::mul(0.5, b.length.0));
+            b.rate = F(ps2_float::fpu::div(ps2_float::fpu::sub(to.0, b.from.0), b.half.0));
+        }
+    }
+
+    /// A racer finished in `place`: a top-three finish bursts the groups, to the player's win level
+    /// for a player in first, else to the AI finish level.
+    pub fn finish(&mut self, place: u32, player: bool) {
+        if place > 3 {
+            return;
+        }
+        self.burst(if player && place == 1 { self.levels.player_win } else { self.levels.ai_finish });
+    }
+
+    /// A racer's stunt scored: a player's bursts to the player's stunt level, an AI rider's to the AI
+    /// stunt level.
+    pub fn stunt(&mut self, player: bool) {
+        self.burst(if player { self.levels.player_stunt } else { self.levels.ai_stunt });
+    }
+
+    /// The lit flashes' models where the scene placed them, and their fades.
+    pub fn shown(&self) -> impl Iterator<Item = (&str, M4, f32)> + '_ {
+        self.groups.iter().filter_map(|(f, placed)| f.as_ref().map(|f| (f, placed))).flat_map(|(f, placed)| {
+            f.shown().filter_map(move |(k, fade)| placed.get(k as usize).map(|p| (p.model.as_str(), p.transform(), fade.0)))
+        })
+    }
+
+    /// [`FlashGroups::shown`] as actors, see-through by their fade.
+    pub fn actors(&self) -> impl Iterator<Item = Actor<'_>> + '_ {
+        self.shown().map(|(model, at, alpha)| Actor { model, at, pose: None, lod_from: None, alpha, casts: false })
+    }
 }
 
 /// P354: a card's finish as [`Supercross::race_over`] hears it: the card, its seat if a player's,
@@ -163,9 +293,82 @@ mod tests {
         let text = "[Model1]\nSLT=CameraFlash01\n[Model2]\nSLT=cameraflash\n[Model3]\nSLT=CameraFlash03\n\
                     [Model4]\nSLT=Crowd01_SX04\n[Model5]\nSLT=cameraflashpole\n";
         let mut scene = Scene::parse(text);
-        assert_eq!(hide_numbered(&mut scene), 2);
+        let groups = FlashGroups::take(&mut scene, "").unwrap();
+        assert_eq!((groups.len(), groups.groups()), (2, 3));
         let left: Vec<&str> = scene.models.iter().map(|p| p.model.as_str()).collect();
         assert_eq!(left, ["cameraflash", "Crowd01_SX04", "cameraflashpole"]);
+        // F119: a group no model matched has no object, as the original's lights nothing.
+        let sizes: Vec<bool> = groups.objects().map(|o| o.is_some()).collect();
+        assert_eq!(sizes, [true, false, true]);
+        assert!(FlashGroups::take(&mut scene, "").is_none());
+    }
+
+    /// SX04's `[CameraFlash]` words, and the loader's defaults for words a `.toy` leaves out.
+    const SX04: &str = "[CameraFlash]\nConstantFlashPercent=0.0025\nBurstDuration=2.0\nPlayerWinBurstPercent=0.06\n\
+        PlayerStuntBurstPercent=0.085\nAIFinishBurstPercent=0.04\nAIStuntWinBurstPercent=0.03\n";
+
+    #[test]
+    fn mxvatv_flash_levels_read_with_the_loaders_defaults() {
+        let l = GroupLevels::read(SX04);
+        let got = [l.floor, l.shortest, l.player_win, l.player_stunt, l.ai_finish, l.ai_stunt].map(|x| x.0);
+        // `0.085` truncated to a float, as the reader's `strtod` and conversion leave it.
+        assert_eq!(got, [0.0025, 2.0, 0.06, 0.084_999_99, 0.04, 0.03]);
+        let d = GroupLevels::read("[CameraFlash]\nBurstDuration=3.0\n");
+        let bits = [d.floor, d.shortest, d.player_win, d.player_stunt, d.ai_finish, d.ai_stunt].map(|x| x.0.to_bits());
+        assert_eq!(bits, [0x3dcc_cccd, 0x4040_0000, 0x3ecc_cccd, 0x3ecc_cccd, 0x3e99_999a, 0x3e99_999a]);
+    }
+
+    /// F119: SX04's three groups (1992, 1244 and 1416 flashes) at its floor light 4, 3 and 3 flashes
+    /// a batch, a batch every 0.18 s, so 10 stand lit at a time; a player's race win sends them up
+    /// toward 6% and back down over two seconds; each group lights only its own flashes.
+    #[test]
+    fn sx04s_groups_light_at_its_floor_and_burst_at_a_win() {
+        let mut text = String::new();
+        for (k, n) in [(1, 1992), (2, 1244), (3, 1416)] {
+            for i in 0..n {
+                text += &format!("[Model{k}_{i}]\nSLT=CameraFlash{k:02}\nPosition={i},0,{k}\n");
+            }
+        }
+        let mut scene = Scene::parse(&text);
+        let mut g = FlashGroups::take(&mut scene, SX04).unwrap();
+        assert_eq!((g.groups(), g.len(), scene.models.len()), (3, 4652, 0));
+        let dt = F(1.0 / 30.0);
+        let lit = |g: &FlashGroups| g.objects().map(|o| o.map_or(0, |f| f.lit_count())).collect::<Vec<_>>();
+        g.tick(dt);
+        assert_eq!(lit(&g), [4, 3, 3]);
+        // Each group's lit flashes stand where its own models do.
+        for (k, f) in g.objects().enumerate() {
+            let placed = &g.groups[k].1;
+            assert!(f.unwrap().shown().all(|(i, _)| placed[i as usize].model == format!("CameraFlash{:02}", k + 1)));
+        }
+        assert_eq!(g.shown().count(), 10);
+        // A batch stays up 0.18 s, so at 30 ticks a second a new one is lit every sixth tick.
+        let head = |g: &FlashGroups| g.objects().next().unwrap().unwrap().head();
+        let mut batches = 0;
+        for _ in 0..60 {
+            let was = head(&g);
+            g.tick(dt);
+            batches += usize::from(head(&g) != was);
+            assert_eq!(lit(&g), [4, 3, 3]);
+        }
+        assert_eq!(batches, 10);
+        // A player's win: up toward 6% for a second, the first group lighting near 6% of its pool at
+        // the top.
+        g.finish(1, true);
+        let mut top = 0;
+        for _ in 0..30 {
+            g.tick(dt);
+            top = top.max(lit(&g)[0]);
+        }
+        assert!((80..=120).contains(&top), "{top}");
+        for _ in 0..60 {
+            g.tick(dt);
+        }
+        assert_eq!(lit(&g), [4, 3, 3]);
+        // Fourth place bursts nothing.
+        let before = g.objects().next().unwrap().unwrap().burst;
+        g.finish(4, false);
+        assert_eq!(g.objects().next().unwrap().unwrap().burst, before);
     }
 
     /// Only an sx track's flashes come out of its scene, and a player's win sends them up.
