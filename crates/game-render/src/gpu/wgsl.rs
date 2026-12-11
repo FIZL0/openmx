@@ -200,16 +200,7 @@ fn node_matrix(i: u32) -> mat4x4f {
     let grow = exp2(max(level - screen, 0.0));
     t = textureSampleGrad(tex, samp, i.uv, gx * grow, gy * grow) * 255.0;
   } else if ((u32(material.lod.w) & 1024u) != 0u) {
-    // B150 (`full_size_only`): a texture the original reads at its full size alone is read no
-    // smaller than the uploaded level that is the disc's full size (a phone's cap leaves the
-    // largest levels out, a replacement is larger), and sharper where the screen needs it.
-    let whole = u32(material.lod.w);
-    let top = max(f32((whole >> 6u) & 15u) - f32((whole >> 2u) & 15u), 0.0);
-    let size = vec2f(textureDimensions(tex, 0));
-    let gx = dpdx(i.uv * size);
-    let gy = dpdy(i.uv * size);
-    let screen = 0.5 * log2(max(max(dot(gx, gx), dot(gy, gy)), 1e-8));
-    t = textureSampleLevel(tex, samp, i.uv, clamp(screen, 0.0, top)) * 255.0;
+    t = full_size_read(i.uv) * 255.0;
   } else {
     t = textureSample(tex, samp, i.uv) * 255.0;
   }
@@ -239,8 +230,24 @@ fn node_matrix(i: u32) -> mat4x4f {
 }
 
 // Drawn into a shadow map (V108): depth only, from the texels that are drawn.
+// B150 (`full_size_only`): a texture the original reads at its full size alone is read no smaller
+// than the uploaded level that is the disc's full size (a phone's cap leaves the largest levels
+// out, a replacement is larger), and sharper where the screen needs it.
+fn full_size_read(uv: vec2f) -> vec4f {
+  let whole = u32(material.lod.w);
+  let top = max(f32((whole >> 6u) & 15u) - f32((whole >> 2u) & 15u), 0.0);
+  let size = vec2f(textureDimensions(tex, 0));
+  let gx = dpdx(uv * size);
+  let gy = dpdy(uv * size);
+  let screen = 0.5 * log2(max(max(dot(gx, gx), dot(gy, gy)), 1e-8));
+  return textureSampleLevel(tex, samp, uv, clamp(screen, 0.0, top));
+}
+
 @fragment fn fs_shadow(i: Out) {
-  let a = textureSample(tex, samp, i.uv).a * 255.0;
+  var a = textureSample(tex, samp, i.uv).a * 255.0;
+  if ((u32(material.lod.w) & 1024u) != 0u) {
+    a = full_size_read(i.uv).a * 255.0;
+  }
   if (a < material.cutoff || a >= material.below || (i.cover < 1.0 && !covers(i.clip.xy, i.cover))) {
     discard;
   }
