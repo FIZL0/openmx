@@ -1,0 +1,354 @@
+--- dump 0 at 90 s
+PID 2227292 - process
+TID 2227292:
+#0  0x00007f4112f1e86d syscall
+#1  0x00005636a0226636 _RNvMs_NtNtCs3v1L0gP5ODY_3std6thread6threadNtB4_6Thread4park
+#2  0x000056369ff1dcc5 _RNCNvMs1_NtNtNtCs3v1L0gP5ODY_3std4sync4mpmc4listINtB7_7ChannelNtNtCsbT8zCdWtw2p_4test5event13CompletedTestE4recvs_0B12_
+#3  0x000056369ff292e5 _RNvMs1_NtNtNtCs3v1L0gP5ODY_3std4sync4mpmc4listINtB5_7ChannelNtNtCsbT8zCdWtw2p_4test5event13CompletedTestE4recvB10_
+#4  0x000056369ff3724a _RNvNtCsbT8zCdWtw2p_4test7console17run_tests_console
+#5  0x000056369ff2153a _RNvCsbT8zCdWtw2p_4test15test_main_inner
+#6  0x000056369ff22138 _RNvCsbT8zCdWtw2p_4test18test_main_env_args
+#7  0x000056369fed6b10 _RNvCs7MeP4n0Wp8d_5audio4main
+    crates/openmx/tests/audio.rs:1
+#8  0x000056369fecb73b call_once<fn() -> std::process::ExitCode, ()>
+    /usr/src/debug/rust/rustc-1.100.1-src/library/core/src/ops/function.rs:250:5
+#9  0x000056369fecb73b __rust_begin_short_backtrace<fn() -> std::process::ExitCode, std::process::ExitCode>
+    /usr/src/debug/rust/rustc-1.100.1-src/library/std/src/sys/backtrace.rs:166:18
+#10 0x000056369feccde9 {closure#0}<std::process::ExitCode>
+    /usr/src/debug/rust/rustc-1.100.1-src/library/std/src/rt.rs:206:18
+#11 0x00005636a0234978 _RNvNtCs3v1L0gP5ODY_3std2rt19lang_start_internal
+#12 0x000056369ff08b8c main
+#13 0x00007f4112e27781
+#14 0x00007f4112e278b9 __libc_start_main
+#15 0x000056369fe690a5 _start
+TID 2227303:
+#0  0x00007f4112ea08f2
+#1  0x00007f4112e94c79
+#2  0x00007f4112e99e8d
+#3  0x00005636a021e191 _RNvMs0_NtNtNtCs3v1L0gP5ODY_3std3sys6thread4unixNtB5_6Thread4join
+#4  0x000056369fe72b55 join<()>
+    /usr/src/debug/rust/rustc-1.100.1-src/library/std/src/thread/lifecycle.rs:224:21
+#5  0x000056369fe906e7 join<()>
+    /usr/src/debug/rust/rustc-1.100.1-src/library/std/src/thread/join_handle.rs:150:16
+#6  0x000056369fe906e7 drop
+    crates/openmx/tests/../src/audio.rs:4737:23
+#7  0x000056369fe906e7 drop_glue<audio::audio::Output>
+    /usr/src/debug/rust/rustc-1.100.1-src/library/core/src/ptr/mod.rs:848:1
+#8  0x000056369fee5526 b89_a_stream_cut_off_opens_again
+    crates/openmx/tests/audio.rs:3023:1
+#9  0x000056369fee5526 {closure#0}
+    crates/openmx/tests/audio.rs:3009:38
+#10 0x000056369fee5526 call_once<audio::b89_a_stream_cut_off_opens_again::{closure_env#0}, ()>
+    /usr/src/debug/rust/rustc-1.100.1-src/library/core/src/ops/function.rs:250:5
+#11 0x000056369ff0fc7b _RINvCsbT8zCdWtw2p_4test28___rust_begin_short_backtraceINtNtCseom6HVdvq1d_4core6result6ResultuNtNtCs82d9awP3k32_5alloc6string6StringEFEBQ_EB2_
+#12 0x000056369ff1cea5 _RNCNvCsbT8zCdWtw2p_4test8run_test0B3_
+#13 0x000056369ff16254 _RINvNtNtCs3v1L0gP5ODY_3std3sys9backtrace28___rust_begin_short_backtraceNCNvCsbT8zCdWtw2p_4test8run_tests_0uEB1b_
+#14 0x000056369ff1ff32 _RNSNvYNCINvNtNtCs3v1L0gP5ODY_3std6thread9lifecycle15spawn_uncheckedNCNvCsbT8zCdWtw2p_4test8run_tests_0uEs_0INtNtNtCseom6HVdvq1d_4core3ops8function6FnOnceuE9call_once6vtableB17_
+#15 0x00005636a023db6f _RNvNvMs0_NtNtNtCs3v1L0gP5ODY_3std3sys6thread4unixNtB7_6Thread3new12thread_start
+#16 0x00007f4112e98042
+#17 0x00007f4112f20b2c
+TID 2227542:
+#0  0x00007f4112ea08f2
+#1  0x00007f4112e94c79
+#2  0x00007f4112e974ec pthread_cond_wait
+#3  0x00007f41122e22bd
+#4  0x00007f41123e4d0d
+#5  0x00007f41131bedc3
+#6  0x00007f4113208a2c snd_pcm_prepare
+#7  0x000056369ff6f5e7 _RNvMs1_NtCs2Da4FWQkNZH_4alsa3pcmNtB5_3PCM9hw_params
+#8  0x000056369ff69876 _RNvMs6_NtNtCsfqOz1H6Fzml_4cpal4host4alsaNtB5_6Device18build_stream_inner
+#9  0x000056369fe76d5d build_output_stream_raw<cpal::traits::DeviceTrait::build_output_stream::{closure_env#0}<cpal::platform::platform_impl::Device, f32, audio::audio::{impl#58}::start::{closure#1}::{closure_env#0}, audio::audio::{impl#58}::start::{closure#1}::{closure_env#1}>, audio::audio::{impl#58}::start::{closure#1}::{closure_env#1}>
+    /home/rycs/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/cpal-0.16.0/src/host/alsa/mod.rs:125:18
+#10 0x000056369fea89a7 build_output_stream_raw<cpal::traits::DeviceTrait::build_output_stream::{closure_env#0}<cpal::platform::platform_impl::Device, f32, audio::audio::{impl#58}::start::{closure#1}::{closure_env#0}, audio::audio::{impl#58}::start::{closure#1}::{closure_env#1}>, audio::audio::{impl#58}::start::{closure#1}::{closure_env#1}>
+    /home/rycs/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/cpal-0.16.0/src/platform/mod.rs:420:30
+#11 0x000056369fea89a7 build_output_stream<cpal::platform::platform_impl::Device, f32, audio::audio::{impl#58}::start::{closure#1}::{closure_env#0}, audio::audio::{impl#58}::start::{closure#1}::{closure_env#1}>
+    /home/rycs/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/cpal-0.16.0/src/traits.rs:167:14
+#12 0x000056369fea89a7 {closure#1}
+    crates/openmx/tests/../src/audio.rs:4652:20
+#13 0x000056369fea89a7 start
+    crates/openmx/tests/../src/audio.rs:4683:22
+#14 0x000056369fec7461 {closure#1}
+    crates/openmx/tests/../src/audio.rs:4405:44
+#15 0x000056369fec7461 tend<audio::audio::DeviceSound, audio::audio::{impl#55}::start::{closure#0}::{closure_env#1}>
+    crates/openmx/tests/../src/audio.rs:4567:15
+#16 0x000056369fecba33 {closure#0}
+    crates/openmx/tests/../src/audio.rs:4405:29
+#17 0x000056369fecba33 __rust_begin_short_backtrace<audio::audio::{impl#55}::start::{closure_env#0}, ()>
+    /usr/src/debug/rust/rustc-1.100.1-src/library/std/src/sys/backtrace.rs:166:18
+#18 0x000056369fe725e0 {closure#0}<audio::audio::{impl#55}::start::{closure_env#0}, ()>
+    /usr/src/debug/rust/rustc-1.100.1-src/library/std/src/thread/lifecycle.rs:70:13
+#19 0x000056369fe725e0 call_once<(), std::thread::lifecycle::spawn_unchecked::{closure#1}::{closure_env#0}<audio::audio::{impl#55}::start::{closure_env#0}, ()>>
+    /usr/src/debug/rust/rustc-1.100.1-src/library/core/src/panic/unwind_safe.rs:275:9
+#20 0x000056369fe725e0 do_call<core::panic::unwind_safe::AssertUnwindSafe<std::thread::lifecycle::spawn_unchecked::{closure#1}::{closure_env#0}<audio::audio::{impl#55}::start::{closure_env#0}, ()>>, ()>
+    /usr/src/debug/rust/rustc-1.100.1-src/library/std/src/panicking.rs:573:43
+#21 0x000056369fe725e0 catch_unwind<(), core::panic::unwind_safe::AssertUnwindSafe<std::thread::lifecycle::spawn_unchecked::{closure#1}::{closure_env#0}<audio::audio::{impl#55}::start::{closure_env#0}, ()>>>
+    /usr/src/debug/rust/rustc-1.100.1-src/library/std/src/panicking.rs:541:19
+#22 0x000056369fe725e0 catch_unwind<core::panic::unwind_safe::AssertUnwindSafe<std::thread::lifecycle::spawn_unchecked::{closure#1}::{closure_env#0}<audio::audio::{impl#55}::start::{closure_env#0}, ()>>, ()>
+    /usr/src/debug/rust/rustc-1.100.1-src/library/std/src/panic.rs:359:14
+#23 0x000056369fe725e0 {closure#1}<audio::audio::{impl#55}::start::{closure_env#0}, ()>
+    /usr/src/debug/rust/rustc-1.100.1-src/library/std/src/thread/lifecycle.rs:68:26
+#24 0x000056369fe725e0 call_once<std::thread::lifecycle::spawn_unchecked::{closure_env#1}<audio::audio::{impl#55}::start::{closure_env#0}, ()>, ()>
+    /usr/src/debug/rust/rustc-1.100.1-src/library/core/src/ops/function.rs:250:5
+#25 0x00005636a023db6f _RNvNvMs0_NtNtNtCs3v1L0gP5ODY_3std3sys6thread4unixNtB7_6Thread3new12thread_start
+#26 0x00007f4112e98042
+#27 0x00007f4112f20b2c
+TID 2227779:
+#0  0x00007f4112ea08f2
+#1  0x00007f4112f20fcb epoll_wait
+#2  0x00007f41122f8529
+#3  0x00007f41122e18e9
+#4  0x00007f4112396431
+#5  0x00007f4112e98042
+#6  0x00007f4112f20b2c
+TID 2227782:
+#0  0x00007f4112ea08f2
+#1  0x00007f4112f20fcb epoll_wait
+#2  0x00007f41122f8529
+#3  0x00007f41122e18e9
+#4  0x00007f4112396431
+#5  0x00007f4112e98042
+#6  0x00007f4112f20b2c
+TID 2227783:
+#0  0x00007f4112ea08f2
+#1  0x00007f4112f20fcb epoll_wait
+#2  0x00007f41122f8529
+#3  0x00007f41122e18e9
+#4  0x00007f411232d671
+#5  0x00007f4112e98042
+#6  0x00007f4112f20b2c
+--- dump 1 at 95 s
+PID 2227292 - process
+TID 2227292:
+#0  0x00007f4112f1e86d syscall
+#1  0x00005636a0226636 _RNvMs_NtNtCs3v1L0gP5ODY_3std6thread6threadNtB4_6Thread4park
+#2  0x000056369ff1dcc5 _RNCNvMs1_NtNtNtCs3v1L0gP5ODY_3std4sync4mpmc4listINtB7_7ChannelNtNtCsbT8zCdWtw2p_4test5event13CompletedTestE4recvs_0B12_
+#3  0x000056369ff292e5 _RNvMs1_NtNtNtCs3v1L0gP5ODY_3std4sync4mpmc4listINtB5_7ChannelNtNtCsbT8zCdWtw2p_4test5event13CompletedTestE4recvB10_
+#4  0x000056369ff3724a _RNvNtCsbT8zCdWtw2p_4test7console17run_tests_console
+#5  0x000056369ff2153a _RNvCsbT8zCdWtw2p_4test15test_main_inner
+#6  0x000056369ff22138 _RNvCsbT8zCdWtw2p_4test18test_main_env_args
+#7  0x000056369fed6b10 _RNvCs7MeP4n0Wp8d_5audio4main
+    crates/openmx/tests/audio.rs:1
+#8  0x000056369fecb73b call_once<fn() -> std::process::ExitCode, ()>
+    /usr/src/debug/rust/rustc-1.100.1-src/library/core/src/ops/function.rs:250:5
+#9  0x000056369fecb73b __rust_begin_short_backtrace<fn() -> std::process::ExitCode, std::process::ExitCode>
+    /usr/src/debug/rust/rustc-1.100.1-src/library/std/src/sys/backtrace.rs:166:18
+#10 0x000056369feccde9 {closure#0}<std::process::ExitCode>
+    /usr/src/debug/rust/rustc-1.100.1-src/library/std/src/rt.rs:206:18
+#11 0x00005636a0234978 _RNvNtCs3v1L0gP5ODY_3std2rt19lang_start_internal
+#12 0x000056369ff08b8c main
+#13 0x00007f4112e27781
+#14 0x00007f4112e278b9 __libc_start_main
+#15 0x000056369fe690a5 _start
+TID 2227303:
+#0  0x00007f4112ea08f2
+#1  0x00007f4112e94c79
+#2  0x00007f4112e99e8d
+#3  0x00005636a021e191 _RNvMs0_NtNtNtCs3v1L0gP5ODY_3std3sys6thread4unixNtB5_6Thread4join
+#4  0x000056369fe72b55 join<()>
+    /usr/src/debug/rust/rustc-1.100.1-src/library/std/src/thread/lifecycle.rs:224:21
+#5  0x000056369fe906e7 join<()>
+    /usr/src/debug/rust/rustc-1.100.1-src/library/std/src/thread/join_handle.rs:150:16
+#6  0x000056369fe906e7 drop
+    crates/openmx/tests/../src/audio.rs:4737:23
+#7  0x000056369fe906e7 drop_glue<audio::audio::Output>
+    /usr/src/debug/rust/rustc-1.100.1-src/library/core/src/ptr/mod.rs:848:1
+#8  0x000056369fee5526 b89_a_stream_cut_off_opens_again
+    crates/openmx/tests/audio.rs:3023:1
+#9  0x000056369fee5526 {closure#0}
+    crates/openmx/tests/audio.rs:3009:38
+#10 0x000056369fee5526 call_once<audio::b89_a_stream_cut_off_opens_again::{closure_env#0}, ()>
+    /usr/src/debug/rust/rustc-1.100.1-src/library/core/src/ops/function.rs:250:5
+#11 0x000056369ff0fc7b _RINvCsbT8zCdWtw2p_4test28___rust_begin_short_backtraceINtNtCseom6HVdvq1d_4core6result6ResultuNtNtCs82d9awP3k32_5alloc6string6StringEFEBQ_EB2_
+#12 0x000056369ff1cea5 _RNCNvCsbT8zCdWtw2p_4test8run_test0B3_
+#13 0x000056369ff16254 _RINvNtNtCs3v1L0gP5ODY_3std3sys9backtrace28___rust_begin_short_backtraceNCNvCsbT8zCdWtw2p_4test8run_tests_0uEB1b_
+#14 0x000056369ff1ff32 _RNSNvYNCINvNtNtCs3v1L0gP5ODY_3std6thread9lifecycle15spawn_uncheckedNCNvCsbT8zCdWtw2p_4test8run_tests_0uEs_0INtNtNtCseom6HVdvq1d_4core3ops8function6FnOnceuE9call_once6vtableB17_
+#15 0x00005636a023db6f _RNvNvMs0_NtNtNtCs3v1L0gP5ODY_3std3sys6thread4unixNtB7_6Thread3new12thread_start
+#16 0x00007f4112e98042
+#17 0x00007f4112f20b2c
+TID 2227542:
+#0  0x00007f4112ea08f2
+#1  0x00007f4112e94c79
+#2  0x00007f4112e974ec pthread_cond_wait
+#3  0x00007f41122e22bd
+#4  0x00007f41123e4d0d
+#5  0x00007f41131bedc3
+#6  0x00007f4113208a2c snd_pcm_prepare
+#7  0x000056369ff6f5e7 _RNvMs1_NtCs2Da4FWQkNZH_4alsa3pcmNtB5_3PCM9hw_params
+#8  0x000056369ff69876 _RNvMs6_NtNtCsfqOz1H6Fzml_4cpal4host4alsaNtB5_6Device18build_stream_inner
+#9  0x000056369fe76d5d build_output_stream_raw<cpal::traits::DeviceTrait::build_output_stream::{closure_env#0}<cpal::platform::platform_impl::Device, f32, audio::audio::{impl#58}::start::{closure#1}::{closure_env#0}, audio::audio::{impl#58}::start::{closure#1}::{closure_env#1}>, audio::audio::{impl#58}::start::{closure#1}::{closure_env#1}>
+    /home/rycs/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/cpal-0.16.0/src/host/alsa/mod.rs:125:18
+#10 0x000056369fea89a7 build_output_stream_raw<cpal::traits::DeviceTrait::build_output_stream::{closure_env#0}<cpal::platform::platform_impl::Device, f32, audio::audio::{impl#58}::start::{closure#1}::{closure_env#0}, audio::audio::{impl#58}::start::{closure#1}::{closure_env#1}>, audio::audio::{impl#58}::start::{closure#1}::{closure_env#1}>
+    /home/rycs/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/cpal-0.16.0/src/platform/mod.rs:420:30
+#11 0x000056369fea89a7 build_output_stream<cpal::platform::platform_impl::Device, f32, audio::audio::{impl#58}::start::{closure#1}::{closure_env#0}, audio::audio::{impl#58}::start::{closure#1}::{closure_env#1}>
+    /home/rycs/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/cpal-0.16.0/src/traits.rs:167:14
+#12 0x000056369fea89a7 {closure#1}
+    crates/openmx/tests/../src/audio.rs:4652:20
+#13 0x000056369fea89a7 start
+    crates/openmx/tests/../src/audio.rs:4683:22
+#14 0x000056369fec7461 {closure#1}
+    crates/openmx/tests/../src/audio.rs:4405:44
+#15 0x000056369fec7461 tend<audio::audio::DeviceSound, audio::audio::{impl#55}::start::{closure#0}::{closure_env#1}>
+    crates/openmx/tests/../src/audio.rs:4567:15
+#16 0x000056369fecba33 {closure#0}
+    crates/openmx/tests/../src/audio.rs:4405:29
+#17 0x000056369fecba33 __rust_begin_short_backtrace<audio::audio::{impl#55}::start::{closure_env#0}, ()>
+    /usr/src/debug/rust/rustc-1.100.1-src/library/std/src/sys/backtrace.rs:166:18
+#18 0x000056369fe725e0 {closure#0}<audio::audio::{impl#55}::start::{closure_env#0}, ()>
+    /usr/src/debug/rust/rustc-1.100.1-src/library/std/src/thread/lifecycle.rs:70:13
+#19 0x000056369fe725e0 call_once<(), std::thread::lifecycle::spawn_unchecked::{closure#1}::{closure_env#0}<audio::audio::{impl#55}::start::{closure_env#0}, ()>>
+    /usr/src/debug/rust/rustc-1.100.1-src/library/core/src/panic/unwind_safe.rs:275:9
+#20 0x000056369fe725e0 do_call<core::panic::unwind_safe::AssertUnwindSafe<std::thread::lifecycle::spawn_unchecked::{closure#1}::{closure_env#0}<audio::audio::{impl#55}::start::{closure_env#0}, ()>>, ()>
+    /usr/src/debug/rust/rustc-1.100.1-src/library/std/src/panicking.rs:573:43
+#21 0x000056369fe725e0 catch_unwind<(), core::panic::unwind_safe::AssertUnwindSafe<std::thread::lifecycle::spawn_unchecked::{closure#1}::{closure_env#0}<audio::audio::{impl#55}::start::{closure_env#0}, ()>>>
+    /usr/src/debug/rust/rustc-1.100.1-src/library/std/src/panicking.rs:541:19
+#22 0x000056369fe725e0 catch_unwind<core::panic::unwind_safe::AssertUnwindSafe<std::thread::lifecycle::spawn_unchecked::{closure#1}::{closure_env#0}<audio::audio::{impl#55}::start::{closure_env#0}, ()>>, ()>
+    /usr/src/debug/rust/rustc-1.100.1-src/library/std/src/panic.rs:359:14
+#23 0x000056369fe725e0 {closure#1}<audio::audio::{impl#55}::start::{closure_env#0}, ()>
+    /usr/src/debug/rust/rustc-1.100.1-src/library/std/src/thread/lifecycle.rs:68:26
+#24 0x000056369fe725e0 call_once<std::thread::lifecycle::spawn_unchecked::{closure_env#1}<audio::audio::{impl#55}::start::{closure_env#0}, ()>, ()>
+    /usr/src/debug/rust/rustc-1.100.1-src/library/core/src/ops/function.rs:250:5
+#25 0x00005636a023db6f _RNvNvMs0_NtNtNtCs3v1L0gP5ODY_3std3sys6thread4unixNtB7_6Thread3new12thread_start
+#26 0x00007f4112e98042
+#27 0x00007f4112f20b2c
+TID 2227779:
+#0  0x00007f4112ea08f2
+#1  0x00007f4112f20fcb epoll_wait
+#2  0x00007f41122f8529
+#3  0x00007f41122e18e9
+#4  0x00007f4112396431
+#5  0x00007f4112e98042
+#6  0x00007f4112f20b2c
+TID 2227782:
+#0  0x00007f4112ea08f2
+#1  0x00007f4112f20fcb epoll_wait
+#2  0x00007f41122f8529
+#3  0x00007f41122e18e9
+#4  0x00007f4112396431
+#5  0x00007f4112e98042
+#6  0x00007f4112f20b2c
+TID 2227783:
+#0  0x00007f4112ea08f2
+#1  0x00007f4112f20fcb epoll_wait
+#2  0x00007f41122f8529
+#3  0x00007f41122e18e9
+#4  0x00007f411232d671
+#5  0x00007f4112e98042
+#6  0x00007f4112f20b2c
+--- dump 2 at 101 s
+PID 2227292 - process
+TID 2227292:
+#0  0x00007f4112f1e86d syscall
+#1  0x00005636a0226636 _RNvMs_NtNtCs3v1L0gP5ODY_3std6thread6threadNtB4_6Thread4park
+#2  0x000056369ff1dcc5 _RNCNvMs1_NtNtNtCs3v1L0gP5ODY_3std4sync4mpmc4listINtB7_7ChannelNtNtCsbT8zCdWtw2p_4test5event13CompletedTestE4recvs_0B12_
+#3  0x000056369ff292e5 _RNvMs1_NtNtNtCs3v1L0gP5ODY_3std4sync4mpmc4listINtB5_7ChannelNtNtCsbT8zCdWtw2p_4test5event13CompletedTestE4recvB10_
+#4  0x000056369ff3724a _RNvNtCsbT8zCdWtw2p_4test7console17run_tests_console
+#5  0x000056369ff2153a _RNvCsbT8zCdWtw2p_4test15test_main_inner
+#6  0x000056369ff22138 _RNvCsbT8zCdWtw2p_4test18test_main_env_args
+#7  0x000056369fed6b10 _RNvCs7MeP4n0Wp8d_5audio4main
+    crates/openmx/tests/audio.rs:1
+#8  0x000056369fecb73b call_once<fn() -> std::process::ExitCode, ()>
+    /usr/src/debug/rust/rustc-1.100.1-src/library/core/src/ops/function.rs:250:5
+#9  0x000056369fecb73b __rust_begin_short_backtrace<fn() -> std::process::ExitCode, std::process::ExitCode>
+    /usr/src/debug/rust/rustc-1.100.1-src/library/std/src/sys/backtrace.rs:166:18
+#10 0x000056369feccde9 {closure#0}<std::process::ExitCode>
+    /usr/src/debug/rust/rustc-1.100.1-src/library/std/src/rt.rs:206:18
+#11 0x00005636a0234978 _RNvNtCs3v1L0gP5ODY_3std2rt19lang_start_internal
+#12 0x000056369ff08b8c main
+#13 0x00007f4112e27781
+#14 0x00007f4112e278b9 __libc_start_main
+#15 0x000056369fe690a5 _start
+TID 2227303:
+#0  0x00007f4112ea08f2
+#1  0x00007f4112e94c79
+#2  0x00007f4112e99e8d
+#3  0x00005636a021e191 _RNvMs0_NtNtNtCs3v1L0gP5ODY_3std3sys6thread4unixNtB5_6Thread4join
+#4  0x000056369fe72b55 join<()>
+    /usr/src/debug/rust/rustc-1.100.1-src/library/std/src/thread/lifecycle.rs:224:21
+#5  0x000056369fe906e7 join<()>
+    /usr/src/debug/rust/rustc-1.100.1-src/library/std/src/thread/join_handle.rs:150:16
+#6  0x000056369fe906e7 drop
+    crates/openmx/tests/../src/audio.rs:4737:23
+#7  0x000056369fe906e7 drop_glue<audio::audio::Output>
+    /usr/src/debug/rust/rustc-1.100.1-src/library/core/src/ptr/mod.rs:848:1
+#8  0x000056369fee5526 b89_a_stream_cut_off_opens_again
+    crates/openmx/tests/audio.rs:3023:1
+#9  0x000056369fee5526 {closure#0}
+    crates/openmx/tests/audio.rs:3009:38
+#10 0x000056369fee5526 call_once<audio::b89_a_stream_cut_off_opens_again::{closure_env#0}, ()>
+    /usr/src/debug/rust/rustc-1.100.1-src/library/core/src/ops/function.rs:250:5
+#11 0x000056369ff0fc7b _RINvCsbT8zCdWtw2p_4test28___rust_begin_short_backtraceINtNtCseom6HVdvq1d_4core6result6ResultuNtNtCs82d9awP3k32_5alloc6string6StringEFEBQ_EB2_
+#12 0x000056369ff1cea5 _RNCNvCsbT8zCdWtw2p_4test8run_test0B3_
+#13 0x000056369ff16254 _RINvNtNtCs3v1L0gP5ODY_3std3sys9backtrace28___rust_begin_short_backtraceNCNvCsbT8zCdWtw2p_4test8run_tests_0uEB1b_
+#14 0x000056369ff1ff32 _RNSNvYNCINvNtNtCs3v1L0gP5ODY_3std6thread9lifecycle15spawn_uncheckedNCNvCsbT8zCdWtw2p_4test8run_tests_0uEs_0INtNtNtCseom6HVdvq1d_4core3ops8function6FnOnceuE9call_once6vtableB17_
+#15 0x00005636a023db6f _RNvNvMs0_NtNtNtCs3v1L0gP5ODY_3std3sys6thread4unixNtB7_6Thread3new12thread_start
+#16 0x00007f4112e98042
+#17 0x00007f4112f20b2c
+TID 2227542:
+#0  0x00007f4112ea08f2
+#1  0x00007f4112e94c79
+#2  0x00007f4112e974ec pthread_cond_wait
+#3  0x00007f41122e22bd
+#4  0x00007f41123e4d0d
+#5  0x00007f41131bedc3
+#6  0x00007f4113208a2c snd_pcm_prepare
+#7  0x000056369ff6f5e7 _RNvMs1_NtCs2Da4FWQkNZH_4alsa3pcmNtB5_3PCM9hw_params
+#8  0x000056369ff69876 _RNvMs6_NtNtCsfqOz1H6Fzml_4cpal4host4alsaNtB5_6Device18build_stream_inner
+#9  0x000056369fe76d5d build_output_stream_raw<cpal::traits::DeviceTrait::build_output_stream::{closure_env#0}<cpal::platform::platform_impl::Device, f32, audio::audio::{impl#58}::start::{closure#1}::{closure_env#0}, audio::audio::{impl#58}::start::{closure#1}::{closure_env#1}>, audio::audio::{impl#58}::start::{closure#1}::{closure_env#1}>
+    /home/rycs/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/cpal-0.16.0/src/host/alsa/mod.rs:125:18
+#10 0x000056369fea89a7 build_output_stream_raw<cpal::traits::DeviceTrait::build_output_stream::{closure_env#0}<cpal::platform::platform_impl::Device, f32, audio::audio::{impl#58}::start::{closure#1}::{closure_env#0}, audio::audio::{impl#58}::start::{closure#1}::{closure_env#1}>, audio::audio::{impl#58}::start::{closure#1}::{closure_env#1}>
+    /home/rycs/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/cpal-0.16.0/src/platform/mod.rs:420:30
+#11 0x000056369fea89a7 build_output_stream<cpal::platform::platform_impl::Device, f32, audio::audio::{impl#58}::start::{closure#1}::{closure_env#0}, audio::audio::{impl#58}::start::{closure#1}::{closure_env#1}>
+    /home/rycs/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/cpal-0.16.0/src/traits.rs:167:14
+#12 0x000056369fea89a7 {closure#1}
+    crates/openmx/tests/../src/audio.rs:4652:20
+#13 0x000056369fea89a7 start
+    crates/openmx/tests/../src/audio.rs:4683:22
+#14 0x000056369fec7461 {closure#1}
+    crates/openmx/tests/../src/audio.rs:4405:44
+#15 0x000056369fec7461 tend<audio::audio::DeviceSound, audio::audio::{impl#55}::start::{closure#0}::{closure_env#1}>
+    crates/openmx/tests/../src/audio.rs:4567:15
+#16 0x000056369fecba33 {closure#0}
+    crates/openmx/tests/../src/audio.rs:4405:29
+#17 0x000056369fecba33 __rust_begin_short_backtrace<audio::audio::{impl#55}::start::{closure_env#0}, ()>
+    /usr/src/debug/rust/rustc-1.100.1-src/library/std/src/sys/backtrace.rs:166:18
+#18 0x000056369fe725e0 {closure#0}<audio::audio::{impl#55}::start::{closure_env#0}, ()>
+    /usr/src/debug/rust/rustc-1.100.1-src/library/std/src/thread/lifecycle.rs:70:13
+#19 0x000056369fe725e0 call_once<(), std::thread::lifecycle::spawn_unchecked::{closure#1}::{closure_env#0}<audio::audio::{impl#55}::start::{closure_env#0}, ()>>
+    /usr/src/debug/rust/rustc-1.100.1-src/library/core/src/panic/unwind_safe.rs:275:9
+#20 0x000056369fe725e0 do_call<core::panic::unwind_safe::AssertUnwindSafe<std::thread::lifecycle::spawn_unchecked::{closure#1}::{closure_env#0}<audio::audio::{impl#55}::start::{closure_env#0}, ()>>, ()>
+    /usr/src/debug/rust/rustc-1.100.1-src/library/std/src/panicking.rs:573:43
+#21 0x000056369fe725e0 catch_unwind<(), core::panic::unwind_safe::AssertUnwindSafe<std::thread::lifecycle::spawn_unchecked::{closure#1}::{closure_env#0}<audio::audio::{impl#55}::start::{closure_env#0}, ()>>>
+    /usr/src/debug/rust/rustc-1.100.1-src/library/std/src/panicking.rs:541:19
+#22 0x000056369fe725e0 catch_unwind<core::panic::unwind_safe::AssertUnwindSafe<std::thread::lifecycle::spawn_unchecked::{closure#1}::{closure_env#0}<audio::audio::{impl#55}::start::{closure_env#0}, ()>>, ()>
+    /usr/src/debug/rust/rustc-1.100.1-src/library/std/src/panic.rs:359:14
+#23 0x000056369fe725e0 {closure#1}<audio::audio::{impl#55}::start::{closure_env#0}, ()>
+    /usr/src/debug/rust/rustc-1.100.1-src/library/std/src/thread/lifecycle.rs:68:26
+#24 0x000056369fe725e0 call_once<std::thread::lifecycle::spawn_unchecked::{closure_env#1}<audio::audio::{impl#55}::start::{closure_env#0}, ()>, ()>
+    /usr/src/debug/rust/rustc-1.100.1-src/library/core/src/ops/function.rs:250:5
+#25 0x00005636a023db6f _RNvNvMs0_NtNtNtCs3v1L0gP5ODY_3std3sys6thread4unixNtB7_6Thread3new12thread_start
+#26 0x00007f4112e98042
+#27 0x00007f4112f20b2c
+TID 2227779:
+#0  0x00007f4112ea08f2
+#1  0x00007f4112f20fcb epoll_wait
+#2  0x00007f41122f8529
+#3  0x00007f41122e18e9
+#4  0x00007f4112396431
+#5  0x00007f4112e98042
+#6  0x00007f4112f20b2c
+TID 2227782:
+#0  0x00007f4112ea08f2
+#1  0x00007f4112f20fcb epoll_wait
+#2  0x00007f41122f8529
+#3  0x00007f41122e18e9
+#4  0x00007f4112396431
+#5  0x00007f4112e98042
+#6  0x00007f4112f20b2c
+TID 2227783:
+#0  0x00007f4112ea08f2
+#1  0x00007f4112f20fcb epoll_wait
+#2  0x00007f41122f8529
+#3  0x00007f41122e18e9
+#4  0x00007f411232d671
+#5  0x00007f4112e98042
+#6  0x00007f4112f20b2c

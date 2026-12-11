@@ -4382,8 +4382,15 @@ impl Output {
                         feed(out)
                     })
                 };
+                // B152: on Linux an open that waits for ever is given up on, not waited for
+                let open = || {
+                    #[cfg(target_os = "linux")]
+                    return DeviceSound::start_within(RATE, fill(), OPEN_LIMIT);
+                    #[cfg(not(target_os = "linux"))]
+                    DeviceSound::start(RATE, fill())
+                };
                 // the stream lives as long as this thread holds it (`.err()` on it would drop it at once)
-                let mut kept = match DeviceSound::start(RATE, fill()) {
+                let mut kept = match open() {
                     Ok(s) => KeptOpen::new(s),
                     Err(why) => return drop(said.send(Some(why))),
                 };
@@ -4402,7 +4409,7 @@ impl Output {
                         }
                     }
                     // B89: a stream that failed or stalled is opened again
-                    if kept.tend(still, || DeviceSound::start(RATE, fill())) && still {
+                    if kept.tend(still, open) && still {
                         #[cfg(target_os = "android")]
                         if let Some(s) = &kept.sound {
                             s.stand_still(true);
@@ -4695,7 +4702,67 @@ impl DeviceSound {
     pub fn fail(&self) {
         self.1.failed.store(true, std::sync::atomic::Ordering::Relaxed);
     }
+
+    /// B152: [`DeviceSound::start`], given up after `limit` ([`open_within`]).
+    #[cfg(target_os = "linux")]
+    pub fn start_within(rate: u32, fill: Box<dyn FnMut(&mut [i16]) + Send>, limit: std::time::Duration) -> Result<DeviceSound, String> {
+        open_within(move || DeviceSound::start(rate, fill), limit)
+    }
 }
+
+/// B152: a device stream's open on a thread of its own, given up after `limit`. Under load
+/// PipeWire's ALSA plugin can wait for ever inside the open (in `snd_pcm_prepare`), which held the
+/// thread keeping the sound, and so the drop of [`Output`] joining it, for good. An open given up
+/// on is left behind, and its stream closed should it ever open; while [`LEFT_BEHIND_MAX`] are
+/// still waiting no new one starts, so a device stuck for good holds that many threads, not one
+/// more each retry.
+pub fn open_within<S: Opened + Send + 'static>(
+    open: impl FnOnce() -> Result<S, String> + Send + 'static,
+    limit: std::time::Duration,
+) -> Result<S, String> {
+    use std::sync::atomic::Ordering::SeqCst;
+    if LEFT_BEHIND.load(SeqCst) >= LEFT_BEHIND_MAX {
+        return Err(format!("{LEFT_BEHIND_MAX} opens of the device are still waiting"));
+    }
+    // (given up, what the open gave)
+    type Slot<S> = (bool, Option<Result<S, String>>);
+    let slot: Arc<(Mutex<Slot<S>>, std::sync::Condvar)> = Arc::new((Mutex::new((false, None)), std::sync::Condvar::new()));
+    let theirs = slot.clone();
+    std::thread::Builder::new()
+        .name("sound-open".into())
+        .spawn(move || {
+            let opened = open();
+            let (lock, said) = &*theirs;
+            let mut s = lock.lock().unwrap_or_else(|p| p.into_inner());
+            if s.0 {
+                LEFT_BEHIND.fetch_sub(1, std::sync::atomic::Ordering::SeqCst);
+                if let Ok(late) = opened {
+                    late.close();
+                }
+            } else {
+                s.1 = Some(opened);
+                said.notify_one();
+            }
+        })
+        .map_err(|e| e.to_string())?;
+    let (lock, said) = &*slot;
+    let s = lock.lock().unwrap_or_else(|p| p.into_inner());
+    let (mut s, _) = said.wait_timeout_while(s, limit, |s| s.1.is_none()).unwrap_or_else(|p| p.into_inner());
+    s.1.take().unwrap_or_else(|| {
+        s.0 = true;
+        LEFT_BEHIND.fetch_add(1, SeqCst);
+        Err(format!("the device did not open within {} s", limit.as_secs_f32()))
+    })
+}
+
+/// B152: opens given up on by [`open_within`] and still waiting, and how many may be.
+static LEFT_BEHIND: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+pub const LEFT_BEHIND_MAX: usize = 2;
+
+/// B152: how long the thread keeping the sound waits for a device stream to open before it gives
+/// that open up and tries again.
+#[cfg(target_os = "linux")]
+pub const OPEN_LIMIT: std::time::Duration = std::time::Duration::from_secs(5);
 
 #[cfg(any(windows, target_os = "linux", target_os = "android", target_os = "macos"))]
 impl Opened for DeviceSound {
