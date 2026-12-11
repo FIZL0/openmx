@@ -98,6 +98,7 @@ try:
     open(INI, 'w').write(kept.replace('[UI]\n', '[UI]\nShowAdvancedSettings = true\n', 1))
     for track in tracks:
         os.makedirs(f'{out}/{track}', exist_ok=True)
+        pid = None
         subprocess.run(['./kit', 'pcsx2', 'start'], env=env, check=True, timeout=300)
         try:
             t0 = time.time()
@@ -132,7 +133,7 @@ try:
             subprocess.run(['./kit', 'pcsx2', 'stop'], env=env, timeout=120)
             # `stop` returns before the process is gone; the next `start` would then find it.
             end = time.time() + 60
-            while os.path.exists(f'/proc/{pid}') and time.time() < end:
+            while pid and os.path.exists(f'/proc/{pid}') and time.time() < end:
                 time.sleep(0.5)
             time.sleep(3)
 finally:

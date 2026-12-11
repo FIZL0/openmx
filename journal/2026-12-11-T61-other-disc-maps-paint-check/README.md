@@ -1,6 +1,6 @@
 # T61: the original's paint on the other free-ride maps (free06, 07, 10, 11), after B123/B147
 
-Result: on all four maps, every paint pass the original drew lines up with the port's turn at 0.00 ft. This holds on the software path and on the disc-map shader (`splat_passes_wgsl`) that a world draws them with. The old exact turn (before B123/B147) is off by 3.22 to 4.51 ft at worst on the same frames, so the check tells the two apart.
+Result: on all four maps, every paint pass the original drew lines up with the port's turn at 0.00 ft (on free10, 0.00 ft between passes, beside a 0.67 ft error all passes share from the measuring points; see the table). This holds on the software path and on the disc-map shader (`splat_passes_wgsl`) that a world draws them with. The old exact turn (before B123/B147) is off by 3.22 to 4.51 ft at worst on the same frames, so the check tells the two apart.
 
 ## Answer
 
@@ -23,7 +23,7 @@ Result: on all four maps, every paint pass the original drew lines up with the p
   - Prints each map's passes (free06, 07, 09, 10, 11) as the port holds them on disc.
   - Shows scale, Angle, the software turn (`Pass::turn`) and the disc-map shader's turn (read from the generated WGSL of `splat_passes_wgsl`).
   - Runs as a scratch unit test of the GPU module. Instructions are in its header. The scratch copy was removed after.
-  - Output: `probe-<map>.txt` in this folder.
+  - Output: `probe.txt` in this folder, one `PASSES <map> [...]` line a map. `compare.py` picks the line of the map its DIR is named after.
 - New `research/t61/compare.py`.
   - T34's `compare.py`, made to work on any map.
   - If the camera's stored strip corners (+0x7d8) are all zero, as on free10, it measures at the strip's own four points. The points go back on the ground through the paint camera. `--own` forces this mode.
@@ -60,6 +60,7 @@ Software and disc-map shader turns are equal on every pass of every map. See the
   - free06 lacks its first pass (scale 0.025, Angle 30).
   - free07 lacks its last pass (scale 0.025, Angle 45).
   - Not looked into. T34's late free09 dump also held fewer strips than passes.
+  - The turn depends on Angle alone, and other passes of the same map at the same Angle (30 on free06, 45 on free07) were measured at 0.00 ft. So the two missing passes are covered for the turn, not measured.
 - One pose per map: at the spawn, standing still.
 - free10 is measured at the strip's own points, not the stored corners. Its absolute figure carries a shared 0.67 ft point error. The spread is the turn's figure.
 - No picture of the port's world frame against the original on these maps.
@@ -70,4 +71,4 @@ Software and disc-map shader turns are equal on every pass of every map. See the
 ## Where the dumps are
 
 - `~/repos/openmx/context/t61/<Map>/` in the shared context: `state.p2s`, `dump.gs.zst`, and the extracted `eeMemory.bin` and related files.
-- This folder: `probe-<map>.txt` and `compare-<map>.txt` / `compare-<map>-exact.txt`.
+- This folder: `probe.txt` and `compare-<map>.txt` / `compare-<map>-exact.txt`.

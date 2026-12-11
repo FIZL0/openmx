@@ -11,11 +11,12 @@ free09 on the disc, each pass's scale and Angle with the (sin, cos) of the softw
 it prints how far each path reads from what the original drew, in feet, at the strip's four corners
 (camera +0x7d8), as uvfit does.
 
-usage: python3 -I research/t34/compare.py DIR DUMP.gs.zst.passes.json PROBE.txt
+usage: python3 -I research/t61/compare.py DIR DUMP.gs.zst.passes.json PROBE.txt [--own]
+(DIR named after the map, as research/t61/pose.py writes it: OUT/Free06)
 DIR holds eeMemory.bin (research/r87/extract.py); the json is research/b117/passes.py's; PROBE.txt is
 the probe's output (the line starting `PASSES `).
 """
-import json, sys
+import json, os, sys
 import numpy as np
 
 d, dump, probe = sys.argv[1:4]
@@ -23,7 +24,11 @@ ee = open(f'{d}/eeMemory.bin', 'rb').read()
 u32 = lambda a: int.from_bytes(ee[a:a + 4], 'little')
 camera = u32(u32(0x49F518) + 0x924)
 PAINT = np.frombuffer(ee[camera + 0xc0:camera + 0x100], '<f4').reshape(4, 4).astype(float)
-port = next(json.loads(l[len('PASSES '):]) for l in open(probe) if l.startswith('PASSES '))
+# T61's probe names the map on each line (`PASSES free06 [...]`); T34's has one unnamed line. Take the
+# line of DIR's map (Free06 -> free06), or the first unnamed one.
+MAP = os.path.basename(os.path.normpath(os.path.abspath(d))).lower()
+lines = [l.split(None, 1)[1] for l in open(probe) if l.startswith('PASSES ')]
+port = next(json.loads(l[l.index('['):]) for l in lines if l.startswith('[') or l.split()[0] == MAP)
 
 
 def ground(x, y):
