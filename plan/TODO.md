@@ -148,6 +148,7 @@ replay hash is unchanged.
 - [ ] **T56** (follow-up, low) Run the check R94 (MX vs) skipped: port shot with solid edges. Check: port shot with solid edges | files: journal/** | after: R94
 - [ ] **T57** (follow-up, low) Run the check T53 (make the test b89_the_device_stream_opens_again robust: it failed under load in T47's merge gate and passed alone) skipped: Rebuild the old test and show it fails under the same load run (the device error is not deterministic). Check: Rebuild the old test and show it fails under the same load run (the device error is not deterministic) | after: T53
 - [ ] **T58** (follow-up, low) Run the check T54 (Run the check R91 (MX vs) skipped) skipped: GS dump and plant brightness/speckle causes (open as R93, R94). Check: GS dump and plant brightness/speckle causes (open as R93, R94) | files: journal/** | after: T54
+- [ ] **T59** (follow-up, low) Run the check T54 (Run the check R91 (MX vs) skipped) skipped: Flare size pixel compare vs software-render original (open as R92). Check: Flare size pixel compare vs software-render original (open as R92) | files: journal/** | after: T54
 
 
 ### Stretch
