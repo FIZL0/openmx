@@ -136,3 +136,20 @@ fn a_materials_level_rule_reaches_the_shader() {
     assert_eq!(lod_uniform(&Surface { keep_coverage: true, ..s }, 0, 2), [0.0; 4]);
     assert_eq!(lod_uniform(&Surface::default(), 0, 0), [0.0; 4]);
 }
+
+/// B150: Glamis' bush material (`nat03eco.psm`: blended, alpha over 120, no `MipMap_1`) is read at
+/// its full size alone, and the shader is told so, with the phone's cap and a replacement's size;
+/// a plain cut-out, our Crisp foliage's cut-out (V58, V85) and a material that names levels are not.
+#[test]
+fn a_blended_cut_out_with_no_levels_reads_its_full_size() {
+    let bush = Surface { cutoff: 242, blend: true, ..Surface::default() };
+    assert!(full_size_only(&bush));
+    assert!(!full_size_only(&crate::eco::cut_out(bush)), "cut out (Crisp foliage): its own levels");
+    assert_eq!(lod_uniform(&bush, 1, 2), [0.0, 0.0, 0.0, (FULL_SIZE | 1 << 2 | 2 << 6) as f32]);
+    assert!(!full_size_only(&Surface::default()), "a plain cut-out reads its levels");
+    assert!(!full_size_only(&Surface { cutoff: 0, depth_cutoff: 0, ..Surface::default() }), "opaque");
+    assert!(!full_size_only(&Surface { cutoff: 0, blend: true, additive: true, ..Surface::default() }), "additive");
+    let rails = crate::scene::TextureLod { levels: 2, fixed: false, l: 0, k: -113, nearest: true };
+    assert!(!full_size_only(&Surface { lod: rails, ..bush }), "levels named: the original's own rule (B101a)");
+    assert!(MESH_WGSL.contains(&format!("& {FULL_SIZE}u")), "the shader reads the same bit");
+}

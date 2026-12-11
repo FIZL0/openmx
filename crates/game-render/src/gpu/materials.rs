@@ -31,8 +31,12 @@ pub(super) struct MaterialUniform {
 /// ([`upload_model_mips`]): the shader counts the original's level from the full size.
 /// `up` is how many times a replaced texture halves to the disc's size ([`Assets::upscaled`], B104):
 /// bits 6-9, so the original's level, counted on the disc's size, reads that many levels down.
+/// One read at its full size alone ([`full_size_only`], B150) takes [`FULL_SIZE`], `over` and `up`.
 pub(super) fn lod_uniform(s: &Surface, over: u32, up: u32) -> [f32; 4] {
     let l = s.lod;
+    if full_size_only(s) {
+        return [0.0, 0.0, 0.0, (FULL_SIZE | over.min(15) << 2 | up.min(15) << 6) as f32];
+    }
     if !l.reads_levels() || s.keep_coverage {
         return [0.0; 4];
     }

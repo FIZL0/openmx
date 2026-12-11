@@ -199,6 +199,17 @@ fn node_matrix(i: u32) -> mat4x4f {
     level = max(level - f32((flags >> 2u) & 15u) + f32((flags >> 6u) & 15u), 0.0);
     let grow = exp2(max(level - screen, 0.0));
     t = textureSampleGrad(tex, samp, i.uv, gx * grow, gy * grow) * 255.0;
+  } else if ((u32(material.lod.w) & 1024u) != 0u) {
+    // B150 (`full_size_only`): a texture the original reads at its full size alone is read no
+    // smaller than the uploaded level that is the disc's full size (a phone's cap leaves the
+    // largest levels out, a replacement is larger), and sharper where the screen needs it.
+    let whole = u32(material.lod.w);
+    let top = max(f32((whole >> 6u) & 15u) - f32((whole >> 2u) & 15u), 0.0);
+    let size = vec2f(textureDimensions(tex, 0));
+    let gx = dpdx(i.uv * size);
+    let gy = dpdy(i.uv * size);
+    let screen = 0.5 * log2(max(max(dot(gx, gx), dot(gy, gy)), 1e-8));
+    t = textureSampleLevel(tex, samp, i.uv, clamp(screen, 0.0, top)) * 255.0;
   } else {
     t = textureSample(tex, samp, i.uv) * 255.0;
   }
