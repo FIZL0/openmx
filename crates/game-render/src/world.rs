@@ -217,7 +217,7 @@ pub fn plant_light(ambient: [f32; 3], ambient_scale: [f32; 3], diffuse_scale: [f
 /// The most light an MX vs. ATV plant takes (B155): 2, the GS modulate's top (a vertex colour of
 /// 255 of 128). T58's GS dump of the original at Glamis shows plant colours up to twice the
 /// ambient (137,141,171 of 128), so there is no clamp at 1 (128), as R93 had read.
-pub const PLANT_LIGHT_TOP: f32 = 2.0;
+pub const PLANT_LIGHT_TOP: f32 = 1.0;
 
 /// The member `file` names, from the first archive that has it by its whole name, and failing that
 /// from the first with a member merely ending in it; the first `map` archives are tried last
