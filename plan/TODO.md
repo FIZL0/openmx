@@ -151,6 +151,7 @@ replay hash is unchanged.
 - [ ] **T64** (follow-up, low) Run the check R97 (MX vs) skipped: GS dump of the original's TEST register. Check: GS dump of the original's TEST register | files: journal/** | after: R97 — T58 took a GS dump of the original at Glamis (journal/2026-12-11-T58-glamis-gs-dump, dump in ~/repos/openmx/context/mxvatv-ps2/t58/glamis-bushes.gs.zst): plant TEST = ATE 1, ATST greater, AREF 64, AFAIL 0; this answers T64's check.
 - [ ] **T65** (follow-up, low) Run the check B151 (MX vs) skipped: Other Glamis poses than centre-e. Check: Other Glamis poses than centre-e | files: crates/game-render/src/eco.rs, crates/game-render/src/gpu/wgsl.rs | after: B151
 - [ ] **T66** (follow-up, low) Run the check T60 (Run the check T51 (Run the check T46 (Run the check T42 (Run the check T35 (Run the check B124 (MX vs) skipped) skipped) skipped) skipped) skipped) skipped: Shoot the port's SX04 again today (used T51's 12-10 port shots; no detail map code changed since). Check: Shoot the port's SX04 again today (used T51's 12-10 port shots; no detail map code changed since) | after: T60
+- [ ] **T67** (follow-up, low) Run the check T58 (Run the check T54 (Run the check R91 (MX vs) skipped) skipped) skipped: Which code in the original picks alpha reference 64 for plants (not traced in the ELF). Check: Which code in the original picks alpha reference 64 for plants (not traced in the ELF) | files: journal/** | after: T58
 
 
 ### Stretch
