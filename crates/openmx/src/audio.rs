@@ -4713,11 +4713,17 @@ impl DeviceSound {
 /// B152: a device stream's open on a thread of its own, given up after `limit`. Under load
 /// PipeWire's ALSA plugin can wait for ever inside the open (in `snd_pcm_prepare`), which held the
 /// thread keeping the sound, and so the drop of [`Output`] joining it, for good. An open given up
-/// on is left behind, and its stream closed should it ever open.
+/// on is left behind, and its stream closed should it ever open; while [`LEFT_BEHIND_MAX`] are
+/// still waiting no new one starts, so a device stuck for good holds that many threads, not one
+/// more each retry.
 pub fn open_within<S: Opened + Send + 'static>(
     open: impl FnOnce() -> Result<S, String> + Send + 'static,
     limit: std::time::Duration,
 ) -> Result<S, String> {
+    use std::sync::atomic::Ordering::SeqCst;
+    if LEFT_BEHIND.load(SeqCst) >= LEFT_BEHIND_MAX {
+        return Err(format!("{LEFT_BEHIND_MAX} opens of the device are still waiting"));
+    }
     // (given up, what the open gave)
     type Slot<S> = (bool, Option<Result<S, String>>);
     let slot: Arc<(Mutex<Slot<S>>, std::sync::Condvar)> = Arc::new((Mutex::new((false, None)), std::sync::Condvar::new()));
@@ -4729,6 +4735,7 @@ pub fn open_within<S: Opened + Send + 'static>(
             let (lock, said) = &*theirs;
             let mut s = lock.lock().unwrap_or_else(|p| p.into_inner());
             if s.0 {
+                LEFT_BEHIND.fetch_sub(1, std::sync::atomic::Ordering::SeqCst);
                 if let Ok(late) = opened {
                     late.close();
                 }
@@ -4743,9 +4750,14 @@ pub fn open_within<S: Opened + Send + 'static>(
     let (mut s, _) = said.wait_timeout_while(s, limit, |s| s.1.is_none()).unwrap_or_else(|p| p.into_inner());
     s.1.take().unwrap_or_else(|| {
         s.0 = true;
+        LEFT_BEHIND.fetch_add(1, SeqCst);
         Err(format!("the device did not open within {} s", limit.as_secs_f32()))
     })
 }
+
+/// B152: opens given up on by [`open_within`] and still waiting, and how many may be.
+static LEFT_BEHIND: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+pub const LEFT_BEHIND_MAX: usize = 2;
 
 /// B152: how long the thread keeping the sound waits for a device stream to open before it gives
 /// that open up and tries again.

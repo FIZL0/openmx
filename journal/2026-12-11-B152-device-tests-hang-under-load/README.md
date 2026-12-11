@@ -73,12 +73,20 @@ Result: fixed. The hang reproduced on main's code. After the fix, 800 copies und
   - When it ends after all, the late stream is closed.
   - An open in time comes back.
   - A failed open says why.
+  - While 2 given-up opens still wait, a new one is turned away and never starts.
+  - It holds `B89_DEVICE`, so its stuck opens don't turn the device tests away.
+
+## Review fix: a cap on opens left behind
+
+- The spec review found: a device stuck for good would leave one more stuck thread (and half-open PipeWire client) every ~6 s.
+- Now at most 2 given-up opens may wait (`audio::LEFT_BEHIND_MAX`). Past that, `open_within` says "2 opens of the device are still waiting" and starts nothing. `KeptOpen` tries again a second on, as for any failed open.
 
 ## After (fixed build)
 
-- 100 rounds of `load.sh`, 800 copies.
+- 100 rounds of `load.sh`, 800 copies (before the cap).
 - All 800 passed. Each copy passed all 8 b89 tests.
 - None got stuck. Every copy finished in 1 to 3 s.
+- With the cap: 10 rounds, 80 copies, all passed, none stuck (the brief's check).
 
 ## Not verified
 

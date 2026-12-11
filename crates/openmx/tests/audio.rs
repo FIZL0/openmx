@@ -3179,10 +3179,45 @@ impl audio::Opened for B152Closes {
 
 /// B152: an open that waits for ever (PipeWire's ALSA plugin under load) is given up on within
 /// its limit, rather than holding the thread keeping the sound and the shell's quit for good;
-/// should it open after all, the late stream is closed; an open in time comes back.
+/// should it open after all, the late stream is closed; an open in time comes back. While
+/// `LEFT_BEHIND_MAX` given-up opens still wait, no new one starts (a device stuck for good holds
+/// that many threads, not one more each retry).
+#[cfg(target_os = "linux")]
 #[test]
 fn b152_an_open_that_never_returns_is_given_up_on() {
+    // the opens left behind would turn the device tests' opens away
+    let _one = B89_DEVICE.lock().unwrap_or_else(|p| p.into_inner());
     let limit = std::time::Duration::from_millis(300);
+    let mut gos = Vec::new();
+    for _ in 0..audio::LEFT_BEHIND_MAX {
+        let (go, wait) = std::sync::mpsc::channel::<()>();
+        gos.push(go);
+        let stuck = audio::open_within(move || Err::<B152Closes, _>(wait.recv().map(|_| "late".to_string()).unwrap_or_default()), limit);
+        assert!(stuck.is_err());
+    }
+    let started = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let s = started.clone();
+    let refused = audio::open_within(
+        move || {
+            s.store(true, std::sync::atomic::Ordering::SeqCst);
+            Err::<B152Closes, _>("opened".into())
+        },
+        limit,
+    );
+    assert!(refused.is_err_and(|e| e.contains("still waiting")), "no new open while the others wait");
+    assert!(!started.load(std::sync::atomic::Ordering::SeqCst), "the refused open never started");
+    drop(gos);
+    // the stuck ones end (their senders gone) and let the next open start
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+    let opens_again = loop {
+        match audio::open_within(|| Err::<B152Closes, _>("no sound device".into()), std::time::Duration::from_secs(10)) {
+            Err(e) if e.contains("still waiting") && std::time::Instant::now() < deadline => {
+                std::thread::park_timeout(std::time::Duration::from_millis(20))
+            }
+            r => break r,
+        }
+    };
+    assert_eq!(opens_again.err().as_deref(), Some("no sound device"), "the opens start again once the stuck ones end");
     let (go, wait) = std::sync::mpsc::channel::<()>();
     let (closes, closed) = std::sync::mpsc::channel();
     let t0 = std::time::Instant::now();
