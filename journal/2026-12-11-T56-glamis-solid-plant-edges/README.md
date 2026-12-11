@@ -1,6 +1,17 @@
 # T56: a port shot of Glamis (nat03) plants with solid edges
 
-Result: blocked again, now on B153. B150 landed and the GPU now draws the hill bushes, but their edges are still holed. R97 found the cause: the original runs no alpha test on this material; the port does. B153 (still open) fixes that, and its own Check is this same shot.
+Result: done. After B153 the GPU renderer draws the Glamis bushes with solid edges. The software renderer still speckles them (filed B157).
+
+## Third run (after B153, 12-11)
+
+- Main at 6cb34979d (0.30.0), which has B153: ATV plants test alpha at 64, not 120.
+- Release built from this worktree. Same `shoot.sh`, same pose, run under `./kit display`.
+- Picture: `centre-e-hill-bushes-after-b153-3x.jpg`. Crop x 260-460, y 180-310, 3x nearest-neighbour.
+- Left to right: the original (T42's shot), GPU default, GPU with `--plants original --foliage original`, software default, software with the original plant flags.
+- Seen: both GPU shots now draw both hill bushes filled, with solid edges. No holes. Next to the after-B150 picture, the change is clear.
+- Seen: the GPU bushes are still a bit harder-edged and paler than the original's soft olive blobs. Brightness is B149's area; edge softness may be blending.
+- Seen: software, both settings, still speckles into single-pixel dots. Filed B157 (low).
+- So the check passes on the GPU renderer, the default.
 
 ## Second run (after B150, 12-11)
 
@@ -63,3 +74,4 @@ Result: blocked again, now on B153. B150 landed and the GPU now draws the hill b
 - No PCSX2 run and no GS dump. The original is T42's shot from 12-10.
 - Plant brightness (B149) was not looked at.
 - Second run: a port shot with solid edges still not taken; it needs B153's code change.
+- Third run: solid edges seen on GPU only. Software still speckles (B157). The small remaining look gap (paler, harder edges than the original) is judged by eye only, from one pose.
