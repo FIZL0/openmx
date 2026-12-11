@@ -28,7 +28,6 @@ Prefixes: `D` disc · `R` decompilation · `C` the frame and captures · `F` ari
 
 ### Critical: flaky tests and breakages, side by side with the work below
 
-- [ ] **V167** (follow-up, critical) Release: bump the version where the project keeps it, per the project's versioning rules (e.g. its README, CHANGELOG.md or AGENTS.md), move CHANGELOG.md's Unreleased entries under the new version heading, commit to main so the release workflow tags and publishes it. Check: the release workflow passed (gh run list) and gh release view shows the new tag
 ### Next: the buggy and monster truck fixes, side by side
 
 - [ ] **B155a** MX vs. ATV plant light: lift the clamp at 1.0 in plant_light (B149).…: the rest of B155 | files: crates/game-render/src/world.rs, crates/game-render/src/gpu/wgsl.rs
