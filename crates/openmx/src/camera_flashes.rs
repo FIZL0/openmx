@@ -87,6 +87,25 @@ impl Stadium {
     }
 }
 
+/// B148: whether a scene model is one of MX vs. ATV's numbered camera flashes (`CameraFlash01` to
+/// `CameraFlash03`): the name, any case, then digits. Unleashed's own (`cameraflash`, the whole name)
+/// is not one: [`Stadium::take`] has those.
+pub fn is_numbered_flash(model: &str) -> bool {
+    let name = model.to_ascii_lowercase();
+    name.strip_prefix(camera_flash::MODEL).is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
+}
+
+/// B148: MX vs. ATV's numbered camera flashes taken out of what `scene` draws; how many were. Each is
+/// one big white glow added over the stands (SX04 places 4,652 of them), and the original shows none
+/// standing there (T51's SX04 shots): drawn all at once they whitened its crowd, wholly on the
+/// software renderer and in dots on the GPU's. The port has no object that lights them, so they stay
+/// hidden.
+pub fn hide_numbered(scene: &mut Scene) -> usize {
+    let before = scene.models.len();
+    scene.models.retain(|p| !is_numbered_flash(&p.model));
+    before - scene.models.len()
+}
+
 /// P354: a card's finish as [`Supercross::race_over`] hears it: the card, its seat if a player's,
 /// the event, its track in the league's list (−1 for none) and the profile's Hall of Fame.
 pub struct Finish<'a> {
@@ -135,6 +154,18 @@ mod tests {
         let (l, floor) = levels(SX01);
         let bits = [l.shortest, l.player_win, l.podium, floor].map(|x| x.0.to_bits());
         assert_eq!(bits, [0x4000_0000, 0x3e99_9999, 0x3e99_9999, 0x3c23_d70a]);
+    }
+
+    /// B148: MX vs. ATV's numbered flashes leave the drawn scene on any track; Unleashed's whole-name
+    /// `cameraflash` and other names that merely start with it stay.
+    #[test]
+    fn numbered_camera_flashes_are_hidden() {
+        let text = "[Model1]\nSLT=CameraFlash01\n[Model2]\nSLT=cameraflash\n[Model3]\nSLT=CameraFlash03\n\
+                    [Model4]\nSLT=Crowd01_SX04\n[Model5]\nSLT=cameraflashpole\n";
+        let mut scene = Scene::parse(text);
+        assert_eq!(hide_numbered(&mut scene), 2);
+        let left: Vec<&str> = scene.models.iter().map(|p| p.model.as_str()).collect();
+        assert_eq!(left, ["cameraflash", "Crowd01_SX04", "cameraflashpole"]);
     }
 
     /// Only an sx track's flashes come out of its scene, and a player's win sends them up.
