@@ -1,0 +1,13 @@
+strip corners (x, z): [[3078.5, 1710.8], [3950.9, 2946.7], [2651.1, 3919.2], [3921.6, 3098.1]]
+measured at the stored corners
+  TBP 15697 scale 0.010000 angle 30.0: soft (-0.00, -0.00) worst 0.00 | gpu (-0.00, -0.00) worst 0.00
+  TBP 14323 scale 0.000145 angle  0.0: soft (-0.00, -0.00) worst 0.00 | gpu (-0.00, -0.00) worst 0.00
+  TBP 15010 scale 0.030000 angle 30.0: soft (-0.00, -0.00) worst 0.00 | gpu (-0.00, -0.00) worst 0.00
+  TBP 15697 scale 0.000145 angle  0.0: soft (-0.00, -0.00) worst 0.00 | gpu (-0.00, -0.00) worst 0.00
+  TBP 14323 scale 0.010000 angle 45.0: soft (-0.00, -0.00) worst 0.00 | gpu (-0.00, -0.00) worst 0.00
+  TBP 15010 scale 0.000145 angle  0.0: soft (-0.00, -0.00) worst 0.00 | gpu (-0.00, -0.00) worst 0.00
+  TBP 15697 scale 0.030000 angle 45.0: soft (-0.00, -0.00) worst 0.00 | gpu (-0.00, -0.00) worst 0.00
+  TBP 14323 scale 0.010000 angle 30.0: soft (-0.00, -0.00) worst 0.00 | gpu (-0.00, -0.00) worst 0.00
+8 passes (14 other draws into the target left out); software path off at most 0.00 ft, GPU ground shader at most 0.00 ft
+soft: spread between passes at most 0.00 ft
+gpu: spread between passes at most 0.00 ft
