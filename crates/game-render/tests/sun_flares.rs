@@ -79,3 +79,22 @@ fn glamis_flare_draws_at_the_originals_strength() {
         assert!((v.tint[3] * 128.0 - 82.0).abs() < 0.01, "{:?}", v.tint);
     }
 }
+
+/// T62: San Diego's (sx04, the mod's toy) flare, with its keys padded by spaces and tabs and its lines
+/// ending in CR LF, reads flareAlpha 50 and flareScreenSize 200 and draws at 82 too. The original on
+/// PCSX2's software renderer matches that within 6 % in total on three poses. No disc needed.
+#[test]
+fn san_diego_flare_draws_at_the_originals_strength() {
+    let toy = "[SunFlares]\r\nNumberOfSunFlares=1\r\n\r\n[SunFlare1]\r\nTextureMap=SunFlare20.tga\r\nSaturation=T\r\n\
+        Position=-343.628357,857.192261,-81.793823\r\nTargetPosition=448.000000,90.000000,448.000000\r\n\r\n\
+        useToyFlareSettings \t= 1\r\nOcclusionSampleSize     \t= 26\r\nFlareRGBA               \t= 128.0, 128.0, 128.0, 0\r\n\
+        FlareAlpha              \t= 50\r\nFlareScreenSize         \t= 200\r\n";
+    let f = &sun_flare::flares(toy)[0];
+    assert_eq!((f.texture.as_str(), f.sample_size, f.alpha, f.screen_size), ("SunFlare20", 26.0, 50.0, 200.0));
+    let eye = game_render::mat::v3(0.0, 0.0, 0.0);
+    let cam = game_render::Camera { eye, at: f.light.scale(-1.0), fov: 85f32.to_radians(), near: 0.05, far: 4000.0, up: None };
+    let g = f.glow(&cam, 640, 480, 1.0, 0).unwrap();
+    for v in g.tris.iter().flatten() {
+        assert!((v.tint[3] * 128.0 - 82.0).abs() < 0.01, "{:?}", v.tint);
+    }
+}
