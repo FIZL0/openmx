@@ -63,6 +63,49 @@ def killed_leaves_nothing(env: dict, sig: int) -> bool:
         return not Path(f'/tmp/.X11-unix/X{n}').exists() and not sock.exists()
 
 
+def cost_counts_the_windows() -> None:
+    """T49: the GPU memory line counts every process under the command that holds GPU memory (a test binary's
+    shells), and the display's own servers apart. GPU memory itself is faked: no window here allocates any."""
+    if not Path('/proc').is_dir():
+        print('  skip GPU memory count: no /proc')
+        return
+    sys.path.insert(0, str(ROOT))
+    from ps2kit import platform_ as pf
+    held = {}
+    real = pf.gpu_mib
+    pf.gpu_mib = lambda pid, own=False: held.get(pid, 0.0)
+    shell = sp.Popen(['sh', '-c', 'sleep 30 & sleep 30 & wait'])
+    try:
+        deadline = time.monotonic() + 10
+        while len(pf.descendants(shell.pid)) < 2 and time.monotonic() < deadline:
+            time.sleep(0.05)
+        kids = pf.descendants(shell.pid)
+        if len(kids) != 2:
+            check(False, f'the GPU memory count finds the command\'s two processes (found {kids})')
+            return
+        server = sp.Popen(['sleep', '30'])
+        held.update({kids[0]: 100.0, kids[-1]: 25.0, server.pid: 40.0})
+
+        class Shown:
+            procs = [server]
+        cost = pf.DisplayCost(Shown())
+        cost.root = shell.pid
+        cost.sample()
+        held.pop(kids[-1])
+        cost.sample()
+        check(len(kids) == 2 and cost.peak_windows == 125 and cost.peak_clients == 2 and cost.peak_server == 40
+              and cost.peak_total == 165 and cost.samples == 2,
+              f'the GPU memory line keeps the peaks of the windows and the display apart (got {cost.line()})')
+        server.kill()
+        server.wait()
+    finally:
+        pf.gpu_mib = real
+        for k in pf.descendants(shell.pid):
+            os.kill(k, signal.SIGKILL)
+        shell.kill()
+        shell.wait()
+
+
 def main() -> int:
     r = kit(sys.executable, '-c', 'import sys; sys.exit(7)')
     check(r.returncode == 7, f'the command\'s exit code comes back (got {r.returncode}: {r.stderr.strip()[-200:]})')
@@ -97,9 +140,12 @@ def main() -> int:
               f'{r.stderr.strip()[-200:]!r})')
         check(not Path(f'/tmp/.X11-unix/X{disp[1:]}').exists() if disp.startswith(':') else False,
               'the private display ends with the command')
+        check('./kit display: GPU memory peak' in r.stderr and 'display up in' in r.stderr,
+              f'the run ends with its GPU memory line (got {r.stderr.strip()[-200:]!r})')
         for sig in (signal.SIGTERM, signal.SIGKILL):
             check(killed_leaves_nothing(env, sig), f'{sig.name} on ./kit display ends its weston and Xwayland too')
 
+    cost_counts_the_windows()
     print(f'{ok} ok, {fail} failed')
     return 1 if fail else 0
 

@@ -523,6 +523,106 @@ class PrivateDisplay:
         self.procs.clear()
 
 
+def gpu_mib(pid: int, own: bool = False) -> float:
+    """GPU memory a process holds, GTT plus VRAM, in MiB, from its DRM fdinfo; 0 where none can be read.
+
+    gtt_mib counts GTT alone, where a compositor leak shows; an APU's windows also take VRAM (T49). `own`
+    leaves out buffers shared with other processes (a compositor's view of its windows' frames), so a
+    compositor and its windows can be added up without counting those frames twice."""
+    seen: dict[str, int] = {}
+    try:
+        fds = list(Path(f'/proc/{pid}/fdinfo').iterdir())
+    except OSError:
+        return 0.0
+    for f in fds:
+        try:
+            text = f.read_text()
+        except OSError:
+            continue
+        client, kib = None, 0
+        for line in text.splitlines():
+            k, _, v = line.partition(':')
+            if k == 'drm-client-id':
+                client = v.strip()
+            elif k in ('drm-memory-gtt', 'drm-memory-vram') or (own and k in ('drm-shared-gtt', 'drm-shared-vram')):
+                try:
+                    kib += int(v.split()[0]) * (-1 if k.startswith('drm-shared') else 1)
+                except (ValueError, IndexError):
+                    pass
+        if client is not None:
+            seen[client] = kib
+    return sum(seen.values()) / 1024
+
+
+def descendants(root: int) -> list[int]:
+    """Every live process under `root` (not `root` itself), from /proc/*/stat's parent pids."""
+    kids: dict[int, list[int]] = {}
+    for d in Path('/proc').iterdir():
+        if not d.name.isdigit():
+            continue
+        try:
+            stat = (d / 'stat').read_text()
+            ppid = int(stat[stat.rindex(')') + 2:].split()[1])
+        except (OSError, ValueError, IndexError):
+            continue
+        kids.setdefault(ppid, []).append(int(d.name))
+    out, todo = [], list(kids.get(root, []))
+    while todo:
+        p = todo.pop()
+        out.append(p)
+        todo.extend(kids.get(p, []))
+    return out
+
+
+class DisplayCost:
+    """Samples, once a second, the GPU memory of a PrivateDisplay's weston + Xwayland and of the command run on
+    it (every process under it that holds GPU memory: the windows), and keeps the peaks. T49 asked what every
+    gate opening real GPU windows costs; `./kit display` prints `line()` on stderr when the command ends."""
+
+    def __init__(self, display: PrivateDisplay, every: float = 1.0, up: float = 0.0):
+        import threading
+        self.display, self.every, self.up = display, every, up
+        self.root: int | None = None
+        self.peak_server = self.peak_windows = self.peak_total = 0.0
+        self.peak_clients = self.samples = 0
+        self.started = time.monotonic()
+        self._stop = threading.Event()
+        self._thread = threading.Thread(target=self._run, daemon=True)
+
+    def start(self, root: int) -> None:
+        self.root = root
+        self._thread.start()
+
+    def sample(self) -> None:
+        server = sum(gpu_mib(p.pid, own=True) for p in self.display.procs if p.poll() is None)
+        held = [m for m in (gpu_mib(p) for p in descendants(self.root)) if m > 0] if self.root else []
+        windows = sum(held)
+        self.peak_server = max(self.peak_server, server)
+        self.peak_windows = max(self.peak_windows, windows)
+        self.peak_total = max(self.peak_total, server + windows)
+        self.peak_clients = max(self.peak_clients, len(held))
+        self.samples += 1
+
+    def _run(self) -> None:
+        while not self._stop.is_set():
+            try:
+                self.sample()
+            except Exception:  # never let the count break the gate
+                pass
+            self._stop.wait(self.every)
+
+    def stop(self) -> None:
+        self._stop.set()
+        if self._thread.is_alive():
+            self._thread.join(5)
+
+    def line(self) -> str:
+        return (f'./kit display: GPU memory peak {self.peak_total:.0f} MiB (weston + Xwayland '
+                f'{self.peak_server:.0f}, the command\'s windows {self.peak_windows:.0f} in at most '
+                f'{self.peak_clients} processes at once); display up in {self.up:.1f} s, command '
+                f'{time.monotonic() - self.started:.0f} s, {self.samples} samples')
+
+
 def with_env(base: dict, extra: dict) -> dict:
     """`base` with `extra` laid over it, where a None in `extra` removes that variable."""
     out = {**base, **{k: v for k, v in extra.items() if v is not None}}
@@ -556,15 +656,30 @@ def cmd_display(argv: list[str]) -> int:
 
     signal.signal(signal.SIGTERM, stop)
     shown = PrivateDisplay(size)
+    t0 = time.monotonic()
     with shown as env:
+        up = time.monotonic() - t0
         if not env:
             print(f'./kit display: no private display ({shown.why}); running with the display env it had',
                   file=sys.stderr)
+        cost = DisplayCost(shown, up=up) if env else None
         try:
-            return subprocess.run(argv, env=with_env(dict(os.environ), env)).returncode
+            p = subprocess.Popen(argv, env=with_env(dict(os.environ), env))
         except FileNotFoundError:
             print(f'./kit display: {argv[0]}: command not found', file=sys.stderr)
             return 127
+        if cost:
+            cost.start(p.pid)
+        try:  # as subprocess.run: a killed gate kills the command before the block ends the display
+            return p.wait()
+        except BaseException:
+            p.kill()
+            p.wait()
+            raise
+        finally:
+            if cost:
+                cost.stop()
+                print(cost.line(), file=sys.stderr)
 
 
 def main(argv: list[str]) -> int:
