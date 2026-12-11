@@ -1,0 +1,17 @@
+T47, 2026-12-10, release build of main 580674735, window in a private weston on the Radeon
+(weston --backend=headless --renderer=gl --shell=kiosk --socket=t47-wl --width=1600 --height=720;
+weston log: "GL renderer: AMD Radeon 8060S Graphics (radeonsi, strix_halo ...)", dmabuf support: modifiers)
+
+Direct ride: openmx --track free09 --render-scale 1 --trace-at 4462,4060,352 --seconds 15 --shot ... --shot-frame 300
+gpu: AMD Radeon 8060S Graphics (RADV STRIX_HALO) (Vulkan) into a Bgra8Unorm surface, Fifo
+render scale: 1
+window 1600x720 (screen 1600x720), drawing 1600x720 at scale 1, --aspect fill, a 16:9 display
+56-60 fps for 15 s, no "render scale: ... (auto)" line
+
+Settings path (settings.txt: track = free09, render_scale = 100, video = chosen):
+openmx "MX Unleashed (USA).iso" --screen pause-garage --seconds 25
+gpu: AMD Radeon 8060S Graphics (RADV STRIX_HALO) (Vulkan) into a Bgra8Unorm surface, Fifo
+render scale: 1
+video: chosen, Custom (draw farther, filtering 16, shadows all, shadow quality high, detail full, scale 100, limit off)
+window 1600x720 (screen 1600x720), drawing 1600x720 at scale 1, --aspect fill, a 16:9 display
+56-60 fps for 25 s, no "render scale: ... (auto)" line
