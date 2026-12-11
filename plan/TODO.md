@@ -147,6 +147,7 @@ replay hash is unchanged.
 - [ ] **T55** (follow-up, low) Run the check T49 (Run the check T45 skipped) skipped: Time compare of the full gate on a quiet machine (other slots' gates ran alongside; the per-test-binary times were compared instead). Check: Time compare of the full gate on a quiet machine (other slots' gates ran alongside; the per-test-binary times were compared instead) | files: ps2kit/cli.py, ps2kit/platform_.py, runner.toml, tests/test_kit_display.py | after: T49
 - [ ] **T56** (follow-up, low) Run the check R94 (MX vs) skipped: port shot with solid edges. Check: port shot with solid edges | files: journal/** | after: R94
 - [ ] **T57** (follow-up, low) Run the check T53 (make the test b89_the_device_stream_opens_again robust: it failed under load in T47's merge gate and passed alone) skipped: Rebuild the old test and show it fails under the same load run (the device error is not deterministic). Check: Rebuild the old test and show it fails under the same load run (the device error is not deterministic) | after: T53
+- [ ] **T58** (follow-up, low) Run the check T54 (Run the check R91 (MX vs) skipped) skipped: GS dump and plant brightness/speckle causes (open as R93, R94). Check: GS dump and plant brightness/speckle causes (open as R93, R94) | files: journal/** | after: T54
 
 
 ### Stretch
