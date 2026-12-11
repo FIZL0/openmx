@@ -523,10 +523,12 @@ class PrivateDisplay:
         self.procs.clear()
 
 
-def gpu_mib(pid: int) -> float:
+def gpu_mib(pid: int, own: bool = False) -> float:
     """GPU memory a process holds, GTT plus VRAM, in MiB, from its DRM fdinfo; 0 where none can be read.
 
-    gtt_mib counts GTT alone, where a compositor leak shows; an APU's windows also take VRAM (T49)."""
+    gtt_mib counts GTT alone, where a compositor leak shows; an APU's windows also take VRAM (T49). `own`
+    leaves out buffers shared with other processes (a compositor's view of its windows' frames), so a
+    compositor and its windows can be added up without counting those frames twice."""
     seen: dict[str, int] = {}
     try:
         fds = list(Path(f'/proc/{pid}/fdinfo').iterdir())
@@ -542,9 +544,9 @@ def gpu_mib(pid: int) -> float:
             k, _, v = line.partition(':')
             if k == 'drm-client-id':
                 client = v.strip()
-            elif k in ('drm-memory-gtt', 'drm-memory-vram'):
+            elif k in ('drm-memory-gtt', 'drm-memory-vram') or (own and k in ('drm-shared-gtt', 'drm-shared-vram')):
                 try:
-                    kib += int(v.split()[0])
+                    kib += int(v.split()[0]) * (-1 if k.startswith('drm-shared') else 1)
                 except (ValueError, IndexError):
                     pass
         if client is not None:
@@ -592,7 +594,7 @@ class DisplayCost:
         self._thread.start()
 
     def sample(self) -> None:
-        server = sum(gpu_mib(p.pid) for p in self.display.procs if p.poll() is None)
+        server = sum(gpu_mib(p.pid, own=True) for p in self.display.procs if p.poll() is None)
         held = [m for m in (gpu_mib(p) for p in descendants(self.root)) if m > 0] if self.root else []
         windows = sum(held)
         self.peak_server = max(self.peak_server, server)

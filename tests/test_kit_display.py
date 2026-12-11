@@ -73,13 +73,16 @@ def cost_counts_the_windows() -> None:
     from ps2kit import platform_ as pf
     held = {}
     real = pf.gpu_mib
-    pf.gpu_mib = lambda pid: held.get(pid, 0.0)
+    pf.gpu_mib = lambda pid, own=False: held.get(pid, 0.0)
     shell = sp.Popen(['sh', '-c', 'sleep 30 & sleep 30 & wait'])
     try:
         deadline = time.monotonic() + 10
         while len(pf.descendants(shell.pid)) < 2 and time.monotonic() < deadline:
             time.sleep(0.05)
         kids = pf.descendants(shell.pid)
+        if len(kids) != 2:
+            check(False, f'the GPU memory count finds the command\'s two processes (found {kids})')
+            return
         server = sp.Popen(['sleep', '30'])
         held.update({kids[0]: 100.0, kids[-1]: 25.0, server.pid: 40.0})
 
@@ -137,6 +140,8 @@ def main() -> int:
               f'{r.stderr.strip()[-200:]!r})')
         check(not Path(f'/tmp/.X11-unix/X{disp[1:]}').exists() if disp.startswith(':') else False,
               'the private display ends with the command')
+        check('./kit display: GPU memory peak' in r.stderr and 'display up in' in r.stderr,
+              f'the run ends with its GPU memory line (got {r.stderr.strip()[-200:]!r})')
         for sig in (signal.SIGTERM, signal.SIGKILL):
             check(killed_leaves_nothing(env, sig), f'{sig.name} on ./kit display ends its weston and Xwayland too')
 

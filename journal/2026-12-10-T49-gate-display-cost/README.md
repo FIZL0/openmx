@@ -5,7 +5,7 @@
 - The gate now runs every test on a private headless display.
 - T45 added that display but never measured its cost.
 - T49 measures it.
-- Result: keep the display gate. It peaks at about 4.4 GiB of GPU memory and costs no time you can see above load noise.
+- Result: keep the display gate. It peaks at about 4.3-4.4 GiB of GPU memory. Each window-opening test binary takes a few seconds longer, which is lost in the gate's load noise.
 
 ## What changed
 
@@ -31,6 +31,7 @@ Full gate, same day:
   - GPU memory peak: 4418 MiB.
     - weston + Xwayland: 345 MiB.
     - test windows: 4311 MiB, in at most 8 processes at once.
+    - This run counted weston's copies of the windows' frames twice (see "Counted twice" below). The true peak is between 4311 and 4418 MiB.
   - Display up in 0.1 s.
 - Plain, `cargo test --no-fail-fast`, run right after (warm build).
   - Passed: 498 ok.
@@ -64,6 +65,14 @@ Idle display, `./kit display true`:
 - weston + Xwayland alone hold 40 MiB.
 - Display up in 0.2 s.
 
+Counted twice, fixed after the spec review:
+
+- weston and Xwayland hold the frames they get from each window as shared buffers (`drm-shared-vram` in their fdinfo, 34 MiB with one window).
+- The first version added those to the server's total and also to the window's, so they were counted twice.
+- Now the server's part leaves shared buffers out.
+- `original_mode` through the display, again: peak 631 MiB (weston + Xwayland 71, window 560), down from 139 MiB for the servers.
+- Self-test: 12 ok, 0 failed. New checks: a real run prints the line, and the count fails cleanly if it cannot find the processes.
+
 Tried and dropped:
 
 - Timing with `/usr/bin/time`. It is not installed. Used bash `time` instead.
@@ -71,13 +80,22 @@ Tried and dropped:
 ## Verdict
 
 - Keep the display gate.
-- Time: no cost shows above load noise. Expect a few seconds per test binary that opens windows.
-- Memory: about 4.4 GiB peak per gate.
+- Time: the tests that open windows are slower, but they are a small part of the gate.
+  - `original_mode` alone: 1.6 s plain, 4.5 s through the display, about 3x. A GPU window costs about 2-3 s to open and draw.
+  - Window-opening binaries added about 5-15 s in the full gate, out of about 50 min.
+  - The whole gate's time moved much more with the other slots' load (10 min) than with the display. This run order cannot show a cost smaller than that.
+- Memory: about 4.3-4.4 GiB peak per gate.
   - All of it ends when the gate ends. Weston and Xwayland exit, and the self-test checks their sockets are gone.
   - Three slots peaking together would be about 13 GiB. That is about a tenth of RAM.
 - The memory cannot pile up the way the desktop compositor's leak did (K16). It all sits in processes that end.
 
+- The spec review asked why the sampler stays in `./kit display` for good. I kept it on purpose:
+  - It is how the cost was measured, and now each gate log shows its own cost, so a rise gets seen.
+  - Swapping `subprocess.run` for `Popen` was needed to get the command's pid. The kill path is the same as `subprocess.run`'s, and the SIGTERM and SIGKILL self-tests still pass.
+
 ## Not verified
+
+- A full gate with the fixed counter. The 4418 MiB run was before the fix. `done`'s gate runs it next, and its log ends with the new line.
 
 - A like-for-like time compare on a quiet machine.
   - Other slots ran their gates at the same time.
