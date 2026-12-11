@@ -14,7 +14,7 @@ Result: the plant draw builds its alpha test word itself, every frame, for each 
 - 0x5800d means:
   - ATE 1 (alpha test on).
   - ATST 6 (greater).
-  - AFAIL 0 (keep the texel).
+  - AFAIL 0 (KEEP: a failing texel writes nothing, so it is cut away).
   - DATE 0.
   - DATM 1.
   - ZTE 1.
