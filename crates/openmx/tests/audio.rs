@@ -3191,11 +3191,36 @@ fn b89_the_device_stream_opens_again() {
         Err(e) => return println!("skipped: no sound device: {e}"),
     };
     let mut kept = audio::KeptOpen::new(first);
-    assert!(b89_mix_moves_on(&mixer, 10), "the device pulls the mix");
+    assert!(b89_mix_moves_on_kept(&mixer, &mut kept, &open, 10), "the device pulls the mix");
     kept.sound.as_ref().unwrap().fail();
-    assert!(kept.tend(false, open), "a failed stream is opened again");
+    assert!(kept.tend(false, &open), "a failed stream is opened again");
     assert!(!kept.sound.as_ref().unwrap().broken());
-    assert!(b89_mix_moves_on(&mixer, 10), "the new stream pulls the mix");
+    assert!(b89_mix_moves_on_kept(&mixer, &mut kept, &open, 10), "the new stream pulls the mix");
+}
+
+/// T53: [`b89_mix_moves_on`] with the stream looked after as the shell's keeping thread does, a
+/// wake each 50 ms. The device is shared with the desktop and the other test processes, and under
+/// load it can fail a stream by itself (`alsa::poll()` returned POLLERR); the shell opens that one
+/// again, and so does the test, rather than waiting on a dead stream.
+#[cfg(target_os = "linux")]
+fn b89_mix_moves_on_kept<S: audio::Opened>(
+    mixer: &std::sync::Mutex<Mixer>,
+    kept: &mut audio::KeptOpen<S>,
+    open: &impl Fn() -> Result<S, String>,
+    secs: u64,
+) -> bool {
+    let from = b89_rendered(mixer);
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(secs);
+    while std::time::Instant::now() < deadline {
+        if b89_rendered(mixer) > from + audio::RATE as u64 / 10 {
+            return true;
+        }
+        std::thread::park_timeout(std::time::Duration::from_millis(50));
+        if kept.tend(false, open) {
+            println!("the device failed the stream by itself; opened again");
+        }
+    }
+    false
 }
 
 /// Two short songs, `b89s:one` and `b89s:two`, a tenth of a second of hum each.
