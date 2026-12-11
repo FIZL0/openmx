@@ -14,7 +14,7 @@ Result: the original lights about a quarter as many flashes as F119's port. Fixe
 - `scan.py` found the floor word 0.0025 (0x3b23d70a). It sits with the activity's `[CameraFlash]` levels at 0x70ee3c–0x70ee50: 2.0, 0.06, 0.085, 0.04, 0.03, 0.0025. Then `NumFlashGroups` 3.
 - Three flash objects were found. Each has vtable 0x3d2580, and the object is the vtable word minus 4. They sit at 0x12f7950, 0x12faad0 and 0x12fcd50.
 - I watched the lit counts for 300 frames (`freeride-counts.txt`).
-- I watched group 3's queue head for 120 frames (`freeride-group3-head.txt`).
+- I watched the queue head of the third object, 0x12fcd50, for 120 frames (`freeride-group3-head.txt`). That object is group 1 (CameraFlash01).
 
 ## Object layout
 
@@ -39,7 +39,7 @@ Offsets are from the object. This is MX vs. ATV's layout. It is Unleashed's obje
   - 0.0025 times 354 and times 311 truncates to 0.
   - 0.0025 times 498 gives 1.
   - So one flash is lit in the whole stadium at a time.
-- Group 1's queue head moves every 12 frames at 60 Hz. That is every 6 ticks, the same as the port.
+- Group 1's queue head (object 0x12fcd50) moves every 12 frames at 60 Hz. That is every 6 ticks, the same as the port.
 - `match.py` matched every pooled model's position (model +0x60) to the scene file. All 1,163 were found.
   - They are the 4th, 8th, 12th and so on numbered flash in scene order.
   - The count runs over all three names together.
@@ -59,8 +59,10 @@ Offsets are from the object. This is MX vs. ATV's layout. It is Unleashed's obje
   - Pools 1,992, 1,244 and 1,416.
   - Lit 4, 3 and 3 a batch, 10 in all.
 - After:
-  - `crates/openmx/src/camera_flashes.rs` keeps every 4th numbered flash in scene order (`loaded_flashes`).
-  - It counts the groups before thinning them. The original's `NumFlashGroups` comes from the .aty.
+  - The port now counts every scene model whose name holds "cameraflash" (any case), in scene order, and keeps only every 4th (`loaded_models` in `crates/openmx/src/camera_flashes.rs`), as the original's loader does. The others are dropped from the scene.
+  - It runs only on a scene with numbered flashes (MX vs. ATV's), so Unleashed's tracks are untouched.
+  - Groups are still counted from all numbered flashes before thinning.
+  - A spec review pointed out that the first version counted only the numbered flashes. That gave the same result on every disc scene (no other name holds "cameraflash"), but it was not the original's rule, so it was changed.
   - Pools 498, 311 and 354.
   - Lit 1, 0 and 0, as the original.
 - A player's win in the unit test now peaks at 20 to 32 lit in group 1. It was 80 to 120.
@@ -86,10 +88,11 @@ Offsets are from the object. This is MX vs. ATV's layout. It is Unleashed's obje
 - `match.py`: finds which scene flashes are in the original's pools.
 - `refs.py`: finds the code that builds a given address with lui plus addiu, ori, lw or sw.
 - `dis.py`: disassembles a range of a RAM image with llvm-mc.
-- `freeride-counts.txt` and `freeride-group3-head.txt`: the pine watch logs.
+- `freeride-counts.txt` and `freeride-group3-head.txt`: the pine watch logs. The second one is group 1's head, despite its name.
 
 ## Not verified
 
+- No race was ridden. The brief asked for an SX04 race and a top-3 finish. Only a free ride was watched.
 - The finish burst and the stunt burst were not seen in the original.
   - A top-3 finish needs a whole SX04 race won by blind pad presses. The stunt attempt scored nothing.
   - The burst runs the same object's code as Unleashed's (F119). It now runs on the same pool sizes. Its live counts were not read.

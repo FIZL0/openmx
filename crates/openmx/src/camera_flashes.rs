@@ -96,14 +96,23 @@ pub fn is_numbered_flash(model: &str) -> bool {
     name.strip_prefix(camera_flash::MODEL).is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
 }
 
-/// F119a: of a scene's numbered flashes, in scene order, the ones MX vs. ATV's scene loader loads:
-/// every fourth (the 4th, the 8th …). The loader counts each model whose name holds `cameraflash`
-/// (any case) on a counter it zeroes as it starts a scene, and loads one only when the count is a
-/// multiple of 4; the rest never exist. On SX04 that leaves 1,163 of 4,652: groups of 498, 311 and
-/// 354, which at its floor light 1, 0 and 0 a batch (read in PCSX2, F119a's journal). The disc's
-/// scenes hold no other name with `cameraflash` in it, so counting the numbered ones is the same count.
-fn loaded_flashes(flashes: Vec<Placement>) -> Vec<Placement> {
-    flashes.into_iter().skip(3).step_by(4).collect()
+/// F119a: an MX vs. ATV scene's models as its scene loader loads them. The loader counts each model
+/// whose name holds `cameraflash` (any case), in scene order, on a counter it zeroes as it starts a
+/// scene, and loads one only when the count is a multiple of 4 (the 4th, the 8th …); the rest never
+/// exist. Other models all load. On SX04 that leaves 1,163 of its 4,652 numbered flashes: groups of
+/// 498, 311 and 354, which at its floor light 1, 0 and 0 a batch (read in PCSX2, F119a's journal).
+fn loaded_models(models: Vec<Placement>) -> Vec<Placement> {
+    let mut seen = 0;
+    models
+        .into_iter()
+        .filter(|p| {
+            if !p.model.to_ascii_lowercase().contains(camera_flash::MODEL) {
+                return true;
+            }
+            seen += 1;
+            seen % 4 == 0
+        })
+        .collect()
 }
 
 /// F119: MX vs. ATV's `[CameraFlash]` words off a track's `.toy` (its first such section), read as
@@ -153,7 +162,7 @@ impl GroupLevels {
 /// The mods made from the disc do not carry the `.aty`: the groups are counted off the scene's
 /// highest flash number instead. On the disc every track with numbered flashes has `NumFlashGroups =
 /// 3` and flashes numbered 01 to 03 (F119's journal), so the two agree. F119a: the original's scene
-/// loader loads only every fourth flash ([`loaded_flashes`]), so the pools are a quarter of the
+/// loader loads only every fourth flash ([`loaded_models`]), so the pools are a quarter of the
 /// scene's and SX04 stands 1 flash lit at a time at its floor. The original's picks draw on
 /// its own `rand()`, seeded from the clock; the port keeps a generator of its own here, outside the
 /// simulation.
@@ -169,15 +178,12 @@ impl FlashGroups {
     /// white glow added over the stands (SX04 places 4,652 of them), and the original shows none
     /// standing there (T51's SX04 shots): drawn all at once they whitened its crowd.
     pub fn take(scene: &mut Scene, toy: &str) -> Option<FlashGroups> {
-        let (taken, kept): (Vec<Placement>, Vec<Placement>) = std::mem::take(&mut scene.models).into_iter().partition(|p| is_numbered_flash(&p.model));
-        scene.models = kept;
-        if taken.is_empty() {
-            return None;
-        }
         let number = |p: &Placement| p.model[camera_flash::MODEL.len()..].parse::<u32>().unwrap_or(0);
         // The groups are the original's `NumFlashGroups`, which no thinning changes.
-        let count = taken.iter().map(number).max().unwrap_or(0);
-        let taken = loaded_flashes(taken);
+        let count = scene.models.iter().filter(|p| is_numbered_flash(&p.model)).map(number).max()?;
+        scene.models = loaded_models(std::mem::take(&mut scene.models));
+        let (taken, kept): (Vec<Placement>, Vec<Placement>) = std::mem::take(&mut scene.models).into_iter().partition(|p| is_numbered_flash(&p.model));
+        scene.models = kept;
         let levels = GroupLevels::read(toy);
         let groups = (1..=count)
             .map(|k| {
@@ -301,21 +307,23 @@ mod tests {
     }
 
     /// B148: MX vs. ATV's numbered flashes leave the drawn scene on any track; Unleashed's whole-name
-    /// `cameraflash` and other names that merely start with it stay. F119a: of the eight numbered
-    /// ones only the 4th and the 8th load, one of group 1 and one of group 3.
+    /// `cameraflash` and other names that merely start with it stay. F119a: in an MX vs. ATV scene
+    /// only every fourth model whose name holds `cameraflash` loads (the 4th, 8th and 12th here),
+    /// numbered or not; the rest are dropped.
     #[test]
     fn numbered_camera_flashes_are_hidden() {
         let text = "[Model1]\nSLT=CameraFlash03\n[Model2]\nSLT=cameraflash\n[Model3]\nSLT=CameraFlash03\n\
                     [Model4]\nSLT=CameraFlash01\n[Model5]\nSLT=CameraFlash01\n\
                     [Model6]\nSLT=Crowd01_SX04\n[Model7]\nSLT=cameraflashpole\n\
-                    [Model8]\nSLT=CameraFlash01\n[Model9]\nSLT=CameraFlash01\n[Model10]\nSLT=CameraFlash01\n[Model11]\nSLT=CameraFlash03\n";
+                    [Model8]\nSLT=CameraFlash01\n[Model9]\nSLT=CameraFlash03\n[Model10]\nSLT=CameraFlash01\n\
+                    [Model11]\nSLT=CameraFlash01\n[Model12]\nSLT=CAMERAFLASH01\n[Model13]\nSLT=cameraflash\n";
         let mut scene = Scene::parse(text);
         let groups = FlashGroups::take(&mut scene, "").unwrap();
         assert_eq!((groups.len(), groups.groups()), (2, 3));
         let loaded: Vec<&str> = groups.groups.iter().flat_map(|g| g.1.iter().map(|p| p.model.as_str())).collect();
         assert_eq!(loaded, ["CameraFlash01", "CameraFlash03"]);
         let left: Vec<&str> = scene.models.iter().map(|p| p.model.as_str()).collect();
-        assert_eq!(left, ["cameraflash", "Crowd01_SX04", "cameraflashpole"]);
+        assert_eq!(left, ["Crowd01_SX04", "cameraflash"]);
         // F119: a group no model matched has no object, as the original's lights nothing.
         let sizes: Vec<bool> = groups.objects().map(|o| o.is_some()).collect();
         assert_eq!(sizes, [true, false, true]);
