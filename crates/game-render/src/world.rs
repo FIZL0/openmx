@@ -186,9 +186,30 @@ pub fn vertex_light(shading: Shading, light: &Lighting, normal: V3, color: [u8; 
             Shading::Diffuse => (light.ambient[c] + light.sun_color[c] * lambert) * paint,
             Shading::Prelit => paint,
             Shading::Constant(rgba) => rgba[c] / 128.0,
+            Shading::Plant { ambient, diffuse } => {
+                plant_light(light.ambient, ambient, diffuse, plant_lambert(light.sun, normal))[c] * paint
+            }
         };
     }
     lit
+}
+
+/// How much an MX vs. ATV plant's normal faces the sun (B149): the original's strip light drops
+/// the sun's height and makes its direction unit again, so a plant takes the sun by the way it
+/// faces across the ground alone. 0 behind, and 0 under a sun straight overhead.
+pub fn plant_lambert(sun: V3, normal: V3) -> f32 {
+    let flat = v3(sun.x, 0.0, sun.z);
+    if flat.len() < 1e-6 {
+        return 0.0;
+    }
+    (-normal.dot(flat.norm())).max(0.0)
+}
+
+/// An MX vs. ATV plant's light before its vertex colour (B149, read in R93): the ambient light's
+/// colour times the scene's `EcoAmbientScale`, plus the same colour times `EcoDiffuseScale` and
+/// `lambert`, each colour clamped at 1. The sun's own colour takes no part.
+pub fn plant_light(ambient: [f32; 3], ambient_scale: [f32; 3], diffuse_scale: [f32; 3], lambert: f32) -> [f32; 3] {
+    std::array::from_fn(|c| (ambient[c] * ambient_scale[c] + ambient[c] * diffuse_scale[c] * lambert).clamp(0.0, 1.0))
 }
 
 /// The member `file` names, from the first archive that has it by its whole name, and failing that
@@ -1409,6 +1430,42 @@ mod tests {
             let px = &frame.color[(2 * 4 + 2) * 3..(2 * 4 + 2) * 3 + 3];
             assert_eq!(px, &[want; 3], "{shading:?}");
         }
+    }
+
+    /// B149: Glamis' (Nat03) plants under the original's light, at lambert 0, 0.5 and 1 (R93's
+    /// table): the ambient's colour 137,141,170 for both terms, clamped at 1, the sun's own colour
+    /// 212,179,122 taking no part. The sun is high, and a plant takes it by its horizontal
+    /// direction alone, so a normal facing straight against that is at lambert 1. Diffuse, the way
+    /// every port plant was lit before, gave 0.95,0.90,0.91 and 1.37,1.25,1.15 there.
+    #[test]
+    fn a_glamis_plant_takes_the_ambient_colour_twice_and_no_more_than_one() {
+        let nat03 = Lighting {
+            sun: v3(0.6, -0.8, 0.0),
+            sun_color: [212.0 / 255.0, 179.0 / 255.0, 122.0 / 255.0],
+            ambient: [137.0 / 255.0, 141.0 / 255.0, 170.0 / 255.0],
+            ..light()
+        };
+        let plant = Shading::Plant { ambient: [1.0; 3], diffuse: [1.0; 3] };
+        let paint = [128, 128, 128, 128];
+        // Facing away across the ground, at 60 degrees, and against it.
+        let (s, c) = (60f32.to_radians().sin(), 60f32.to_radians().cos());
+        for (normal, want) in [
+            (v3(1.0, 0.0, 0.0), [0.537, 0.553, 0.667]),
+            (v3(-c, 0.0, s), [0.806, 0.829, 1.0]),
+            (v3(-1.0, 0.0, 0.0), [1.0, 1.0, 1.0]),
+        ] {
+            let got = vertex_light(plant, &nat03, normal, paint);
+            for k in 0..3 {
+                assert!((got[k] - want[k]).abs() < 0.002, "normal {normal:?}: {got:?}, want {want:?}");
+            }
+        }
+        // The vertex colour multiplies after the clamp: half paint halves the clamped light.
+        let half = vertex_light(plant, &nat03, v3(-1.0, 0.0, 0.0), [64, 64, 64, 128]);
+        assert_eq!(half, [0.5; 3]);
+        // The scene's scales weigh each term.
+        let scaled = Shading::Plant { ambient: [0.5; 3], diffuse: [0.0; 3] };
+        let got = vertex_light(scaled, &nat03, v3(-1.0, 0.0, 0.0), paint);
+        assert!((got[0] - 0.5 * 137.0 / 255.0).abs() < 1e-5, "{got:?}");
     }
 
     #[test]

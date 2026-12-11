@@ -175,6 +175,22 @@ pub fn mip_keep(s: &Surface) -> u8 {
     }
 }
 
+/// B150: whether a material's texture is read at its full size alone, never a smaller level, as the
+/// GS reads one whose `.psm` names no levels (no `MipMap_1`, [`crate::scene::TextureLod`]): a blended
+/// cut-out (MX vs. ATV's `nat03eco.psm`, Glamis' bushes, under the original foliage). Its smaller
+/// levels' alpha, averaged with the clear texels about each leaf, fell under the test, so a bush's
+/// leaf edges broke up and a far bush drew nothing where the original's stay. Opaque and plain
+/// cut-out materials still read their levels: their edges do not hang on averaged alpha. Nor does a
+/// cut-out that keeps its coverage (our Crisp foliage, `eco::cut_out`): its levels are made to keep
+/// it, and it reads two of them dithered so a nearing bush sharpens without a step (V58, V85).
+pub fn full_size_only(s: &Surface) -> bool {
+    let blended = s.blend && !s.additive && (s.cutoff > 0 || s.depth_cutoff > 0);
+    !s.lod.reads_levels() && !s.keep_coverage && blended
+}
+
+/// [`super::MaterialUniform::lod`]'s bit for [`full_size_only`].
+pub const FULL_SIZE: u32 = 1 << 10;
+
 pub(super) fn upload_texture(device: &wgpu::Device, queue: &wgpu::Queue, t: &Texture) -> wgpu::TextureView {
     upload_texture_keeping(device, queue, t, 0)
 }

@@ -76,6 +76,7 @@ struct Material {
   coverage: u32,
   below: f32,
   lod: vec4f,
+  diffuse: vec4f,
 }
 @group(1) @binding(0) var<uniform> material: Material;
 @group(1) @binding(1) var tex: texture_2d<f32>;
@@ -143,6 +144,15 @@ fn node_matrix(i: u32) -> mat4x4f {
   } else if (material.shading == 2u) {
     lit = material.constant.rgb / 128.0;
     sun = vec3f(0.0);
+  } else if (material.shading == 3u) {
+    // An MX vs. ATV plant (B149, `world::plant_light`): the ambient's colour twice, scaled by the
+    // scene's Eco scales, the second by the sun's horizontal lambert, clamped at 1 before the paint.
+    // The sun's share our shadows take away is what the second term adds.
+    let flat = vec3f(view.sun.x, 0.0, view.sun.z);
+    let k = select(0.0, max(-dot(normal, normalize(flat)), 0.0), length(flat) > 1e-6);
+    let base = min(view.ambient.rgb * material.constant.rgb, vec3f(1.0));
+    lit = min(view.ambient.rgb * material.constant.rgb + view.ambient.rgb * material.diffuse.rgb * k, vec3f(1.0)) * paint;
+    sun = lit - base * paint;
   }
   var o: Out;
   o.at = world;
@@ -199,6 +209,8 @@ fn node_matrix(i: u32) -> mat4x4f {
     level = max(level - f32((flags >> 2u) & 15u) + f32((flags >> 6u) & 15u), 0.0);
     let grow = exp2(max(level - screen, 0.0));
     t = textureSampleGrad(tex, samp, i.uv, gx * grow, gy * grow) * 255.0;
+  } else if ((u32(material.lod.w) & 1024u) != 0u) {
+    t = full_size_read(i.uv) * 255.0;
   } else {
     t = textureSample(tex, samp, i.uv) * 255.0;
   }
@@ -228,8 +240,24 @@ fn node_matrix(i: u32) -> mat4x4f {
 }
 
 // Drawn into a shadow map (V108): depth only, from the texels that are drawn.
+// B150 (`full_size_only`): a texture the original reads at its full size alone is read no smaller
+// than the uploaded level that is the disc's full size (a phone's cap leaves the largest levels
+// out, a replacement is larger), and sharper where the screen needs it.
+fn full_size_read(uv: vec2f) -> vec4f {
+  let whole = u32(material.lod.w);
+  let top = max(f32((whole >> 6u) & 15u) - f32((whole >> 2u) & 15u), 0.0);
+  let size = vec2f(textureDimensions(tex, 0));
+  let gx = dpdx(uv * size);
+  let gy = dpdy(uv * size);
+  let screen = 0.5 * log2(max(max(dot(gx, gx), dot(gy, gy)), 1e-8));
+  return textureSampleLevel(tex, samp, uv, clamp(screen, 0.0, top));
+}
+
 @fragment fn fs_shadow(i: Out) {
-  let a = textureSample(tex, samp, i.uv).a * 255.0;
+  var a = textureSample(tex, samp, i.uv).a * 255.0;
+  if ((u32(material.lod.w) & 1024u) != 0u) {
+    a = full_size_read(i.uv).a * 255.0;
+  }
   if (a < material.cutoff || a >= material.below || (i.cover < 1.0 && !covers(i.clip.xy, i.cover))) {
     discard;
   }

@@ -111,6 +111,10 @@ pub struct Scene {
     pub eco_distance_2d: f32,
     pub eco_distance_3d: f32,
     pub shrubbery_limit: f32,
+    /// `[Environment]`'s `EcoAmbientScale` and `EcoDiffuseScale`, which only MX vs. ATV's (and
+    /// Untamed's) scenes name: their plants take [`Shading::Plant`] with these scales (B149). `None`
+    /// where the scene names neither, and its plants are lit as any model.
+    pub eco_scale: Option<[[f32; 3]; 2]>,
     /// The ecosystem itself once a shell has loaded it ([`crate::eco::Grove::load`]): both
     /// renderers draw it with the props.
     pub ecosystem: Option<crate::eco::Grove>,
@@ -207,6 +211,15 @@ impl Scene {
             eco_distance_2d: env_number("EcoDistance2D").unwrap_or(crate::eco::DISTANCE_2D),
             eco_distance_3d: env_number("EcoDistance3D").unwrap_or(crate::eco::DISTANCE_3D),
             shrubbery_limit: env_number("ShrubberyDistLimit").unwrap_or(crate::eco::SHRUBBERY_LIMIT),
+            eco_scale: {
+                let scale = |key: &str| {
+                    env.and_then(|s| s.numbers(key)).filter(|n| n.len() >= 3).map(|n| [n[0], n[1], n[2]])
+                };
+                match (scale("EcoAmbientScale"), scale("EcoDiffuseScale")) {
+                    (None, None) => None,
+                    (a, d) => Some([a.unwrap_or([1.0; 3]), d.unwrap_or([1.0; 3])]),
+                }
+            },
             ecosystem: None,
         }
     }
@@ -348,6 +361,11 @@ pub enum Shading {
     Prelit,
     /// `Vu1StripConstantColor*`: one colour, `ShaderRGBA`, over the whole mesh.
     Constant([f32; 4]),
+    /// An MX vs. ATV plant (B149): its light is the ambient's colour twice, once scaled by
+    /// `ambient` and once by `diffuse` and the sun's horizontal lambert, each colour clamped at 1,
+    /// times the vertex colour ([`crate::world::plant_light`]). The scales are the scene's
+    /// `EcoAmbientScale` and `EcoDiffuseScale` ([`Scene::eco_scale`]).
+    Plant { ambient: [f32; 3], diffuse: [f32; 3] },
 }
 
 impl Material {
