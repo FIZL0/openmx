@@ -9,14 +9,15 @@ Result: done. Today's port shots match today's original on SX04 at the 14 ft det
   - ORIG is `sx04-2026-12-11`, today's original from T60.
   - Mods are `~/repos/openmx-mods/out/mods`, the 10-29 import.
 - All 11 poses shot on the first try on both renderers.
-- The shots stay in the session scratchpad. They are not in git.
+- The shots (and their pairs and logs) are kept in `~/repos/openmx-mods/out/accuracy/sx04-port-2026-12-11/gpu` and `/sw`. They are not in git (`out/` is ignored).
+- They were written at 12:53 today by the binary built here, and `compare.sh` was given those folders, so no old shot was scored.
 - Ran T51's `compare.sh` against today's original.
 
 ## Why reshoot
 
 Since T51's shots on 12-10, these commits changed what the port draws:
 
-- B147 changed the GPU ground shader (paint pass turn).
+- B147 changed the GPU ground shader. It turns each paint layer by the curve table's entry; the detail map is not a paint layer, so its scores were not expected to move, and they did not.
 - B148, B149, B150, B153, B155, F118 and F119 changed crowd, plant and light drawing.
 
 ## GPU renderer
@@ -56,7 +57,8 @@ Since T51's shots on 12-10, these commits changed what the port draws:
 
 ## Reading
 
-- The detail map correlations equal T60's to 3 places. T60 used T51's port shots. Unchanged.
+- The detail map correlations equal T60's to 3 places on GPU (T60: centre-n 0.749, centre-s 0.924, ridge 0.868, start 0.800, live 0.872, the same as here) and on software (T60: centre-s 0.826, ridge 0.802, live 0.822). T60 used T51's port shots. Unchanged.
+- The ground patches hold no crowd, plants or lights, which is why the whole-picture RMSE moved and the patch scores did not.
 - Whole-picture RMSE on GPU dropped against T60. Examples: centre-e 0.064 to 0.041, centre-s 0.073 to 0.065, lm-thqsxgate 0.094 to 0.078. The cause is the crowd, plant and light fixes, not the ground.
 - Software crowd in the stands is no longer blown-out white. B148 fixed it.
 - The big screen above the stands is still blank white in the port, on both renderers. This is R95, still open.
