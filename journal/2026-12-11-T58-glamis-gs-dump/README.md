@@ -47,7 +47,10 @@ The plant draw: TBP 0x3aa2, PSMT8 512x256, nat03eco palette, 2109 vertices, scre
   - This contradicts R97. R97 read the default material as test OFF and filed B153 to turn it off.
   - The original tests alpha against 64 of 128, which is half.
   - The port reads the `.psm`'s `alphaReferenceValue` 120. Its cutoff is 242 of 255 (`crates/game-render/src/world.rs`, `Surface::of`: greater gives 2r+2).
-  - AREF 64 on that scale is a cutoff of 130. So the port drops leaf texels with GS alpha 65 to 120 that the original draws. That is the speckle.
+  - AREF 64 on that scale is a cutoff of 130. So the port drops leaf texels with GS alpha 65 to 120 that the original draws. That is the main part of the speckle.
+  - Port shot to check it: `hill-bushes-ref120-ref64-3x.jpg`. Left: the original (software renderer, `~/repos/openmx-mods/out/accuracy/nat03-r92-sw/centre-e.original.png`). Middle: the port as it is (reference 120). Right: the port with a scratch `nat03eco.psm` set to `alphaReferenceValue = 64`. Same 3x crop as R97 (200x130+260+180).
+  - Right: the bushes are filled olive blobs like the original's. Middle: holed, stippled leaves. A little stipple stays at the outer edge on the right.
+  - Recipe: copy `~/repos/openmx-mods/out/mods/tracks/mxvatv_nat03` into `target/t58/m64/tracks/`, change the line, then `./kit display target/release/openmx --mods target/t58/m64 --track mxvatv_nat03 --headless --no-sound --frames 2 --size 640x480 --overlay none --graphics original --renderer gpu --foliage original --shot out.png --shot-pose 2880,459.7345,2880,-90,-8,85`.
   - Where the 64 comes from, and not the `.psm`'s 120, is not traced in the ELF.
 - c) Plant vertex light. Vertex colour runs 0 to 128, where 128 is 1.0.
   - Minimum is 68,70,85. That is Nat03 ambient 137,141,170 times 0.5, so ambient at the 1.0 scale.
@@ -70,6 +73,8 @@ The plant draw: TBP 0x3aa2, PSMT8 512x256, nat03eco palette, 2109 vertices, scre
 
 - One frame and one pose only: the hill, not centre-e.
 - The code that picks AREF 64 is not found.
-- Whether every plant species and pose uses the same TEST. Only one plant texture page drew in this frame.
-- No port shot with cutoff 130, and none with the clamp lifted. T58 changes only `journal/**`.
+- Whether every plant species and pose uses the same TEST. One plant draw setting (nat03eco's palette) drew in this frame. The other draws on page 0x3aa2 with AREF 0 have another palette and sit in the rider's box (289,196 to 354,286), so they are the rider and bike, not plants.
+- That the `.backup` state is Glamis rests on `dump-frame.png` (Glamis' hill and Bell billboard) and the nat03eco palette upload.
+- Cutoff 130 was shot only through a scratch `.psm`, not a code fix, and against R97's "test off" picture by eye only (both look filled). No shot with the light clamp lifted. T58 changes only `journal/**`.
+- The stipple left at the outer leaf edge with reference 64 is not traced (plant fade dither or filtering are leads).
 - Whether the original clamps vertex colour at 255. The maximum seen is 171.
