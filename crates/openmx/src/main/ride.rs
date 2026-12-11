@@ -329,6 +329,11 @@ async fn ride(mut args: Args, shell: Option<&mut Shell>) -> Result<Leave, String
     let mut names: Vec<String> = look.models.iter().map(|p| p.model.clone()).collect();
     names.sort();
     names.dedup();
+    // An MX vs. ATV map's props and plants start from its own default material (B153): a `.psm`
+    // with no `alphaTestOnOff` draws every texel. Back to MX Unleashed's once they are loaded.
+    if mxvatv_map {
+        assets.set_material_game(game_render::scene::MaterialGame::MxvAtv);
+    }
     for name in &names {
         assets.load_placed(&archives, name);
     }
@@ -343,6 +348,7 @@ async fn ride(mut args: Args, shell: Option<&mut Shell>) -> Result<Leave, String
         Ok(grove) => look.ecosystem = grove,
         Err(e) => println!("ecosystem: {e}"),
     }
+    assets.set_material_game(game_render::scene::MaterialGame::MxUnleashed);
     if let Some(grove) = &mut look.ecosystem {
         grove.lod = args.plants.unwrap_or_default();
         println!("plants: {}", grove.lod.word());

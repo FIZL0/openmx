@@ -264,6 +264,9 @@ pub struct Assets {
     /// on (B104): a replacement's levels are counted from it, as the original counts them
     /// ([`Assets::upscaled`]).
     disc_sides: HashMap<usize, usize>,
+    /// Whose default material the map's `.psm` files start from (B153, [`Assets::set_material_game`]).
+    /// The ride's own models ([`Assets::own`]) are MX Unleashed's whatever it is.
+    material_game: crate::scene::MaterialGame,
 }
 
 /// The larger side of `t`, at least 1.
@@ -311,6 +314,12 @@ impl Assets {
     /// the materials and textures loaded meanwhile are remembered apart from the map's props'.
     pub fn own(&mut self, map: usize) {
         self.map = map;
+    }
+
+    /// Read the map's materials loaded from now on as `game`'s (B153): an MX vs. ATV track's `.psm`
+    /// with no `alphaTestOnOff` is drawn untested. A model already loaded keeps its surfaces.
+    pub fn set_material_game(&mut self, game: crate::scene::MaterialGame) {
+        self.material_game = game;
     }
 
     /// What a material or texture file is remembered by: the map's and the ride's own apart.
@@ -492,7 +501,11 @@ impl Assets {
         let Some(psm) = psm else {
             return (self.by_name.get(&asked_key).copied(), Surface::default());
         };
-        let m = Material::parse(&crate::ini::text_of(&psm));
+        let game = match self.map {
+            0 => self.material_game,
+            _ => crate::scene::MaterialGame::MxUnleashed,
+        };
+        let m = Material::parse_for(&crate::ini::text_of(&psm), game);
         let surface = Surface::of(&m);
         if let Some(&i) = self.by_name.get(&asked_key) {
             return (Some(i), surface);
