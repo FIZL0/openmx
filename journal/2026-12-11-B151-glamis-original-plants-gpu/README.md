@@ -12,8 +12,8 @@ Result: already fixed on main by B150 (commit e5e5aac9d, "Glamis' bushes read th
   - Restored the file. No diff is left.
 - Picture in this folder: `centre-e-hill-bushes-3x.jpg`. Left to right:
   - The original. T42's shot, `~/repos/openmx-mods/out/accuracy/nat03-2026-12-10/centre-e.original.png`.
-  - GPU with the original plant flags and B150 backed out. Both hill bushes are gone, with a few stray dots. This is the bug.
-  - GPU with the original plant flags on today's main. Both hill bushes are drawn, in the same place as the original's.
+  - GPU with the original plant flags and B150 backed out. Both hill bushes are gone, with a few stray dots. This is the bug, as T56 saw it. It stands in for T56's commit (257513e92); that commit was not re-shot.
+  - GPU with the original plant flags on today's main. Both hill bushes are drawn, in about the same place as the original's. The two cameras do not line up exactly: the hill's outline differs a little.
   - Software with the original plant flags. Both are drawn, but speckled.
   - Crop x 260-460, y 180-310, 3x nearest-neighbour.
 
