@@ -42,7 +42,7 @@ print(f'no shift: {ncc(ref, hb[y:y + h, x:x + w]):.3f}; best {best[0]:.3f} at dx
 far = [ncc(ref, hb[y + dy:y + dy + h, x + dx:x + dx + w])
        for dy in range(-12, 13, 6) for dx in range(-12, 13, 6) if abs(dx) + abs(dy) >= 12]
 print(f'shifted 12 px or more: mean {np.mean(far):.3f}, max {max(far):.3f}')
-# T51: an 8th argument gives the old rule's scale (SX04: the old 56 ft repeat against 14 ft is 0.25x).
+# T51: a 7th argument (after the two files and x y w h) gives the old rule's scale (SX04: the old 56 ft repeat against 14 ft is 0.25x).
 scales = (float(sys.argv[7]), 1 / float(sys.argv[7])) if len(sys.argv) > 7 else (48 / 27, 27 / 48)
 for s in scales:
     yy, xx = np.mgrid[0:h, 0:w]

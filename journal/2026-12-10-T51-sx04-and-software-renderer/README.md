@@ -42,41 +42,42 @@ Follow-up filed: B148 (the software renderer's crowd in the SX04 stands is blown
 
 ### SX04, software
 
-Same patches. No `RMSE` per pose was kept, only the range: 0.12 to 0.18.
+Same patches. The best shift is 1 px left and 1 px up on every pose.
 
-| pose | no shift | best (shift) | shifted (mean) | old rule (0.25x) |
-|---|---|---|---|---|
-| centre-n | 0.411 | 0.560 | 0.005 | 0.007 |
-| centre-e | 0.177 | 0.474 | -0.010 | -0.014 |
-| centre-s | 0.680 | 0.827 | -0.051 | -0.013 |
-| centre-w | 0.362 | 0.610 | -0.021 | -0.036 |
-| overview | 0.477 | 0.586 | 0.010 | 0.002 |
-| ridge | 0.526 | 0.801 | -0.025 | -0.020 |
-| lm-crowd01_sx04 | 0.541 | 0.747 | 0.001 | 0.007 |
-| lm-thqsxgate | 0.407 | 0.555 | -0.007 | 0.009 |
-| start | 0.556 | 0.802 | -0.002 | -0.002 |
-| live | 0.599 | 0.831 | 0.000 | -0.013 |
-| lm-leaderlight1 | no ground drawn | | | |
+| pose | RMSE | no shift | best (1 px left, 1 px up) | shifted (mean) | old rule (0.25x) |
+|---|---|---|---|---|---|
+| centre-n | 0.158 | 0.411 | 0.560 | 0.005 | 0.007 |
+| centre-e | 0.160 | 0.177 | 0.474 | -0.010 | -0.014 |
+| centre-s | 0.138 | 0.680 | 0.827 | -0.051 | -0.013 |
+| centre-w | 0.180 | 0.362 | 0.610 | -0.021 | -0.036 |
+| overview | 0.134 | 0.477 | 0.586 | 0.010 | 0.002 |
+| ridge | 0.141 | 0.526 | 0.801 | -0.025 | -0.020 |
+| lm-crowd01_sx04 | 0.123 | 0.541 | 0.747 | 0.001 | 0.007 |
+| lm-thqsxgate | 0.175 | 0.407 | 0.555 | -0.007 | 0.009 |
+| start | 0.127 | 0.556 | 0.802 | -0.002 | -0.002 |
+| live | 0.123 | 0.599 | 0.831 | 0.000 | -0.013 |
+| lm-leaderlight1 | 0.233 | no ground drawn | | | |
 
-- The best shift is always 1 px left and 1 px up.
 - The software renderer samples without texture filtering, so its ground is grainier. That lowers its peak. See `sx04-ground-3x-original-gpu-software.jpg`.
-- Port software against port GPU on SX04 gave best at 0 px for centre-s and start, and 1 px for ridge. The 1 px is small and not consistent, so I did not file it.
+- The 1 px: against the original, the software shots are steadily 1 px off (left and up), on both tracks. The GPU shots are 0 to 1 px left. Port software against port GPU on SX04 gave best at 0 px for centre-s and start, and 1 px for ridge. So the two renderers differ by under a pixel, which is how each rounds pixel centres, not the detail map's phase (a phase error would move the pattern by a fraction of its 14 ft repeat, many pixels near the camera). Not filed.
 
 ### Glamis, software
 
-T46's patches. Columns: no shift, best (shift), shifted (mean), old rule (1.78x).
+T46's patches. Best shift is 1 px left and 1 px up unless the row says otherwise.
 
-| pose | no shift | best (shift) | shifted (mean) | old rule (1.78x) |
-|---|---|---|---|---|
-| centre-n | 0.717 | 0.791 | -0.056 | -0.005 |
-| centre-e | 0.524 | 0.711 | -0.008 | -0.003 |
-| centre-s | 0.464 | 0.665 | -0.003 | -0.007 |
-| centre-w | 0.443 | 0.857 | -0.005 | 0.004 |
-| ridge | 0.729 | 0.867 | -0.015 | 0.002 |
-| lm-bleacher_small | 0.480 | 0.851 | -0.011 | -0.014 |
-| start | 0.613 | 0.778 | -0.029 | -0.003 |
-| live | 0.679 | 0.787 (1 px down only) | -0.007 | 0.002 |
-| lm-bleacher_long | 0.260 | 0.280 | | |
+| pose | RMSE | no shift | best | shifted (mean) | old rule (1.78x) |
+|---|---|---|---|---|---|
+| centre-n | 0.058 | 0.717 | 0.791 | -0.056 | -0.005 |
+| centre-e | 0.064 | 0.524 | 0.711 | -0.008 | -0.003 |
+| centre-s | 0.073 | 0.464 | 0.665 | -0.003 | -0.007 |
+| centre-w | 0.065 | 0.443 | 0.857 | -0.005 | 0.004 |
+| ridge | 0.054 | 0.729 | 0.867 | -0.015 | 0.002 |
+| lm-bleacher_small | 0.056 | 0.480 | 0.851 | -0.011 | -0.014 |
+| start | 0.087 | 0.613 | 0.778 | -0.029 | -0.003 |
+| live | 0.087 | 0.679 | 0.787 (1 px up only) | -0.007 | 0.002 |
+| lm-bleacher_long | 0.097 | 0.260 | 0.280 | -0.010 | -0.004 |
+| overview | 0.072 | no ground drawn | | | |
+| lm-billboard_fullbore_05 | 0.131 | no ground drawn | | | |
 
 - lm-bleacher_long is half no-ground, so its low numbers are that patch's problem, not the pattern's.
 - overview and lm-billboard_fullbore_05 draw no ground in the software renderer, so they have no score. (billboard's correlation is -0.02.)
@@ -91,7 +92,7 @@ T46's patches. Columns: no shift, best (shift), shifted (mean), old rule (1.78x)
 ## Other differences seen (not the detail map)
 
 - Software renderer, SX04: the crowd in the stands is drawn blown-out white and speckled (`sx04-centre-s-original-gpu-software.jpg`: original, GPU, software). The GPU draws them like the original. Filed as B148.
-- GPU, SX04: the big screen above the stands is blank white in the port. In the original it shows a picture. The stands' lights look brighter. Geometry, track and bales match.
+- GPU, SX04: the big screen above the stands is blank white in the port. In the original it shows a picture. Filed as R95. The stands' lights look brighter. Geometry, track and bales match.
 
 ## Pictures
 
@@ -112,4 +113,5 @@ T46's patches. Columns: no shift, best (shift), shifted (mean), old rule (1.78x)
 - SX04's original was not shot again. October's shots were used, as T42 showed they hold.
 - The port was shot from the 10-29 import, as in T42 and T46.
 - The software renderer was not checked on poses beyond its ground reach. None are drawn there, by design.
-- The 1 px software shift is not filed. It is small and not consistent.
+- The 1 px software shift is not filed: the port's two renderers differ by under a pixel, see above.
+- The SX04 original from October was not compared with a today's shot of SX04 itself, only by way of Glamis (T42).
