@@ -29,7 +29,6 @@ Prefixes: `D` disc · `R` decompilation · `C` the frame and captures · `F` ari
 ### Critical: flaky tests and breakages, side by side with the work below
 
 - [ ] **V167** (follow-up, critical) Release: bump the version where the project keeps it, per the project's versioning rules (e.g. its README, CHANGELOG.md or AGENTS.md), move CHANGELOG.md's Unreleased entries under the new version heading, commit to main so the release workflow tags and publishes it. Check: the release workflow passed (gh run list) and gh release view shows the new tag
-- [ ] **T50** (follow-up, critical) make the test `stages::tests::nothing_read_after_a_mark_reads_as_nothing` robust: it failed under load in T46's merge gate and passed alone. Find what it races (wall-clock time, shared ports or files, other processes) and remove that, rather than widening a timeout (filed 2026-12-10) | test: stages::tests::nothing_read_after_a_mark_reads_as_nothing
 - [ ] **T53** (follow-up, critical) make the test `b89_the_device_stream_opens_again` robust: it failed under load in T47's merge gate and passed alone. Find what it races (wall-clock time, shared ports or files, other processes) and remove that, rather than widening a timeout (filed 2026-12-10) | test: b89_the_device_stream_opens_again
 ### Next: the buggy and monster truck fixes, side by side
 

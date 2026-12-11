@@ -296,7 +296,13 @@ impl Stages {
 /// Every byte this process has read so far, from any file, device or socket: `rchar` in
 /// `/proc/self/io`. `None` where there is no such file.
 pub fn bytes_read() -> Option<u64> {
-    let io = std::fs::read_to_string("/proc/self/io").ok()?;
+    bytes_read_in("/proc/self/io")
+}
+
+/// The `rchar` count of one io file: `/proc/self/io` for the process, `/proc/thread-self/io` for
+/// the calling thread alone.
+fn bytes_read_in(file: &str) -> Option<u64> {
+    let io = std::fs::read_to_string(file).ok()?;
     io.lines().find_map(|l| l.strip_prefix("rchar:")).and_then(|n| n.trim().parse().ok())
 }
 
@@ -306,7 +312,12 @@ pub fn bytes_read() -> Option<u64> {
 /// guide to the next: the old mark took it for one and said "1 bytes read" of a ride that read none
 /// whenever the load's reads ended just short of a power of ten.
 pub fn bytes_read_mark() -> Option<u64> {
-    let io = std::fs::read_to_string("/proc/self/io").ok()?;
+    bytes_read_mark_in("/proc/self/io")
+}
+
+/// [`bytes_read_mark`] of one io file, as [`bytes_read_in`].
+fn bytes_read_mark_in(file: &str) -> Option<u64> {
+    let io = std::fs::read_to_string(file).ok()?;
     mark_after(&io)
 }
 
@@ -374,16 +385,17 @@ mod tests {
     }
 
     /// K79: a process that reads nothing between the mark and the next look is shown reading
-    /// nothing, as the shell's ride after its first frame. Linux only; the mark and the look are back
-    /// to back on one thread, but the other tests' threads share the count, so a stray read of theirs
-    /// is let through as a retry.
+    /// nothing, as the shell's ride after its first frame. Linux only. It reads this thread's own
+    /// counters (`/proc/thread-self/io`), the same text as the process's, so the other tests'
+    /// threads, whose reads all land in `/proc/self/io`, cannot come between the mark and the look
+    /// (T50: under load they did, every one of 20 tries).
     #[cfg(target_os = "linux")]
     #[test]
     fn nothing_read_after_a_mark_reads_as_nothing() {
-        let quiet = (0..20).any(|_| {
-            let mark = bytes_read_mark().unwrap();
-            bytes_read().unwrap() == mark
-        });
-        assert!(quiet, "every look after a mark counted a read");
+        const MINE: &str = "/proc/thread-self/io";
+        for _ in 0..20 {
+            let mark = bytes_read_mark_in(MINE).unwrap();
+            assert_eq!(bytes_read_in(MINE).unwrap(), mark, "a look after a mark counted a read");
+        }
     }
 }
