@@ -1,6 +1,21 @@
 # T56: a port shot of Glamis (nat03) plants with solid edges
 
-Result: partial. No port setting today gives solid plant edges. The fix is B150, still open, so the solid-edge shot waits on B150.
+Result: blocked again, now on B153. B150 landed and the GPU now draws the hill bushes, but their edges are still holed. R97 found the cause: the original runs no alpha test on this material; the port does. B153 (still open) fixes that, and its own Check is this same shot.
+
+## Second run (after B150, 12-11)
+
+- Main at 520380cd8, which has B150 and B151. Release built from this worktree. Same `shoot.sh`, same pose and five variants.
+- Picture: `centre-e-hill-bushes-after-b150-3x.jpg`. Crop x 260-460, y 180-310, 3x nearest-neighbour.
+- Left to right: the original (T42's shot), GPU default, GPU with `--plants original --foliage original`, software with the same flags.
+- Seen: GPU with the original plant flags now draws both hill bushes. Before B150 they were gone.
+- Seen: GPU default looks about the same as it.
+- Seen: on both GPU shots the bush edges are still hard and holed. Software still speckles worst.
+- Seen: the original's bushes are filled, soft olive blobs.
+- So no port setting gives solid edges yet.
+- Why: R97 (`journal/2026-12-11-R97-glamis-alpha-test-default`) found that MX vs. ATV's default for a missing `alphaTestOnOff` is test off.
+- The port uses MX Unleashed's default instead: test on, cutoff 242. That drops the soft leaf texels.
+- R97's hand-edited `.psm` with `alphaTestOnOff = 0` gave filled bushes like the original's.
+- Next: B153 makes that default per game. This task waits on it (`--after B153`).
 
 ## Answer
 
@@ -24,7 +39,7 @@ Result: partial. No port setting today gives solid plant edges. The fix is B150,
   - `centre-e-bushes-3x.jpg`: same order. Crop x 400-640, y 300-480, 3x nearest-neighbour. The original's HUD covers much of this crop.
   - `centre-e-hill-bushes-3x.jpg`: same order. Crop x 260-460, y 180-310 (the two bushes on the hill, clear of the HUD), 3x nearest-neighbour. The fairest view: the original's two bushes are filled, the port's are holed or speckled, and under the original plant flags (GPU) both are gone.
 
-## What was seen
+## What was seen (first run, before B150)
 
 - Original: bushes are soft, filled, olive blobs. No holes, no single-pixel speckle.
 - GPU default: near bushes are hard-edged cut-outs with holes. Mid bushes are thin and streaky.
@@ -47,3 +62,4 @@ Result: partial. No port setting today gives solid plant edges. The fix is B150,
 - Only one pose, centre-e, was shot.
 - No PCSX2 run and no GS dump. The original is T42's shot from 12-10.
 - Plant brightness (B149) was not looked at.
+- Second run: a port shot with solid edges still not taken; it needs B153's code change.
