@@ -3162,6 +3162,50 @@ fn b89_a_failed_or_stalled_stream_is_opened_again() {
     }
 }
 
+/// A stream that says when it is closed (B152).
+struct B152Closes(std::sync::mpsc::Sender<()>);
+
+impl audio::Opened for B152Closes {
+    fn broken(&self) -> bool {
+        false
+    }
+    fn pulled(&self) -> u64 {
+        0
+    }
+    fn close(self) {
+        let _ = self.0.send(());
+    }
+}
+
+/// B152: an open that waits for ever (PipeWire's ALSA plugin under load) is given up on within
+/// its limit, rather than holding the thread keeping the sound and the shell's quit for good;
+/// should it open after all, the late stream is closed; an open in time comes back.
+#[test]
+fn b152_an_open_that_never_returns_is_given_up_on() {
+    let limit = std::time::Duration::from_millis(300);
+    let (go, wait) = std::sync::mpsc::channel::<()>();
+    let (closes, closed) = std::sync::mpsc::channel();
+    let t0 = std::time::Instant::now();
+    let late = closes.clone();
+    let opened = audio::open_within(
+        move || {
+            let _ = wait.recv();
+            Ok(B152Closes(late))
+        },
+        limit,
+    );
+    let took = t0.elapsed();
+    assert!(opened.is_err(), "an open past its limit is given up on");
+    assert!(took >= limit && took < limit + std::time::Duration::from_secs(10),"given up after its limit: {took:?}");
+    go.send(()).unwrap();
+    closed.recv_timeout(std::time::Duration::from_secs(10)).expect("the late stream is closed");
+    let back = audio::open_within(move || Ok(B152Closes(closes)), std::time::Duration::from_secs(10));
+    assert!(back.is_ok(), "an open in time comes back");
+    assert!(closed.try_recv().is_err(), "the stream that came back is not closed");
+    let failed = audio::open_within(|| Err::<B152Closes, _>("no sound device".into()), std::time::Duration::from_secs(10));
+    assert_eq!(failed.err().as_deref(), Some("no sound device"), "a failed open says why");
+}
+
 /// B89: the menu's loop put in shorter than the place the last one had reached plays from its
 /// start rather than reading past its end.
 #[test]
@@ -3185,7 +3229,8 @@ fn b89_the_device_stream_opens_again() {
     use audio::Opened;
     let _one = B89_DEVICE.lock().unwrap_or_else(|p| p.into_inner());
     let mixer = Arc::new(std::sync::Mutex::new(Mixer::new(Music::new(Vec::new(), 1))));
-    let open = || audio::DeviceSound::start(audio::RATE, Box::new(audio::feed(mixer.clone())));
+    // B152: an open that waits for ever under load is given up on, as the shell's keeping thread does
+    let open = || audio::DeviceSound::start_within(audio::RATE, Box::new(audio::feed(mixer.clone())), audio::OPEN_LIMIT);
     let first = match open() {
         Ok(s) => s,
         Err(e) => return println!("skipped: no sound device: {e}"),
@@ -3193,9 +3238,27 @@ fn b89_the_device_stream_opens_again() {
     let mut kept = audio::KeptOpen::new(first);
     assert!(b89_mix_moves_on_kept(&mixer, &mut kept, &open, 10), "the device pulls the mix");
     kept.sound.as_ref().unwrap().fail();
-    assert!(kept.tend(false, &open), "a failed stream is opened again");
+    assert!(b89_opened_again_within(&mut kept, &open, 15), "a failed stream is opened again");
     assert!(!kept.sound.as_ref().unwrap().broken());
     assert!(b89_mix_moves_on_kept(&mixer, &mut kept, &open, 10), "the new stream pulls the mix");
+}
+
+/// B152: whether the keeping wakes open a new stream within `secs`. An open given up on (the device
+/// did not open in [`audio::OPEN_LIMIT`]) is tried again a second on, as in the shell.
+#[cfg(target_os = "linux")]
+fn b89_opened_again_within<S: audio::Opened>(
+    kept: &mut audio::KeptOpen<S>,
+    open: &impl Fn() -> Result<S, String>,
+    secs: u64,
+) -> bool {
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(secs);
+    while std::time::Instant::now() < deadline {
+        if kept.tend(false, open) {
+            return true;
+        }
+        std::thread::park_timeout(std::time::Duration::from_millis(50));
+    }
+    false
 }
 
 /// T53: [`b89_mix_moves_on`] with the stream looked after as the shell's keeping thread does, a
