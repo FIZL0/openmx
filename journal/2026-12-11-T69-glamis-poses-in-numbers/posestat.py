@@ -47,7 +47,7 @@ def diff(a, b):
 
 
 def far_off(a, b, by=40):
-    """Share of pixels whose brightest channel is off by more than `by`: a dropped or extra bush
+    """Share of pixels where any channel is off by more than `by`: a dropped or extra bush
     shows as a patch of these, where a tint shows as none."""
     return sum(1 for x, y in zip(a, b) if max(abs(x[c] - y[c]) for c in range(3)) > by) / len(a)
 
@@ -58,21 +58,23 @@ def fmt(m):
 
 def main():
     odir, sdir = sys.argv[1], sys.argv[2]
-    print("| Pose | Picture | Band mean | Red | Top 20% mean | Red | Diff from original | Far off |")
-    print("|---|---|---|---|---|---|---|---|")
+    print("| Pose | Picture | Band mean | Red | Top 20% mean | Red | Diff from original | Far off | Far off, full size |")
+    print("|---|---|---|---|---|---|---|---|---|")
     between = []
     for pose in POSES:
         orig = f"{odir}/{pose}.original.png"
         o_full, o_small = pixels(orig), pixels(orig, "160x75")
-        rows = [("original", o_full, None, None)]
+        rows = [("original", o_full, None, None, None)]
         for col, _ in COLUMNS:
             path = f"{sdir}/{pose}.{col}.png"
             small = pixels(path, "160x75")
-            rows.append((col, pixels(path), diff(small, o_small), far_off(small, o_small)))
-        for name, px, d, f in rows:
+            full = pixels(path)
+            rows.append((col, full, diff(small, o_small), far_off(small, o_small), far_off(full, o_full)))
+        for name, px, d, f, ff in rows:
             m, t = mean(px), mean(brightest(px))
             print(f"| {pose} | {name} | {fmt(m)} | {red(m):.3f} | {fmt(t)} | {red(t):.3f} | "
-                  f"{'' if d is None else f'{d:.1f}'} | {'' if f is None else f'{f:.1%}'} |")
+                  f"{'' if d is None else f'{d:.1f}'} | {'' if f is None else f'{f:.1%}'} | "
+                  f"{'' if ff is None else f'{ff:.1%}'} |")
         between.append((pose, diff(rows[1][1], rows[2][1])))
     print()
     print("| Pose | GPU original plants vs GPU default, mean diff per pixel (full size) |")

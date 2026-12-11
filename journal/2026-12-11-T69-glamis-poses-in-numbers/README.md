@@ -19,6 +19,7 @@ Result: passes. At all 10 Glamis (nat03) poses, the GPU renderer with `--plants 
 - Brightest 20% mean and red share.
 - Mean difference per pixel (0-255), on a 160x75 shrink.
 - Far off: share of shrunk pixels where a channel is off by more than 40.
+- Far off, full size: the same at 640x300, so a bush a few pixels wide is not averaged away. Within a point of the shrunk count at every pose (start 19.6%, live 19.5%, lm-billboard_fullbore_05 2.5%, the rest as below or less).
 
 ## What was seen
 
@@ -64,6 +65,8 @@ Brightest 20%:
 ## Not verified
 
 - The band mixes sky, sand and plants. No per-bush crop was measured. Bushes have no fixed crop across poses.
+- That no far-off patch is a bush is read by eye from `far-off.jpg`. The sun-glare and sand patches at start, live, centre-s and centre-w were not masked out and counted again.
+- Only the top 300 rows are measured. Bushes lower in the frame (under the original's HUD) are not.
 - The far-off threshold of 40 was picked by hand.
 - The originals are T42's shots from 12-10. No new PCSX2 run.
 - Mods are read from this machine's `~/repos/openmx-mods/out/mods`.

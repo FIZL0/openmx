@@ -7,6 +7,7 @@ O=$1
 S=$2
 OUT=$3
 T=$(mktemp -d)
+trap 'rm -r "$T"' EXIT
 for p in start centre-n centre-s centre-w overview ridge lm-bleacher_small lm-bleacher_long lm-billboard_fullbore_05 live; do
   magick "$O/$p.original.png" -resize '640x480!' -crop 640x300+0+0 +repage -resize '160x75!' "$T/$p.o.png"
   magick "$S/$p.gpu-orig.png" -crop 640x300+0+0 +repage -resize '160x75!' "$T/$p.g.png"
@@ -19,4 +20,3 @@ magick "$T"/start.row.png "$T"/centre-n.row.png "$T"/centre-s.row.png "$T"/centr
   "$T"/overview.row.png "$T"/ridge.row.png "$T"/lm-bleacher_small.row.png \
   "$T"/lm-bleacher_long.row.png "$T"/lm-billboard_fullbore_05.row.png "$T"/live.row.png \
   -background black -append -quality 80 "$OUT"
-rm -r "$T"
