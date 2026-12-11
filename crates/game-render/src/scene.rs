@@ -281,9 +281,8 @@ pub struct Material {
     pub microprogram: Option<String>,
     /// `alphaTestOnOff`, and `alphaReferenceValue` in the GS's units (128 = opaque) where it has one.
     pub alpha_test: Option<Option<f32>>,
-    /// `alphaTestOnOff = 0`: no test at all. A material that leaves the key out takes its game's
-    /// default ([`MaterialGame::alpha_test`]): MX Unleashed's is tested, which
-    /// [`crate::world::Surface::of`] says how; MX vs. ATV's is not (B153).
+    /// `alphaTestOnOff = 0`: no test at all. A material that leaves the key out is tested, which
+    /// [`crate::world::Surface::of`] says how.
     pub alpha_test_off: bool,
     /// `alphaReferenceValue`, in the GS's units, whether or not `alphaTestOnOff` is there: free06's
     /// bushes give a reference and no switch, and are tested against it.
@@ -369,31 +368,8 @@ pub enum Shading {
     Plant { ambient: [f32; 3], diffuse: [f32; 3] },
 }
 
-/// Which game's default material a `.psm` starts from (B153): a key the file leaves out keeps that
-/// default. The two differ in the alpha test alone: MX Unleashed's is on (V54), MX vs. ATV's is off
-/// (R97: ATE 0 in the descriptor SLUS-21104 fills at `0x16c7f0`).
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum MaterialGame {
-    #[default]
-    MxUnleashed,
-    MxvAtv,
-}
-
-impl MaterialGame {
-    /// Whether the default material tests alpha: what a `.psm` with no `alphaTestOnOff` gets.
-    pub fn alpha_test(self) -> bool {
-        self == MaterialGame::MxUnleashed
-    }
-}
-
 impl Material {
-    /// A `.psm` of MX Unleashed's ([`Material::parse_for`]).
     pub fn parse(text: &str) -> Material {
-        Material::parse_for(text, MaterialGame::MxUnleashed)
-    }
-
-    /// A `.psm` of `game`'s: a missing `alphaTestOnOff` takes that game's default (B153).
-    pub fn parse_for(text: &str, game: MaterialGame) -> Material {
         let sections = ini::parse(text);
         let pass = sections
             .iter()
@@ -422,7 +398,7 @@ impl Material {
             alpha_test: flag("alphaTestOnOff")
                 .filter(|&on| on)
                 .map(|_| number("alphaReferenceValue")),
-            alpha_test_off: !flag("alphaTestOnOff").unwrap_or(game.alpha_test()),
+            alpha_test_off: flag("alphaTestOnOff") == Some(false),
             alpha_reference: number("alphaReferenceValue"),
             alpha_test_method: number("alphaTestMethod").map(|v| v as u8),
             fail_keeps_color: matches!(number("processingMethodWhenFailedInAlphaTest"), Some(v) if v == 1.0 || v == 3.0),

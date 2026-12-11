@@ -390,6 +390,24 @@ pub enum Foliage {
 /// textures are near enough all or nothing at their own size, so this is where their edges are.
 pub const FOLIAGE_CUTOFF: u8 = 128;
 
+/// The alpha reference MX vs. ATV tests its plant models against, in the GS's units (128 =
+/// opaque): T58's GS dump of Glamis has the plant draw's TEST at ATE 1, greater, AREF 64, fail
+/// keep, where `nat03eco.psm` names no `alphaTestOnOff` and `alphaReferenceValue = 120` (B153).
+/// Where SLUS-21104 sets the 64 is not traced.
+pub const MXVATV_PLANT_REFERENCE: u8 = 64;
+
+/// [`MXVATV_PLANT_REFERENCE`] as the alpha (0..=255) a texel needs to pass: greater than 64 of 128
+/// is a decoded alpha of 130 or more, as `Surface::of` reads a greater test.
+pub const MXVATV_PLANT_CUTOFF: u8 = 2 * MXVATV_PLANT_REFERENCE + 2;
+
+/// An MX vs. ATV plant material's surface under the plant draw's own test (B153,
+/// [`Grove::test_as_plants`]): passing at [`MXVATV_PLANT_CUTOFF`], a failing texel drawing nothing.
+/// `cut` is its [`cut_out`] copy, which keeps [`FOLIAGE_CUTOFF`] where that is higher.
+pub fn mxvatv_plant_test(s: Surface, cut: bool) -> Surface {
+    let cutoff = if cut { MXVATV_PLANT_CUTOFF.max(FOLIAGE_CUTOFF) } else { MXVATV_PLANT_CUTOFF };
+    Surface { cutoff, depth_cutoff: 0, ..s }
+}
+
 /// A plant material's surface under [`Foliage::Cutout`]: one mixed over the frame by alpha that
 /// writes depth is instead solid where its alpha reaches [`FOLIAGE_CUTOFF`] and absent elsewhere.
 /// Any other surface is left as it is. A texel's own alpha decides, at the material's test where
@@ -726,10 +744,27 @@ impl Grove {
         eco.stand(extent, |p| ground_under(layout, terrain, p));
         let mut grove = Grove::new(eco, scene.eco_distance_3d, scene.eco_distance_2d, archives, assets);
         if let Some([ambient, diffuse]) = scene.eco_scale {
+            grove.test_as_plants(assets);
             grove.light_as_plants(Shading::Plant { ambient, diffuse }, assets);
         }
         grove.match_billboards(Some(&Lighting::of(scene)), archives, assets);
         Ok(Some(grove))
+    }
+
+    /// Test the species' models' alpha as MX vs. ATV draws its plants (B153): greater than
+    /// [`MXVATV_PLANT_REFERENCE`], whatever the `.psm` says ([`MXVATV_PLANT_CUTOFF`]), a failing
+    /// texel drawing nothing; their [`cut_out`] copies at that or [`FOLIAGE_CUTOFF`], the higher.
+    /// Only the materials lit by the sun, as [`Grove::light_as_plants`]; call it before that.
+    pub fn test_as_plants(&self, assets: &mut Assets) {
+        for name in &self.models {
+            for (key, cut) in [(name.clone(), false), (cut_name(name), true)] {
+                if let Some(loaded) = assets.models.get_mut(&key) {
+                    for s in loaded.surfaces.iter_mut().filter(|s| s.shading == Shading::Diffuse) {
+                        *s = mxvatv_plant_test(*s, cut);
+                    }
+                }
+            }
+        }
     }
 
     /// Light the species' models, and their [`cut_out`] copies, as MX vs. ATV lights its plants
