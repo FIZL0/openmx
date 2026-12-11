@@ -33,7 +33,7 @@ Result: fixed, and already on main. The clamp at 2 landed in B155. Today's main 
 
 - Built release `openmx`. Shot centre-e on the GPU:
   `./kit display target/release/openmx --mods ~/repos/openmx-mods/out/mods --track mxvatv_nat03 --headless --no-sound --frames 2 --size 640x480 --overlay none --graphics original --renderer gpu --foliage original --shot <file> --shot-pose 2880,459.7345,2880,-90,-8,85`
-- Cropped 200x140+420+300 at 3x. Measured with `journal/2026-12-11-B149a-glamis-plant-light/leafstat.py`.
+- Cropped 200x140+420+300 at 3x (600x420); the boxes below are in that 3x crop. Measured again from this shot with `journal/2026-12-11-B149a-glamis-plant-light/leafstat.py`.
 
 | Crop | Original | B149a after | Today's main |
 |---|---|---|---|
