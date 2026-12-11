@@ -1369,9 +1369,14 @@ async fn ride(mut args: Args, shell: Option<&mut Shell>) -> Result<Leave, String
         }
         _ => None,
     };
-    let hidden_flashes = camera_flashes::hide_numbered(&mut look);
-    if hidden_flashes > 0 {
-        println!("stadium: {hidden_flashes} camera flashes hidden, none lit");
+    // F119: MX vs. ATV's numbered camera flashes (B148: never drawn standing), lit in groups as its
+    // stadium activities light them, in a race and a free ride alike.
+    let flash_groups = look.models.iter().any(|p| camera_flashes::is_numbered_flash(&p.model)).then(|| {
+        let toy = archives.iter().find_map(|a| a.read_suffix(&format!("{stem}.toy")).ok()).map(|b| ini::text(&b)).unwrap_or_default();
+        camera_flashes::FlashGroups::take(&mut look, &toy)
+    }).flatten();
+    if let Some(g) = &flash_groups {
+        println!("stadium: {} camera flashes in {} groups, floor {}", g.len(), g.groups(), g.levels.floor.0);
     }
     if let Some(s) = &stadium_flashes {
         println!("race: {} camera flashes, floor {}", s.len(), s.flashes.as_ref().map_or(0.0, |f| f.floor.0));
@@ -1898,7 +1903,7 @@ async fn ride(mut args: Args, shell: Option<&mut Shell>) -> Result<Leave, String
             })
         }
     };
-    Ok(Ok((mods, disc, track_member, world_mod, modded, stem, bike_member, second, rider_member, archives, kit, table, place, look, ground, sky, assets, vehicle, tables, phy_bytes, phy, other_phys, stock_phys, bike_words, other_riders, riders, body, ragdolled, chassis, layout, cpresets, camera, lot, flight_for, plane_files, online_bays, online_bodies, plane_starts, stock_plane, garage, plane_presets, plane_camera, plane_drawn, plane_fx, fx_sheet, soft_sheet, sim, traffic, animated, cars, traffic_time, traffic_before, traffic_at, rider, others, head, recorder, pre_chunks, at, car_shift, pack_clips, stunts, race_start, stadium_flashes, gate_swing, car_firsts)))
+    Ok(Ok((mods, disc, track_member, world_mod, modded, stem, bike_member, second, rider_member, archives, kit, table, place, look, ground, sky, assets, vehicle, tables, phy_bytes, phy, other_phys, stock_phys, bike_words, other_riders, riders, body, ragdolled, chassis, layout, cpresets, camera, lot, flight_for, plane_files, online_bays, online_bodies, plane_starts, stock_plane, garage, plane_presets, plane_camera, plane_drawn, plane_fx, fx_sheet, soft_sheet, sim, traffic, animated, cars, traffic_time, traffic_before, traffic_at, rider, others, head, recorder, pre_chunks, at, car_shift, pack_clips, stunts, race_start, stadium_flashes, flash_groups, gate_swing, car_firsts)))
         }
     };
     let mut load_screen = LoadScreen::default();
@@ -1907,7 +1912,7 @@ async fn ride(mut args: Args, shell: Option<&mut Shell>) -> Result<Leave, String
         None if std::env::var_os(loading::THREADED).is_some() => loading::on_worker(progress, build, || Ok(None::<Leave>))?.unwrap_or_else(Err),
         None => build()?,
     };
-    let (mut mods, mut disc, track_member, world_mod, modded, stem, bike_member, second, rider_member, archives, mut kit, table, place, mut look, ground, sky, mut assets, vehicle, tables, phy_bytes, phy, other_phys, mut stock_phys, mut bike_words, other_riders, riders, body, ragdolled, chassis, mut layout, cpresets, camera, mut lot, flight_for, plane_files, online_bays, online_bodies, plane_starts, mut stock_plane, garage, plane_presets, plane_camera, mut plane_drawn, mut plane_fx, mut fx_sheet, soft_sheet, mut sim, traffic, animated, cars, mut traffic_time, mut traffic_before, mut traffic_at, rider, others, mut head, recorder, pre_chunks, at, car_shift, pack_clips, stunts, race_start, mut stadium_flashes, mut gate_swing, car_firsts) = match built {
+    let (mut mods, mut disc, track_member, world_mod, modded, stem, bike_member, second, rider_member, archives, mut kit, table, place, mut look, ground, sky, mut assets, vehicle, tables, phy_bytes, phy, other_phys, mut stock_phys, mut bike_words, other_riders, riders, body, ragdolled, chassis, mut layout, cpresets, camera, mut lot, flight_for, plane_files, online_bays, online_bodies, plane_starts, mut stock_plane, garage, plane_presets, plane_camera, mut plane_drawn, mut plane_fx, mut fx_sheet, soft_sheet, mut sim, traffic, animated, cars, mut traffic_time, mut traffic_before, mut traffic_at, rider, others, mut head, recorder, pre_chunks, at, car_shift, pack_clips, stunts, race_start, mut stadium_flashes, mut flash_groups, mut gate_swing, car_firsts) = match built {
         Ok(built) => built,
         Err(leave) => return Ok(leave),
     };
@@ -5933,6 +5938,10 @@ async fn ride(mut args: Args, shell: Option<&mut Shell>) -> Result<Leave, String
             let place = &mut world.place;
             fx.step_over(dt.0, &mut |at| plane_fx_ground(place, at));
         }
+        // F119: MX vs. ATV's stadium flashes, a tick for each tick simulated.
+        if simulated && let Some(g) = &mut flash_groups {
+            g.tick(dt);
+        }
         // P313b: the drop gate swings down once the race's gate drops, a step for each tick simulated.
         if simulated && let Some(g) = &mut gate_swing {
             let closed = world.seats[0].sim.race.as_ref().is_some_and(|r| r.gate.flags & game_sim::race::flags::CLOSED != 0);
@@ -6047,6 +6056,10 @@ async fn ride(mut args: Args, shell: Option<&mut Shell>) -> Result<Leave, String
                             (Some(s), Some(burst)) => s.card_finishes(&finish, burst),
                             _ => finish.heard(None, &game_sim::race::FlashLevels::default()),
                         };
+                        // F119: and MX vs. ATV's stadium groups, off the card's place and player flag.
+                        if let Some(g) = &mut flash_groups {
+                            g.finish(finish.card.place.max(0) as u32, finish.card.flags & game_sim::race::card_flags::PLAYER != 0);
+                        }
                         if !over.fame.is_empty() {
                             println!("race: player 1 earned {} Hall of Fame record(s)", over.fame.len());
                         }
@@ -6473,6 +6486,10 @@ async fn ride(mut args: Args, shell: Option<&mut Shell>) -> Result<Leave, String
             }
             if let Some(t) = seat.said.landed {
                 println!("{who}landed: {}", name(t));
+                // F119: a player's landed trick bursts MX vs. ATV's stadium flashes.
+                if let Some(g) = &mut flash_groups {
+                    g.stunt(true);
+                }
             }
             if let Some(why) = seat.said.wreck {
                 println!("{who}wreck: reason {} — L1 and R1 together to get back on", why.0);
@@ -7797,6 +7814,8 @@ async fn ride(mut args: Args, shell: Option<&mut Shell>) -> Result<Leave, String
             // The stadium's lit camera flashes (V127), each at its fade.
             let flashes = world.seats[0].sim.race.as_ref().and_then(|r| r.flashes.as_deref());
             actors.extend(stadium_flashes.iter().zip(flashes).flat_map(|(s, f)| s.actors(f)));
+            // And MX vs. ATV's (F119).
+            actors.extend(flash_groups.iter().flat_map(|g| g.actors()));
             // The race's drop gate (P313b), standing or swung down, and sunk (P313c).
             let sunk = world.seats[0].sim.race.as_ref().and_then(|r| r.sink.as_deref()).map_or(0.0, |k| k.y.0);
             actors.extend(gate_swing.iter().flat_map(|g| g.actors(sunk)));
@@ -8422,6 +8441,7 @@ async fn ride(mut args: Args, shell: Option<&mut Shell>) -> Result<Leave, String
             // The stadium's lit camera flashes (V127): the software path draws them solid.
             let flashes = world.seats[0].sim.race.as_ref().and_then(|r| r.flashes.as_deref());
             actor.extend(stadium_flashes.iter().zip(flashes).flat_map(|(s, f)| s.shown(f)).map(|(model, at, _)| (model, at)));
+            actor.extend(flash_groups.iter().flat_map(|g| g.shown()).map(|(model, at, _)| (model, at)));
             let sunk = world.seats[0].sim.race.as_ref().and_then(|r| r.sink.as_deref()).map_or(0.0, |k| k.y.0);
             actor.extend(gate_swing.iter().flat_map(|g| g.pieces(sunk)));
             // On a wrapped world (MD43) every rider, plane and car at its copy nearest the camera.
