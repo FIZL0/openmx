@@ -24,7 +24,7 @@ Result: in a world, the disc-map paint shader now draws free09 the same as free0
   - I stopped weston after.
 - "Before B147" GPU frames:
   - Temporary edit: `splat_passes_wgsl` back to `pass.angle.sin_cos()` in `crates/game-render/src/gpu/ground_wgsl.rs`.
-  - Rebuilt release, shot both poses with direct openmx commands, named `*-world-gpu-before.png`.
+  - Rebuilt release, shot both poses with direct openmx commands, named `*-world-gpu-before.png`. They were `shoot.sh`'s world GPU command lines; `research/t52/shoot.sh OUT_DIR -before` now draws the same two frames.
   - Reverted. `git status` is clean on that file. Rebuilt release.
 - New: `research/t52/shoot.sh OUT_DIR [TAG]` draws `{early,late}-{world,alone}-{gpu,sw}.png`.
   - It shoots `world_mxu_free` and free09 alone, on GPU and in software.
