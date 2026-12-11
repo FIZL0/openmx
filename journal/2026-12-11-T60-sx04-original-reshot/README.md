@@ -57,7 +57,7 @@ GPU renderer:
 | ridge | 0.058 | 0.865 | 0.868 (1 px) | -0.011 |
 | lm-crowd01_sx04 | 0.059 | 0.852 | 0.852 (0) | -0.003 |
 | lm-thqsxgate | 0.094 | 0.801 | 0.801 (0) | -0.004 |
-| lm-leaderlight1 | 0.077 | 0.600 | 0.600 (1 px left, 1 px up) | -0.001 |
+| lm-leaderlight1 | 0.077 | 0.600 | 0.600 (1 px left, 1 px up; ties no shift to 3 places) | -0.001 |
 | start | 0.054 | 0.800 | 0.800 (0) | -0.002 |
 | live | 0.050 | 0.872 | 0.872 (0) | -0.013 |
 
