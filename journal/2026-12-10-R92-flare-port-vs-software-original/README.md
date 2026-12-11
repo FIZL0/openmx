@@ -1,6 +1,6 @@
 # R92: Glamis (nat03) sun flare, port vs. the original on PCSX2's software renderer
 
-Result: the port's flare is about 1.64 times too dim. Its size is within about 6 % of the original's, and its place is within 3 px. The number to change is the tint alpha in `crates/game-render/src/sun_flare.rs` `glow()`: `self.alpha / 128.0` should be `self.alpha * 1.64 / 128.0` (queued as F118). Nothing in the product was changed here.
+Result: the port's flare is about 1.64 times too dim. Its size is about 6 % too big, and its place is within 3 px. The number to change is the tint alpha in `crates/game-render/src/sun_flare.rs` `glow()`: `self.alpha / 128.0` should be `self.alpha * 1.64 / 128.0` (queued as F118). Nothing in the product was changed here.
 
 ## Note for every later original shot: flares need the software renderer
 
@@ -42,7 +42,9 @@ Added luminance (0 to 255), mean over the sky rings round the sun. Original = so
 - Total added light (sum, thousands): start 2905 vs 1903, sun-edge 2826 vs 1818, sun-low 2652 vs 1755. Port is 0.63 to 0.66 of the original's.
 - The core is clipped in both (255), so peak numbers say nothing about the strength.
 - Far from the sun (r 250 and 300) both add nothing (0.1 to 0.2), so software and hardware originals differ only by the flare there.
-- live: the saved game's rider and camera were not the same as the port's at the pose, so its centres differ by 30 px; its rings read like the others (about 1.6).
+- live (the game's own camera at load; the port was put at the pose it read): original 88.3, 64.5, 50.0, 37.6, 24.2, 13.9, 7.2 at r 32, 48, 64, 80, 100, 130, 160; port 65.8, 48.7, 37.4, 28.8, 20.3, 11.9, 7.4. Ratios 1.34, 1.32, 1.34, 1.31, 1.19, 1.17, 0.97. Total 2396k vs 1912k (1.25).
+  - This is lower than the other poses (1.65). The flare centres differ by 30 px (original 286,134, port 317,130): the camera in the saved game was not exactly the pose read, so the pair is not like-for-like and the rings are cut at different places. It is the weakest of the three; the gain of 1.64 rests on start, sun-edge and sun-low (and the live ratio says the true gain may be nearer 1.3 to 1.65).
+- Rebuilding the "without flare" half: copy the track folder, set `NumberOfSunFlares=0` in `Env/nat03/Nat03.toy`, and run `M=<that mods folder> bash shoot.sh OUT`. The with-flare half is `shoot.sh OUT` alone. Alpha checks: `FlareAlpha=82`, and 82 with `FlareScreenSize=235`, in the same toy.
 
 Check of the fix, start pose, same rings (orig / port with `FlareAlpha=82` / port with 82 and size 235):
 
@@ -54,7 +56,7 @@ Check of the fix, start pose, same rings (orig / port with `FlareAlpha=82` / por
 | 160 | 9.4 | 11.8 | 9.2 |
 | total (k) | 2905 | 3068 | 2737 |
 
-- Alpha 82 alone is within 6 % on the total and 4 % at r 48 to 100. Both variants are about equally far off, on opposite sides. So: gain 1.64, size untouched.
+- Alpha 82 alone is within 6 % on the total and 4 % at r 48 to 100, but overshoots the tail (r 130: +12 %, r 160: +26 %). With size 235 the tail is within 6 % but r 48 is 9 % low and the total 6 % low. So the strength is the clear gap (gain 1.64); the size gap is real but small (about 6 % too big, flareScreenSize about 235 to 240). A gain of 1.64 with the size left is the minimal change; the size trim is optional and F118 may try it.
 
 Pictures (original on the software renderer, port now, port with `FlareAlpha=82`; 60 %): `start-…`, `live-…`, `sun-edge-…`, `sun-low-…` `.jpg`.
 

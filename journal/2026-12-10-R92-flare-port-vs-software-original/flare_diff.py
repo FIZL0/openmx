@@ -16,7 +16,7 @@ d = [[max(0.0, L(A, w, x, y) - L(B, w, x, y)) if y < maxrow else 0.0 for x in ra
 tot = sum(map(sum, d))
 cx = sum(x * v for row in d for x, v in enumerate(row)) / tot
 cy = sum(y * v for y, row in enumerate(d) for v in row) / tot
-# the sun is where the diff is largest after a 9x9 blur
+# the sun is where the diff is largest on a sparse 3x3 sample (6 px apart) sum
 best = (0, 0, 0)
 for y in range(8, maxrow, 2):
     for x in range(8, w - 8, 2):
