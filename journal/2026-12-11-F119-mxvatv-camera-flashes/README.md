@@ -15,7 +15,7 @@ B148 hid MX vs. ATV's numbered camera flashes, because they whitened the crowd. 
 - The disc gives 3 groups on every track that has flashes. That is FS01-08, MC06-08 and SX01-18.
 - Each group gets its own flash object. The object ticks in a race and in a free ride alike.
 - Each group has a floor, the `ConstantFlashPercent` from the track's .toy file. On SX04 it is 0.0025.
-- Each group has a pool of up to 500 flashes, the scene's `cameraflash01`, `cameraflash02`, `cameraflash03` props.
+- Each group's pool starts with room for 500 flashes and grows past that (FUN_0051b040), so it holds all of the scene's `cameraflash01`, `cameraflash02`, `cameraflash03` props.
 - Every 0.18 s, the object lights a random batch from its pool. The rule is the same as Unleashed's.
 - A race card in places 1 to 3 at the finish bursts every group:
   - Player in 1st: `PlayerWinBurstPercent`. SX04: 0.06.

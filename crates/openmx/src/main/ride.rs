@@ -1372,7 +1372,7 @@ async fn ride(mut args: Args, shell: Option<&mut Shell>) -> Result<Leave, String
     // F119: MX vs. ATV's numbered camera flashes (B148: never drawn standing), lit in groups as its
     // stadium activities light them, in a race and a free ride alike.
     let flash_groups = look.models.iter().any(|p| camera_flashes::is_numbered_flash(&p.model)).then(|| {
-        let toy = archives.iter().find_map(|a| a.read_suffix(&format!("{stem}.toy")).ok()).map(|b| ini::text(&b)).unwrap_or_default();
+        let toy = archives.iter().find_map(|a| a.read_suffix(&format!("\\{stem}.toy")).ok()).map(|b| ini::text(&b)).unwrap_or_default();
         camera_flashes::FlashGroups::take(&mut look, &toy)
     }).flatten();
     if let Some(g) = &flash_groups {
