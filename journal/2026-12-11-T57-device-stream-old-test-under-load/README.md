@@ -12,11 +12,13 @@ Result: done. The old test fails under load with the same error as T47's merge g
 
 - The old test body was added for the run as an ignored test, `t57_old_device_stream_opens_again`, in `crates/openmx/tests/audio.rs`, beside the new one.
 - The old body waits with `b89_mix_moves_on`. Nothing tends the stream.
-- After the run, the test was removed with `git restore`. Nothing of it is committed.
+- After the run, the test was removed with `git restore`. It is kept, with the forced-failure tests below, in `temporary-tests.rs` in this folder: paste it into `audio.rs` to run it again.
 
 ## Load run
 
-- Script: `load.sh` in this folder. It was not changed.
+- Script: `load.sh` in this folder, new in T57 (run it with `bash load.sh <audio test binary> <rounds> <log dir>`).
+- T53 kept no script. This one follows T53's journal: 8 copies at once, a busy loop on every core. T53 ran 5 rounds; this ran 10.
+- The failing copy's log is `old-test-failed-r7-c8.log` in this folder.
 - 8 copies of the audio test binary ran at once.
 - Filter: `b89_ t57_old_ --include-ignored --test-threads=4`.
 - A busy loop ran on every core (32).
@@ -55,3 +57,4 @@ The device error is random. So two more temporary ignored tests forced the failu
 ## Not verified
 
 - Why the round 8 copy hung. It is filed as B152. Nothing more was looked into.
+- That the load matches T47's merge gate exactly: the gate's load is the other slots, which cannot be replayed. The match is the error: the same POLLERR on the reopened stream and the same panic line as T53's journal reports from the gate.
