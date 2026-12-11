@@ -207,10 +207,17 @@ pub fn plant_lambert(sun: V3, normal: V3) -> f32 {
 
 /// An MX vs. ATV plant's light before its vertex colour (B149, read in R93): the ambient light's
 /// colour times the scene's `EcoAmbientScale`, plus the same colour times `EcoDiffuseScale` and
-/// `lambert`, each colour clamped at 1. The sun's own colour takes no part.
+/// `lambert`, each colour clamped at [`PLANT_LIGHT_TOP`]. The sun's own colour takes no part.
 pub fn plant_light(ambient: [f32; 3], ambient_scale: [f32; 3], diffuse_scale: [f32; 3], lambert: f32) -> [f32; 3] {
-    std::array::from_fn(|c| (ambient[c] * ambient_scale[c] + ambient[c] * diffuse_scale[c] * lambert).clamp(0.0, 1.0))
+    std::array::from_fn(|c| {
+        (ambient[c] * ambient_scale[c] + ambient[c] * diffuse_scale[c] * lambert).clamp(0.0, PLANT_LIGHT_TOP)
+    })
 }
+
+/// The most light an MX vs. ATV plant takes (B155): 2, the GS modulate's top (a vertex colour of
+/// 255 of 128). T58's GS dump of the original at Glamis shows plant colours up to twice the
+/// ambient (137,141,171 of 128), so there is no clamp at 1 (128), as R93 had read.
+pub const PLANT_LIGHT_TOP: f32 = 2.0;
 
 /// The member `file` names, from the first archive that has it by its whole name, and failing that
 /// from the first with a member merely ending in it; the first `map` archives are tried last
@@ -1433,12 +1440,14 @@ mod tests {
     }
 
     /// B149: Glamis' (Nat03) plants under the original's light, at lambert 0, 0.5 and 1 (R93's
-    /// table): the ambient's colour 137,141,170 for both terms, clamped at 1, the sun's own colour
-    /// 212,179,122 taking no part. The sun is high, and a plant takes it by its horizontal
-    /// direction alone, so a normal facing straight against that is at lambert 1. Diffuse, the way
-    /// every port plant was lit before, gave 0.95,0.90,0.91 and 1.37,1.25,1.15 there.
+    /// table): the ambient's colour 137,141,170 for both terms, the sun's own colour 212,179,122
+    /// taking no part. The sun is high, and a plant takes it by its horizontal direction alone, so
+    /// a normal facing straight against that is at lambert 1. Diffuse, the way every port plant was
+    /// lit before, gave 0.95,0.90,0.91 and 1.37,1.25,1.15 there. B155: no clamp at 1; T58's GS
+    /// dump of the original shows plant vertex colours up to twice the ambient (137,141,171 of 128),
+    /// so a plant at lambert 1 takes 1.07,1.10,1.34, clamped only at 2, the GS modulate's top.
     #[test]
-    fn a_glamis_plant_takes_the_ambient_colour_twice_and_no_more_than_one() {
+    fn a_glamis_plant_takes_the_ambient_colour_twice() {
         let nat03 = Lighting {
             sun: v3(0.6, -0.8, 0.0),
             sun_color: [212.0 / 255.0, 179.0 / 255.0, 122.0 / 255.0],
@@ -1452,16 +1461,21 @@ mod tests {
         for (normal, want) in [
             (v3(1.0, 0.0, 0.0), [0.537, 0.553, 0.667]),
             (v3(-c, 0.0, s), [0.806, 0.829, 1.0]),
-            (v3(-1.0, 0.0, 0.0), [1.0, 1.0, 1.0]),
+            (v3(-1.0, 0.0, 0.0), [1.075, 1.106, 1.333]),
         ] {
             let got = vertex_light(plant, &nat03, normal, paint);
             for k in 0..3 {
                 assert!((got[k] - want[k]).abs() < 0.002, "normal {normal:?}: {got:?}, want {want:?}");
             }
         }
-        // The vertex colour multiplies after the clamp: half paint halves the clamped light.
+        // The vertex colour multiplies after the clamp: half paint halves the light.
         let half = vertex_light(plant, &nat03, v3(-1.0, 0.0, 0.0), [64, 64, 64, 128]);
-        assert_eq!(half, [0.5; 3]);
+        for k in 0..3 {
+            assert!((half[k] - nat03.ambient[k]).abs() < 1e-5, "{half:?}");
+        }
+        // The clamp is at 2, the most the GS's modulate takes (255 of 128).
+        let bright = Lighting { ambient: [0.8, 0.9, 1.2], ..nat03 };
+        assert_eq!(vertex_light(plant, &bright, v3(-1.0, 0.0, 0.0), paint), [1.6, 1.8, 2.0]);
         // The scene's scales weigh each term.
         let scaled = Shading::Plant { ambient: [0.5; 3], diffuse: [0.0; 3] };
         let got = vertex_light(scaled, &nat03, v3(-1.0, 0.0, 0.0), paint);
