@@ -55,6 +55,9 @@ Result: fixed. Reproduced: yes.
 
 ## Not verified
 
+- No test runs `Grove::load` or `Grove::test_as_plants` itself: it needs a track's archives. The tests cover the surface change and the scene flag that gates it; the Glamis after shot shows the load path takes it.
+- A plant material that names `alphaTestOnOff = 0` is left untested (spec review): the dump has no such plant draw to say otherwise.
+
 - Where 64 comes from (R98). If it depends on the species, the distance or the `.psm`, other plants or tracks may need another value.
 - Only one frame's plant draws were dumped (T58), and both were at 64.
 - Other MX vs. ATV tracks were not shot. Every ATV scene with eco scales now tests its plant models at 64.

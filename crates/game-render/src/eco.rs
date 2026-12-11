@@ -404,6 +404,10 @@ pub const MXVATV_PLANT_CUTOFF: u8 = 2 * MXVATV_PLANT_REFERENCE + 2;
 /// [`Grove::test_as_plants`]): passing at [`MXVATV_PLANT_CUTOFF`], a failing texel drawing nothing.
 /// `cut` is its [`cut_out`] copy, which keeps [`FOLIAGE_CUTOFF`] where that is higher.
 pub fn mxvatv_plant_test(s: Surface, cut: bool) -> Surface {
+    // A material that draws every texel (`alphaTestOnOff = 0`) is no plant draw the dump saw.
+    if s.cutoff == 0 && s.depth_cutoff == 0 {
+        return s;
+    }
     let cutoff = if cut { MXVATV_PLANT_CUTOFF.max(FOLIAGE_CUTOFF) } else { MXVATV_PLANT_CUTOFF };
     Surface { cutoff, depth_cutoff: 0, ..s }
 }

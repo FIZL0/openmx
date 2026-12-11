@@ -33,6 +33,9 @@ fn an_mxvatv_plant_is_tested_at_64_not_at_its_psms_120() {
     let cut = eco::mxvatv_plant_test(eco::cut_out(read), true);
     assert_eq!(cut.cutoff, MXVATV_PLANT_CUTOFF.max(FOLIAGE_CUTOFF));
     assert!(cut.keep_coverage && !cut.blend);
+    // A plant material that turns the test off keeps drawing every texel.
+    let off = surface(&format!("{NAT03ECO}alphaTestOnOff = 0\n"));
+    assert_eq!(eco::mxvatv_plant_test(off, false).cutoff, 0);
 }
 
 #[test]
