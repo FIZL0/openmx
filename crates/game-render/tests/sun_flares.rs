@@ -60,3 +60,22 @@ fn every_tracks_flares() {
     // 39 tracks and four freeride `_ss` scenes (free10_ss has none, as free10).
     assert_eq!(drawn, 43);
 }
+
+/// F118: Glamis' (nat03) flare, flareAlpha 50, draws with the alpha of 82 that the original's picture
+/// on PCSX2's software renderer shows (R92: 1.64 times the port's light round the sun). No disc needed.
+#[test]
+fn glamis_flare_draws_at_the_originals_strength() {
+    assert_eq!(sun_flare::FLARE_GAIN, 1.64);
+    let toy = "[SunFlares]\nNumberOfSunFlares=1\n\n[SunFlare1]\nTextureMap=SunFlare33.tga\nSaturation=T\n\
+        SaturationMinColor=0,0,0,0\nSaturationMaxColor=0,0,0,180\nMinScale=0.5\nMaxScale=3\n\
+        Position=1869.634521,579.4,2133.083740\nTargetPosition=2880.000000,400.000000,2880.000000\n\
+        useToyFlareSettings=1\nOcclusionSampleSize=26\nFlareRGBA=128.0,128.0,128.0,0\nFlareAlpha=50\nFlareScreenSize=250\n";
+    let f = &sun_flare::flares(toy)[0];
+    assert_eq!((f.alpha, f.screen_size), (50.0, 250.0));
+    let eye = game_render::mat::v3(0.0, 0.0, 0.0);
+    let cam = game_render::Camera { eye, at: f.light.scale(-1.0), fov: 85f32.to_radians(), near: 0.05, far: 4000.0, up: None };
+    let g = f.glow(&cam, 640, 480, 1.0, 0).unwrap();
+    for v in g.tris.iter().flatten() {
+        assert!((v.tint[3] * 128.0 - 82.0).abs() < 0.01, "{:?}", v.tint);
+    }
+}

@@ -47,6 +47,10 @@ pub const POINT_DISTANCE: f32 = 20.0;
 /// How far in front of the eye the port lays its quad, in feet, at the least: half as far again as
 /// the near plane where that is further, and short of anything the camera looks over.
 pub const QUAD_DEPTH: f32 = 1.0;
+/// How much brighter the original draws its flare than `flareAlpha / 128` says: on PCSX2's software
+/// renderer Glamis' flare adds 1.64 times the port's light round the sun (R92), so alpha 50 draws as 82.
+/// Why is not traced; only nat03 was measured.
+pub const FLARE_GAIN: f32 = 1.64;
 
 /// One `[SunFlareN]` as the original reads it.
 #[derive(Clone, Debug, PartialEq)]
@@ -174,7 +178,7 @@ impl SunFlare {
             self.color[0] / 128.0,
             self.color[1] / 128.0,
             self.color[2] / 128.0,
-            (self.alpha / 128.0) * visible.min(1.0),
+            (self.alpha * FLARE_GAIN / 128.0) * visible.min(1.0),
         ];
         let corner = |i: f32, j: f32, uv: [f32; 2]| {
             let at = centre.add(right.scale(i * half)).add(up.scale(j * half));
@@ -279,7 +283,7 @@ mod tests {
         assert!(f.glow(&toward, 640, 448, 0.0, 0).is_none());
         let g = f.glow(&toward, 640, 448, 0.5, 3).unwrap();
         assert!(g.additive && g.texture == 3 && g.tris.len() == 2);
-        assert!((g.tris[0][0].tint[3] - 50.0 / 128.0 * 0.5).abs() < 1e-6);
+        assert!((g.tris[0][0].tint[3] - 50.0 * FLARE_GAIN / 128.0 * 0.5).abs() < 1e-6);
     }
 
     /// Straight at the sun, the sprite is 2 × flareScreenSize lines of a 448-line view tall, centred.
