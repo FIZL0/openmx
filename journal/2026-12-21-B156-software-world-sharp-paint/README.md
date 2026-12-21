@@ -2,9 +2,11 @@
 
 ## Answer
 
-Fixed. A world's disc map in software now gets its blotches back. The early right patch went from r 0.07 to 0.94 against the reference.
+Fixed. A world's disc map in software now gets its blotches back. The right patch of the world software frame, against free09 alone in software, went from r 0.07 to 0.94.
 
 ## Result
+
+The brief's check (world software right patch against alone software), run on main's code before the fix, fails: r 0.073 and 0.105, not "well above 0.1". After the fix it passes.
 
 - Early right patch: r 0.073 before, 0.939 after (at (0,0)).
 - Late right patch: r 0.105 before, 0.932 after (at (0,0)).
