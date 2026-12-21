@@ -830,6 +830,11 @@ pub fn modulation_byte(m: f32) -> u8 {
     (f32::from(MODULATE_ONE) + m.max(1e-6).log2() * MODULATE_STEPS).round().clamp(0.0, 255.0) as u8
 }
 
+/// The factor a [`modulation_byte`] stands for, as the GPU reads a modulate page (MD35).
+pub fn modulation_of(b: u8) -> f32 {
+    ((f32::from(b) - f32::from(MODULATE_ONE)) / MODULATE_STEPS).exp2()
+}
+
 /// [`modulation_byte`]'s byte for one.
 pub const MODULATE_ONE: u8 = 128;
 /// [`modulation_byte`]'s steps a doubling.
@@ -930,8 +935,39 @@ impl WorldPaint {
     /// The ground's colour before any light at a point of the world (0..255): the owner's own paint,
     /// or on a join every near map's blended.
     pub fn paint(&self, x: f32, z: f32) -> [f32; 3] {
+        self.blended(x, z, &|i| self.tile_paint(i, x, z))
+    }
+
+    /// [`WorldPaint::paint`] with each disc map's splat run per pixel, as the GPU paints a world
+    /// (MD35, B156): its passes and meshes ([`crate::splat::Splat::paint_at`], read `depth` feet
+    /// from the original's paint camera, V97) times its modulate page there. The baked pages alone,
+    /// four and a half feet a pixel, lose the layers that repeat every 25 feet. A map without a
+    /// sharp splat, or whose modulate page is let go (P283), paints as [`WorldPaint::paint`].
+    pub fn paint_sharp(&self, x: f32, z: f32, depth: f32) -> [f32; 3] {
+        self.blended(x, z, &|i| self.tile_paint_sharp(i, x, z, depth))
+    }
+
+    /// Map `i`'s colour as [`WorldPaint::paint_sharp`] paints it.
+    fn tile_paint_sharp(&self, i: usize, x: f32, z: f32, depth: f32) -> [f32; 3] {
+        let t = &self.tiles[i];
+        let (Some(sharp), Some(pages)) = (t.sharp(), t.pages.as_ref()) else { return self.tile_paint(i, x, z) };
+        let (mx, mz) = self.regions.mirrored(i, x, z);
+        let (lx, lz) = (mx - t.at[0], mz - t.at[1]);
+        let Some((page, [u, v])) = pages.page_at(lx, lz) else { return self.tile_paint(i, x, z) };
+        let m = &sharp.modulate[page];
+        if m.rgba.is_empty() {
+            return self.tile_paint(i, x, z);
+        }
+        let b = m.sample_smooth(u, v);
+        let c = sharp.splat.paint_at(lx, lz, depth);
+        [0, 1, 2].map(|k| f32::from(c[k]) * modulation_of(b[k]))
+    }
+
+    /// The owner's colour at a point of the world, `tile` giving each map's, or on a join every
+    /// near map's blended.
+    fn blended(&self, x: f32, z: f32, tile: &dyn Fn(usize) -> [f32; 3]) -> [f32; 3] {
         if let Some(o) = self.regions.owner(x, z) {
-            return self.tile_paint(o, x, z);
+            return tile(o);
         }
         let w = self.regions.weights(x, z);
         let total: f32 = w.iter().sum();
@@ -941,7 +977,7 @@ impl WorldPaint {
         let mut c = [0.0; 3];
         for (i, &w) in w.iter().enumerate() {
             if w / total > 1.0 / 512.0 {
-                let t = self.tile_paint(i, x, z);
+                let t = tile(i);
                 (0..3).for_each(|k| c[k] += t[k] * w / total);
             }
         }
