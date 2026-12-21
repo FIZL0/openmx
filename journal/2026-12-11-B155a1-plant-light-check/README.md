@@ -25,8 +25,9 @@ Result: fixed, and already on main. The clamp at 2 landed in B155. Today's main 
 
 ## Reproduced
 
-- No. The clamp at 1 was already fixed when this task began.
-- B155 reproduced it with the failing test in `18eab80fc`.
+- Yes, on the code from before the fix. The clamp at 1 was already fixed on main when this task began.
+- Checked out `18eab80fc` (B155's test, before its fix) in a scratch worktree and ran the test there. It fails:
+  `normal V3 { x: -1.0, y: 0.0, z: 0.0 }: [1.0, 1.0, 1.0], want [1.075, 1.106, 1.333]`
 - Today on main, `cargo test -p game-render --lib a_glamis_plant` passes (`world::tests::a_glamis_plant_takes_the_ambient_colour_twice`).
 
 ## Picture check, re-run on today's main
