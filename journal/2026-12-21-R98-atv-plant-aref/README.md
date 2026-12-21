@@ -90,6 +90,12 @@ Open question for the other ATV materials:
 - No BellStretch draw was found in T58's Glamis frame, so there is no TEST row for it. The prop may be out of view.
 - The only evidence: the frame writes the 120 pass packet but nothing draws with it. The plants (`nat03eco`) are overridden to 64.
 
+## Cautions
+
+- The dump's 0x5878d has ATE 1, while R97's default descriptor has ATE 0. If that 0x5878d packet is a no-alphaTestOnOff material, it already weighs against R97's ATE 0. It is not proven that it is one.
+- The saved state has no 0x5878d, 0x5810d or 0x5840d, though the loader builds pass packets at load. So the 120 packet may be built at load into a buffer the RAM scan did not match, or per frame. Not resolved.
+- The ELF search for 0x40d, 0x840d, 0x5040d and 0x400 immediates was by grep on single instructions. The full value 0x5840d was not searched ELF-wide, so "no constant" is weak.
+
 ## Not verified
 
 - The ELF address and formula of the 64 (not found).
