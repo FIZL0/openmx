@@ -21,13 +21,12 @@ Result: fixed. Reproduced: yes.
   - `level_of_corners`: the level a triangle reads, from its corners on screen and in texels, by the faster screen direction (as a GPU picks), rounded up.
 - `crates/game-render/src/world.rs`:
   - `Assets` keeps the levels, made the first time a texture is drawn under a cut-out that keeps coverage. Dropped when a texture is replaced or released.
-  - `queue_model` tags such triangles with their chain and level; `texel_of` reads the nearest texel of that level.
-  - `smooth_read`: blended, tested plants the GPU reads at full size alone (B150's `full_size_only`, `--foliage original`) are read bilinearly, as the GPU does. Everything else still reads the nearest texel.
+  - `queue_model` tags such triangles with their chain and level; `texel_of` reads the nearest texel of that level. Everything else still reads the full size's nearest texel.
 - `crates/game-render/src/raster.rs`: `Batch::size`.
 
 ## Tried and dropped
 
-- Bilinear full-size read alone (first attempt): 315 pixels changed and the dots stayed. The default foliage is `cutout`, which that did not touch, and a bilinear read of a far bush still lands on holes. Kept only for `--foliage original` (`original-foliage-gpu-before-after-3x.jpg`: little change).
+- Bilinear full-size read alone, for the blended plants of `--foliage original` (first attempt): 315 pixels changed and the dots stayed (`original-foliage-gpu-before-after-3x.jpg`: GPU, before, bilinear). The default foliage is `cutout`, which that did not touch. Removed after the spec review as not asked; `--foliage original` in the software renderer is unchanged by this task.
 - Level by area (geometric mean of the two directions), rounded to nearest: fuller but still dotted.
 - Level by the faster direction, rounded to nearest: chunkier, still holes.
 - Rounded up (landed): matches the GPU's clumps and its dark hollow (`lower-bush-gpu-nearest-rounded-up-5x.jpg`: GPU, rounded to nearest, rounded up). Reason: a bilinear read spans about two texels, so the nearest texel's match is one level coarser.
@@ -38,7 +37,15 @@ Result: fixed. Reproduced: yes.
 - `cargo test -p game-render --test software_plant_read --test atv_alpha_test_default`. The far-bush test (`a_far_crisp_bush_keeps_its_leaves...`) draws 0 pixels with main's full-size nearest read; it asks for 4 (a sixteenth of 64).
 - free06 (MX Unleashed) start, software, old vs new binary: 107 pixels differ, all far trees on the horizon. Its bushes also keep coverage now.
 
+## Spec review
+
+- Fixed: comments said "nearest level" where the code rounds up; the test file's header described the dropped bilinear read; the material lookup no longer clamps its index.
+- Reverted: the bilinear read for `--foliage original` (not asked).
+- Left: the chain is made under the lock the queueing threads share, so they wait once per new plant texture.
+
 ## Not verified
+
+- `--foliage original` in the software renderer still shows dots (`sw-orig`). The GPU's original-foliage shot is also hatched, so the brief's "like the GPU shot" was checked on the default foliage only.
 
 - Speed on a slow machine (the T490) was not measured. Levels are made once per texture; per triangle the cost is one level pick. Glamis shot wall time was about the same (33 s vs 36 s, whole run).
 - Other MX vs. ATV tracks and other camera poses were not shot.

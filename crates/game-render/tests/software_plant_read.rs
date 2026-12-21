@@ -1,47 +1,21 @@
-//! B157: the software renderer read every texture by its nearest texel, so MX vs. ATV's bushes on
-//! Glamis (nat03), blended and tested at 64 (B153), passed the test at scattered pixels and broke
-//! into single dots at a distance, where the GPU, reading them bilinearly at full size (B150's
-//! `full_size_only`), drew them solid. The software path now reads those plants bilinearly too, and
-//! every other texture by its nearest texel as before.
+//! B157: the software renderer read every texture at its full size, by its nearest texel, so MX vs.
+//! ATV's bushes on Glamis (nat03) under the Crisp foliage broke into single dots at a distance: a
+//! pixel's centre landed on a leaf or a hole by chance. The GPU reads smaller levels that keep the
+//! full size's coverage (V58) and drew them solid. The software path now reads such cut-outs from
+//! coverage-kept levels too (`soft_levels`), picked by the triangle's size on screen.
 
-use game_render::eco::{self, MXVATV_PLANT_CUTOFF};
+use game_render::eco;
 use game_render::mat::{M4, V3};
 use game_render::psg::{Model, Tri, Vertex};
 use game_render::pst::Texture;
 use game_render::raster::Frame;
 use game_render::scene::{Material, Shading};
 use game_render::soft_levels::{coverage_levels, level_of};
-use game_render::world::{Assets, Lighting, Loaded, Surface, draw_model, smooth_read};
+use game_render::world::{Assets, Lighting, Loaded, Surface, draw_model};
 
 /// `nat03eco.psm`, Glamis's plants.
 const NAT03ECO: &str = "[ShaderPass_1]\nmicroProgramName = Vu1StripDiffuse.vuo\nTextureMap_1 = nat03eco\n\
                         alphaBlendingOnOff = 1\nalphaReferenceValue = 120\n";
-
-fn glamis_plant() -> Surface {
-    eco::mxvatv_plant_test(Surface::of(&Material::parse(NAT03ECO)), false)
-}
-
-#[test]
-fn glamis_plants_are_read_bilinearly_and_nothing_else_is() {
-    let plant = glamis_plant();
-    assert_eq!(plant.cutoff, MXVATV_PLANT_CUTOFF);
-    assert!(smooth_read(&plant), "the GPU reads these at full size, bilinearly");
-    assert!(!smooth_read(&eco::mxvatv_plant_test(eco::cut_out(Surface::of(&Material::parse(NAT03ECO))), true)), "Crisp foliage keeps its coverage");
-    assert!(!smooth_read(&Surface::default()), "a plain cut-out");
-    assert!(!smooth_read(&Surface { cutoff: 0, depth_cutoff: 0, ..Surface::default() }), "opaque");
-    assert!(!smooth_read(&Surface { blend: true, additive: true, ..Surface::default() }), "additive");
-}
-
-/// A 16x16 frame filled by one quad textured with a 2x2 white checker of alpha 255 and 0, under
-/// `surface`: how many pixels came out full white, and how many partly white (blended).
-fn checker_quad(surface: Surface) -> (usize, usize) {
-    let checker = Texture {
-        width: 2,
-        height: 2,
-        rgba: vec![255, 255, 255, 255, 255, 255, 255, 0, 255, 255, 255, 0, 255, 255, 255, 255],
-    };
-    quad(checker, surface, 16)
-}
 
 /// A `side`-pixel square frame filled by one quad of `texture` under `surface`: how many pixels came
 /// out full white, and how many partly white.
@@ -77,17 +51,6 @@ fn quad(texture: Texture, surface: Surface, side: usize) -> (usize, usize) {
     (px.iter().filter(|&&p| p == 255).count(), px.iter().filter(|&&p| p > 0 && p < 255).count())
 }
 
-#[test]
-fn a_glamis_plant_mixes_its_texels_where_a_plain_cut_out_takes_the_nearest() {
-    // Nearest texel: four hard 8x8 squares, half the frame white and the rest untouched.
-    assert_eq!(checker_quad(Surface::default()), (128, 0));
-    // Bilinear: the alpha between the texels is mixed, so the plant's blend leaves pixels part
-    // white, and only a few at the texels' middles are whole.
-    let (whole, part) = checker_quad(glamis_plant());
-    assert!(part > 0, "no pixel mixed: still read by the nearest texel");
-    assert!(whole < 128, "{whole} whole pixels: still read by the nearest texel");
-}
-
 /// A 64x64 white texture whose leaves are one texel in every 4x4: alpha 255 at `(4i + 1, 4j + 1)`
 /// and 0 elsewhere, a sixteenth of it drawn.
 fn sparse_leaves() -> Texture {
@@ -108,6 +71,8 @@ fn a_far_crisp_bush_keeps_its_leaves_where_the_nearest_full_size_texel_lost_them
     // Up close the full size is read, texel for texel.
     let (near, _) = quad(sparse_leaves(), crisp, 64);
     assert_eq!(near, 256);
+    // A cut-out that does not keep its coverage still reads its full size's nearest texel.
+    assert_eq!(quad(sparse_leaves(), Surface::default(), 8), (0, 0));
 }
 
 #[test]

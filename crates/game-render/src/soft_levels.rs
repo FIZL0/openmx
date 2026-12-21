@@ -86,9 +86,9 @@ pub fn coverage_levels(t: &Texture, cutoff: u8) -> Vec<Texture> {
 
 /// The level a triangle is read at, from its corners on screen `p` (pixels) and in its texture
 /// `t` (texels): as a GPU picks it, by the screen direction along which the texels go by fastest,
-/// to the nearest level and never past `last`. A triangle seen edge-on reads the smaller level its
-/// squeezed direction asks for, as the GPU's bush leaves do, not the average of the two. One with
-/// no area on screen reads the full size.
+/// rounded up as [`level_of`] does and never past `last`. A triangle seen edge-on reads the smaller
+/// level its squeezed direction asks for, as the GPU's bush leaves do, not the average of the two.
+/// One with no area on screen reads the full size.
 pub fn level_of_corners(p: [[f32; 2]; 3], t: [[f32; 2]; 3], last: usize) -> usize {
     let (e1, e2) = ([p[1][0] - p[0][0], p[1][1] - p[0][1]], [p[2][0] - p[0][0], p[2][1] - p[0][1]]);
     let (f1, f2) = ([t[1][0] - t[0][0], t[1][1] - t[0][1]], [t[2][0] - t[0][0], t[2][1] - t[0][1]]);
@@ -108,8 +108,10 @@ pub fn level_of_corners(p: [[f32; 2]; 3], t: [[f32; 2]; 3], last: usize) -> usiz
 const LEVEL_SLACK: f32 = 0.01;
 
 /// The level a triangle is read at: how many halvings bring its texels on screen to about one a
-/// pixel, from its area in texels (`texels`) and in pixels (`pixels`), to the nearest level and
-/// never past `last`.
+/// pixel, from its area in texels (`texels`) and in pixels (`pixels`), never past `last`. Rounded
+/// up, not to the nearest: the GPU's bilinear read spans about two texels of its level, so the
+/// nearest texel's match is the level after (B157: rounded to the nearest, Glamis' far bushes
+/// still showed holes the GPU's do not).
 pub fn level_of(texels: f32, pixels: f32, last: usize) -> usize {
     if !(texels > 0.0 && pixels > 0.0) {
         return 0;

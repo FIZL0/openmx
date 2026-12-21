@@ -1127,12 +1127,11 @@ pub fn draw_model_covered(
 
 /// A queued model triangle's texel: its tag is its texture's index in [`Assets::textures`] plus one,
 /// and 0 is untextured, flat white. The tag's top two bits are its material's clamp along u and v
-/// ([`tag_of`]), and the next one down says it is read bilinearly ([`SMOOTH`]). With [`KEEP`], the
-/// index is instead of a chain of coverage-kept levels ([`Assets::soft_chain`]), and the level read
-/// is under [`LEVEL_SHIFT`].
+/// ([`tag_of`]). With [`KEEP`], the index is instead of a chain of coverage-kept levels
+/// ([`Assets::soft_chain`]), and the level read is under [`LEVEL_SHIFT`].
 fn texel_of(assets: &Assets) -> impl Fn(u32, f32, f32) -> [u8; 4] + Sync + '_ {
     let chains = assets.soft_levels.lock().unwrap_or_else(|e| e.into_inner()).chains.clone();
-    move |tag, u, v| match tag & !(CLAMP_U | CLAMP_V | SMOOTH) {
+    move |tag, u, v| match tag & !(CLAMP_U | CLAMP_V) {
         0 => [255, 255, 255, 255],
         t if t & KEEP != 0 => {
             let chain = &chains[(t & INDEX) as usize - 1];
@@ -1141,16 +1140,9 @@ fn texel_of(assets: &Assets) -> impl Fn(u32, f32, f32) -> [u8; 4] + Sync + '_ {
             level.sample(clamp(u, tag & CLAMP_U != 0), clamp(v, tag & CLAMP_V != 0))
         }
         t => {
-            let texture = &assets.textures[t as usize - 1];
-            if tag & SMOOTH != 0 {
-                // Clamped to the edge texels' centres, so the four read never wrap to the far side.
-                let clamp = |c: f32, on: bool, n: usize| if on { c.clamp(0.5 / n as f32, 1.0 - 0.5 / n as f32) } else { c };
-                let (u, v) = (clamp(u, tag & CLAMP_U != 0, texture.width.max(1)), clamp(v, tag & CLAMP_V != 0, texture.height.max(1)));
-                return texture.sample_smooth(u, v);
-            }
             // Just short of 1, which the wrap would take back round to the first texel.
             let clamp = |c: f32, on: bool| if on { c.clamp(0.0, 0.999_999) } else { c };
-            texture.sample(clamp(u, tag & CLAMP_U != 0), clamp(v, tag & CLAMP_V != 0))
+            assets.textures[t as usize - 1].sample(clamp(u, tag & CLAMP_U != 0), clamp(v, tag & CLAMP_V != 0))
         }
     }
 }
@@ -1158,9 +1150,6 @@ fn texel_of(assets: &Assets) -> impl Fn(u32, f32, f32) -> [u8; 4] + Sync + '_ {
 /// The tag bits that say a triangle's texture is clamped along u and along v.
 const CLAMP_U: u32 = 1 << 31;
 const CLAMP_V: u32 = 1 << 30;
-/// The tag bit that says a triangle's texture is read bilinearly, not by its nearest texel
-/// ([`smooth_read`]).
-const SMOOTH: u32 = 1 << 29;
 /// The tag bit that says its index is of a chain of coverage-kept levels (B157), not a texture.
 const KEEP: u32 = 1 << 28;
 /// Where in the tag the level of a [`KEEP`] chain is, four bits.
@@ -1183,24 +1172,10 @@ fn keep_tag(chain: (usize, usize), uv: [[f32; 2]; 3], clip: [[f32; 4]; 3], size:
     KEEP | (level as u32) << LEVEL_SHIFT | (chain.0 as u32 + 1)
 }
 
-/// Whether the software renderer reads a surface's texture bilinearly (B157): a blended material
-/// with an alpha test whose texture the original reads at its full size alone, as the GPU's
-/// `full_size_only` (B150) has it — MX vs. ATV's plants (Glamis' bushes). Read by the nearest
-/// texel, their sparse leaf alpha passed the test at scattered pixels and a bush at a distance
-/// broke into single dots; read bilinearly, as the GPU and the GS read it, neighbouring leaves
-/// join. Kept to these: every other texture's look is the nearest texel's, as it was.
-pub fn smooth_read(s: &Surface) -> bool {
-    let blended = s.blend && !s.additive && (s.cutoff > 0 || s.depth_cutoff > 0);
-    !s.lod.reads_levels() && !s.keep_coverage && blended
-}
-
 /// The tag [`texel_of`] reads: the texture's index plus one (0 for none), with the clamp bits.
 fn tag_of(texture: Option<usize>, surface: &Surface) -> u32 {
     let Some(i) = texture else { return 0 };
     let mut tag = i as u32 + 1;
-    if smooth_read(surface) {
-        tag |= SMOOTH;
-    }
     if surface.clamp[0] {
         tag |= CLAMP_U;
     }
@@ -1289,8 +1264,8 @@ fn queue_model(
         if let (true, Some(i)) = (surface.keep_coverage, texture) {
             let t = &assets.textures[i];
             if t.width > 0 && t.height > 0 {
-                let last = chains.len() - 1;
-                let slot = &mut chains[tri.material.min(last)];
+                // In range: `texture` is `loaded.textures[tri.material]`.
+                let slot = &mut chains[tri.material];
                 let chain = *slot.get_or_insert_with(|| assets.soft_chain(i, surface.cutoff));
                 let clamp = tag & (CLAMP_U | CLAMP_V);
                 let (uv, clip) = (shade.map(|s| s.uv), shade.map(|s| s.clip));
