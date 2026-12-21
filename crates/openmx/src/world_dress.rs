@@ -623,8 +623,12 @@ pub fn draw_ground(
         }
     }
     let dirt = ground::DIRT;
+    // B156: a disc map's splat per pixel over its modulate pages, as the GPU (MD35), each layer as
+    // soft as the original's paint camera reads it there (V97), as a map ridden alone in software.
+    let (eye, forward) = (camera.eye, camera.at.sub(camera.eye).norm());
+    let depth = |x: f32, z: f32| game_render::splat::paint_depth(eye, forward, game_render::mat::v3(x, eye.y, z));
     match paint {
-        Some(p) => ground::draw_world(frame, &batch, light, &|x, z| p.paint(x, z)),
+        Some(p) => ground::draw_world(frame, &batch, light, &|x, z| p.paint_sharp(x, z, depth(x, z))),
         None => ground::draw_world(frame, &batch, light, &|_, _| dirt),
     }
     drawn
@@ -798,6 +802,48 @@ mod tests {
             assert!((got - want).abs() / want < 0.02, "channel {k}: the modulation gives {got}, the light {want}");
             assert_eq!(p[k], want.min(255.0) as u8, "channel {k}: the baked page, clipped");
         }
+    }
+
+    /// B156: a world's software paint of a disc map runs its splat per pixel times its modulate
+    /// pages, as the GPU does (MD35), so a layer repeating every 2 feet shows; the baked pages, 4.5
+    /// feet a pixel, cannot hold it. Unlit and roadless, the modulation is one, so the world's sharp
+    /// paint is the splat's own paint, read in the map's feet wherever the map sits in the world.
+    #[test]
+    fn a_worlds_software_paint_runs_a_disc_maps_splat_per_pixel() {
+        use game_render::pst::Texture;
+        use game_render::splat::{Pass, Splat};
+        use game_render::terrain::{PaintTile, Regions, SharpSplat, WorldPaint};
+        let bytes = generate::terrain_painted("b156", (4, 4), SPACING, |_, _| 40.0, |_, _| 1, None);
+        let terrain = track::Terrain::parse(&bytes).expect("the generated terrain reads");
+        // Black and white texels a foot across: a checker that repeats every 2 feet.
+        let (b, w) = ([0u8, 0, 0, 255], [255u8, 255, 255, 255]);
+        let layer = Texture { width: 2, height: 2, rgba: [b, w, w, b].concat() };
+        let pass = Pass { texture: 0, scale: [0.5; 2], angle: 0.0, rgba: [128.0; 4], blend: None, fixed: 0.0, turn: (0.0, 1.0), reads: (true, false), mip: None };
+        let splat = Splat { textures: vec![layer], passes: vec![pass], shadow: None, meshes: None, near: None };
+        let light = game_render::world::Lighting::of(&game_render::scene::Scene::parse(""));
+        let (pages, modulate) = bake_splat_sharp(&splat, &terrain, SPACING, (4, 4), &light).expect("it bakes");
+        let at = [1000.0, -300.0];
+        let side = 63.0 * SPACING;
+        let splat = std::sync::Arc::new(splat);
+        let paint = WorldPaint {
+            regions: Regions { owned: vec![[at[0], at[1], at[0] + side, at[1] + side]], period: [0.0; 2] },
+            tiles: vec![PaintTile { at, pages: Some(pages), sharp: Some(SharpSplat { splat: splat.clone(), modulate }) }],
+            dirt: [0.0; 3],
+            far: Default::default(),
+        };
+        let (mut sharp_off, mut baked_off) = (0.0f32, 0.0f32);
+        for k in 0..400 {
+            let (lx, lz) = (40.0 + k as f32 * 0.37, 100.0 + k as f32 * 0.23);
+            let want = splat.paint_at(lx, lz, 0.0).map(f32::from);
+            let sharp = paint.paint_sharp(at[0] + lx, at[1] + lz, 0.0);
+            let baked = paint.paint(at[0] + lx, at[1] + lz);
+            for c in 0..3 {
+                sharp_off = sharp_off.max((sharp[c] - want[c]).abs());
+                baked_off = baked_off.max((baked[c] - want[c]).abs());
+            }
+        }
+        assert!(sharp_off <= 1.0, "the sharp paint is the splat's, off by {sharp_off}");
+        assert!(baked_off > 60.0, "the baked pages lose the 2-foot checker: off by only {baked_off}");
     }
 
     /// **world_mxu's plants stand on its ground** (V125): every tile's trees and bushes and props

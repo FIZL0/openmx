@@ -1,0 +1,30 @@
+== early: world GPU against free09 alone on the GPU
+early-world-gpu.png left: best shift (+0, +0) px, r 0.991; at (0, 0) r 0.991
+early-world-gpu.png right: best shift (+0, +0) px, r 0.989; at (0, 0) r 0.989
+== early: world GPU against world software
+early-world-gpu.png left: best shift (+0, +1) px, r 0.853; at (0, 0) r 0.835
+early-world-gpu.png right: best shift (-1, +0) px, r 0.600; at (0, 0) r 0.598
+== early: against the original (world GPU, alone GPU, world software, alone software)
+early-world-gpu.png left: best shift (+0, +0) px, r 0.856; at (0, 0) r 0.856
+early-world-gpu.png right: best shift (-1, +0) px, r 0.722; at (0, 0) r 0.717
+early-alone-gpu.png left: best shift (+0, +0) px, r 0.850; at (0, 0) r 0.850
+early-alone-gpu.png right: best shift (-1, +0) px, r 0.724; at (0, 0) r 0.719
+early-world-sw.png left: best shift (+7, -1) px, r 0.813; at (0, 0) r 0.674
+early-world-sw.png right: best shift (+1, -1) px, r 0.359; at (0, 0) r 0.289
+early-alone-sw.png left: best shift (+7, -1) px, r 0.806; at (0, 0) r 0.691
+early-alone-sw.png right: best shift (+1, -1) px, r 0.351; at (0, 0) r 0.289
+== late: world GPU against free09 alone on the GPU
+late-world-gpu.png left: best shift (+0, +0) px, r 0.994; at (0, 0) r 0.994
+late-world-gpu.png right: best shift (+0, +0) px, r 0.987; at (0, 0) r 0.987
+== late: world GPU against world software
+late-world-gpu.png left: best shift (+1, +1) px, r 0.884; at (0, 0) r 0.877
+late-world-gpu.png right: best shift (+0, +0) px, r 0.616; at (0, 0) r 0.616
+== late: against the original (world GPU, alone GPU, world software, alone software)
+late-world-gpu.png left: best shift (+0, +0) px, r 0.885; at (0, 0) r 0.885
+late-world-gpu.png right: best shift (+0, +0) px, r 0.709; at (0, 0) r 0.709
+late-alone-gpu.png left: best shift (+0, +0) px, r 0.883; at (0, 0) r 0.883
+late-alone-gpu.png right: best shift (-1, +0) px, r 0.713; at (0, 0) r 0.712
+late-world-sw.png left: best shift (-9, +0) px, r 0.847; at (0, 0) r 0.799
+late-world-sw.png right: best shift (+0, -1) px, r 0.360; at (0, 0) r 0.312
+late-alone-sw.png left: best shift (-9, +0) px, r 0.847; at (0, 0) r 0.805
+late-alone-sw.png right: best shift (-1, -1) px, r 0.347; at (0, 0) r 0.304
