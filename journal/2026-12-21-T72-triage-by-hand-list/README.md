@@ -19,6 +19,7 @@ Result: the list now holds 9 checks. The limit is 10 (`[run] by_hand_max`). Befo
 ### Dropped as stale
 
 - B118 and B128 ("try it again: the release bug"). Releases 0.25.0 to 0.30.0 have all been published since (`gh release list`).
+- Their bug was "no release appeared after the merge"; releases appeared after each since, so the bug is gone.
 - B139 (pages.yml survives Valve's registry being down). The pages workflow has passed many times since, latest on 12-21 (`gh run list`).
 - V154 and V155 (release device checks). They duplicate V167 and are for older releases. V167 is kept as "the latest release".
 
@@ -36,7 +37,7 @@ Result: the list now holds 9 checks. The limit is 10 (`[run] by_hand_max`). Befo
 
 - T73: F115's near detail on WebGL2, headless chromium.
 - T74: F114's 16-Bit Colour in the web build, headless chromium.
-- T75: B146's shader cache reads on Intel, on the shared t490. Queued, not run in this task. It needs a test build copied over with a disc dump, which is a task of its own.
+- T75: B146's shader cache reads on Intel, on the shared t490. Tried to run it here after review: the t490 was offline (ssh: could not resolve omarchy-tp; tailscale shows it offline, last seen 3 days ago), so T75 stays queued. The check only rides the openmx binary headless (--track free06 --players 4 --frames 60 --timings) and reads its 'after the first frame' line.
 - T76: T67's GS dump for plant fade AREF.
 - T77: R98's GS dump for a BellStretch.psm TEST row.
 - The phone halves of F115 and F114 stay on the list.
@@ -56,4 +57,5 @@ Result: the list now holds 9 checks. The limit is 10 (`[run] by_hand_max`). Befo
 ## Not verified
 
 - How the run page shows the shorter list. The list is hidden while T72 is open. It shows again once T72 lands.
-- Whether the runner writes to `by-hand.json` while T72 is open. The count was 9 right after the edit.
+- The list still held 9 checks, with the triage mark T72, when re-read after the review.
+- T75's Intel shader cache read count: the t490 was offline.
