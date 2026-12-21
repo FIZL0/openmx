@@ -66,6 +66,7 @@ pub mod scene;
 pub mod shadow;
 pub mod skin;
 pub mod sky;
+pub mod soft_levels;
 pub mod splat;
 pub mod sun_flare;
 pub mod tally;

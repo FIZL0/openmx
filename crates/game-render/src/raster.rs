@@ -387,6 +387,11 @@ impl Batch {
         }
     }
 
+    /// The frame's size this batch is for, in pixels: width, height.
+    pub fn size(&self) -> (usize, usize) {
+        (self.width, self.height)
+    }
+
     /// Queue one triangle, near-clipped exactly as [`Frame::triangle_with`] clips it.
     pub fn triangle(&mut self, v: [Shade; 3], tag: u32, mode: Mode) {
         let (a, b) = clip_near(v);
