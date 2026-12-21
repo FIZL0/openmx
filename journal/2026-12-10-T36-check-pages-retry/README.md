@@ -1,31 +1,24 @@
 # T36: check B125's pages retry on a real release
 
-Result: not run yet. No release has run the new `pages.yml`, so the check waits for openMX's next release (0.30.0).
+Result: checked on v0.30.0's release run (2026-12-11). The per-attempt name works and the site deployed. The retry step was skipped, because the first deploy worked, so the retry path itself has still never run.
 
-## Why it cannot run yet
+## The v0.30.0 release run (checked 2026-12-21)
 
-- `.github/workflows/pages.yml` runs on `release: types: [published]`.
-- B125's changes (the retry and the per-attempt upload name) landed on main 2026-12-09 at about 00:55 UTC, in commits 72207f536 and 2ae32a06a.
-- The latest release, v0.29.0, was tagged 2026-12-08 21:40 UTC. Its release run (48169752030, 2026-12-09 00:50 UTC) used the tag's older `pages.yml`, without B125's change.
-- V166 (auto release, 2026-12-09) made no release. Nothing new has gone to players since v0.29.0.
-- Push runs of pages.yml since then all passed. The retry and the new artifact name only matter on the release run, so they are still unchecked.
+- Release v0.30.0 was published 2026-12-11 16:32 UTC. Its tag's `pages.yml` has B125's change.
+- Release run 48826108927, attempt 1, job `site`: success in 34 s.
+- Upload step: `name: github-pages-1`. Log: "Artifact github-pages-1 has been successfully uploaded!".
+- First deploy step: `artifact_name: github-pages-1`. Log: "Found 1 artifact(s)", then "Reported success!".
+- `sleep 30` and the second deploy step were skipped, as they should be when the first deploy works.
+- The environment URL came out as https://openmx.dev/, so the `deployment || deployment_retry` URL expression works.
+- https://openmx.dev/version.txt reads `v0.30.0 80e6510`, so the new site is live.
 
-## Reopened 2026-12-10, still no release
+## Earlier: why it could not run (2026-12-10)
 
-- The task was reopened with "version 0.30.0 passed", but openMX has no 0.30.0.
-- `gh release list` shows v0.29.0 as latest. There is no v0.30* tag. Cargo.toml's workspace version on main is still 0.29.0.
-- `gh run list --workflow pages.yml --event release` shows the newest release run is still v0.29.0 (48169752030).
-- Likely cause: the runner's `--until version:0.30.0` check matched agent-runner's own version (v0.117.0), not openMX's. So that check cannot be used to wait for an openMX release.
-- The plan shows the next auto release at 20 landed tasks, 12/20 so far.
-- Parked again with `--until date:2026-12-12` to look again then.
-
-## What is left
-
-- Park the task on `--until date:2026-12-12`, because the version check misfires. Use `done --blocked` with that `--until`.
-- After that release, check the run:
-  - `gh run list --workflow pages.yml --event release`
-  - Open that run's job log. Look at the deploy step and the artifact name `github-pages-<attempt>`.
+- `.github/workflows/pages.yml` runs only on `release: types: [published]`.
+- B125's change landed on main 2026-12-09, after v0.29.0 was tagged, so v0.29.0's release run used the old file.
+- The task was first reopened by `--until version:0.30.0`, which matched agent-runner's own version, not openMX's. It was parked again on `--until date:2026-12-12`.
 
 ## Not verified
 
-- The check itself. It needs the next published release.
+- The retry path (`sleep 30` and the second deploy). It runs only when the first deploy fails, as v0.29.0's did with "0 artifacts". That failure did not happen on v0.30.0. Forcing it would mean breaking a live deploy of openmx.dev, so it was not tried.
+- A re-run (attempt 2) of a release run, where the per-attempt name matters most. No release run has been re-run since B125.
