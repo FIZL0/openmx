@@ -64,3 +64,6 @@ Thumbs.db
 
 # tools/build.sh and tools/release.sh build into it
 /dist/
+
+# the shell's per-track progress saves (written when a ride finishes)
+/progress/
