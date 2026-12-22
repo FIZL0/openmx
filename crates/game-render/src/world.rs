@@ -1125,6 +1125,29 @@ pub fn draw_model_covered(
     drawn
 }
 
+/// [`draw_model_covered`] laid over the frame see-through at `see` (B164), as the GPU draws an
+/// actor below alpha 1: a fading MX vs. ATV plant model ([`soft_see`]).
+#[allow(clippy::too_many_arguments)]
+pub fn draw_model_seen(
+    frame: &mut Frame,
+    loaded: &Loaded,
+    assets: &Assets,
+    transform: M4,
+    view_projection: M4,
+    eye: V3,
+    light: &Lighting,
+    cover: f32,
+    see: f32,
+) -> usize {
+    let mut batch = Batch::new(frame.width, frame.height);
+    let drawn = [false, true]
+        .into_iter()
+        .map(|late| queue_model_seen(&mut batch, loaded, assets, transform, view_projection, eye, light, cover, see, late))
+        .sum();
+    frame.draw(&batch, &texel_of(assets), light.fog_color);
+    drawn
+}
+
 /// A queued model triangle's texel: its tag is its texture's index in [`Assets::textures`] plus one,
 /// and 0 is untextured, flat white. The tag's top two bits are its material's clamp along u and v
 /// ([`tag_of`]). With [`KEEP`], the index is instead of a chain of coverage-kept levels
@@ -1240,6 +1263,7 @@ fn late(s: &Surface) -> bool {
 
 /// [`draw_model`]'s triangles, queued into `batch` rather than drawn, in the order it would have
 /// drawn them (P47): those that are [`late`] or those that are not, by `late`.
+#[allow(clippy::too_many_arguments)]
 fn queue_model(
     batch: &mut Batch,
     loaded: &Loaded,
@@ -1249,6 +1273,24 @@ fn queue_model(
     eye: V3,
     light: &Lighting,
     cover: f32,
+    late: bool,
+) -> usize {
+    queue_model_seen(batch, loaded, assets, transform, view_projection, eye, light, cover, 1.0, late)
+}
+
+/// [`queue_model`] laid over the frame at `see` ([`Mode::see`]): the GPU's see-through copy at
+/// that alpha (B164), 1 for solid.
+#[allow(clippy::too_many_arguments)]
+fn queue_model_seen(
+    batch: &mut Batch,
+    loaded: &Loaded,
+    assets: &Assets,
+    transform: M4,
+    view_projection: M4,
+    eye: V3,
+    light: &Lighting,
+    cover: f32,
+    see: f32,
     late: bool,
 ) -> usize {
     let mvp = transform.mul(view_projection);
@@ -1305,6 +1347,7 @@ fn queue_model(
             additive: surface.additive,
             depth_write: surface.depth_write,
             cover,
+            see,
         };
         let mut tag = tag_of(texture, &surface);
         if let (true, Some(i)) = (surface.keep_coverage, texture) {
@@ -1325,14 +1368,17 @@ fn queue_model(
 }
 
 /// The share of its pixels the software renderer draws of a grove's draw (F121): its pattern's
-/// cover, and a model MX vs. ATV fades out (B158, see-through by its alpha on the GPU) thinned by
-/// that alpha too, the rasteriser having no see-through pass. 1 is every pixel.
+/// cover. A model MX vs. ATV fades out (B158) keeps it, and is laid see-through at its alpha
+/// instead ([`soft_see`], B164), as the GPU draws it. 1 is every pixel.
 pub fn soft_cover(d: &crate::eco::Draw) -> f32 {
-    if d.part == crate::eco::Part::Model && d.alpha < 1.0 && d.cover > 0.0 {
-        (d.cover.min(1.0) * d.alpha).max(0.0)
-    } else {
-        d.cover
-    }
+    d.cover
+}
+
+/// The share a grove's draw is laid over the frame at by the software renderer ([`Mode::see`]):
+/// a model MX vs. ATV fades out (B158) at its alpha, as the GPU's see-through copy (B164; F121
+/// dissolved it by the trees' pattern, which broke its leaves into a dither). 1 is solid.
+pub fn soft_see(d: &crate::eco::Draw) -> f32 {
+    if d.part == crate::eco::Part::Model && d.alpha < 1.0 { d.alpha.max(0.0) } else { 1.0 }
 }
 
 /// Draw a whole scene: every prop the `.scn` places, then whatever extra models the caller wants
@@ -1366,14 +1412,21 @@ pub fn draw_scene(
     }
     // The trees and bushes (V48). The batch has no see-through pass, so under the original's rule a
     // picture only comes in once it is solid; the smooth one dissolves them by a pattern (V55).
+    // A model MX vs. ATV fades out (B158) is laid see-through at its alpha after everything else,
+    // as the GPU draws its see-through copies (B164).
+    let mut seen: Vec<(&Loaded, M4, f32, f32)> = Vec::new();
     if let Some(grove) = &scene.ecosystem {
         let mut drawn = Vec::new();
         let fov = crate::eco::horizontal_fov(camera, frame.width as f32 / frame.height.max(1) as f32);
         grove.draws(camera, fov, light.fog_far, &mut drawn);
-        // A model MX vs. ATV fades out (B158) is dissolved by the same pattern to its alpha (F121).
         for d in drawn.iter().filter(|d| d.alpha >= 1.0 || d.part == crate::eco::Part::Model) {
             if let Some(loaded) = assets.models.get(d.model) {
-                jobs.push((loaded, d.at, soft_cover(d)));
+                let see = soft_see(d);
+                if see >= 1.0 {
+                    jobs.push((loaded, d.at, soft_cover(d)));
+                } else if see > 0.0 {
+                    seen.push((loaded, d.at, soft_cover(d), see));
+                }
             }
         }
     }
@@ -1432,6 +1485,13 @@ pub fn draw_scene(
             .iter()
             .filter(|(loaded, _, _)| loaded.surfaces.iter().any(late))
             .map(|&(loaded, at, cover)| queue_model(&mut batch, loaded, assets, at, view_projection, camera.eye, &light, cover, true))
+            .sum::<usize>();
+    // And the see-through copies last of all, each its solid triangles first.
+    let drawn = drawn
+        + seen
+            .iter()
+            .flat_map(|job| [(job, false), (job, true)])
+            .map(|(&(loaded, at, cover, see), late)| queue_model_seen(&mut batch, loaded, assets, at, view_projection, camera.eye, &light, cover, see, late))
             .sum::<usize>();
     frame.draw(&batch, &texel_of(assets), light.fog_color);
     drawn

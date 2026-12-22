@@ -63,6 +63,9 @@ pub struct Mode {
     pub additive: bool,
     pub depth_write: bool,
     pub cover: f32,
+    /// 1 for solid. Below it, the GPU's see-through copy (`Actor::alpha`, B164): every pixel laid
+    /// over the frame at this share whatever its own blend, an additive one added at it.
+    pub see: f32,
 }
 
 impl Mode {
@@ -74,6 +77,7 @@ impl Mode {
         additive: false,
         depth_write: true,
         cover: 1.0,
+        see: 1.0,
     };
 }
 
@@ -173,7 +177,7 @@ impl Frame {
                     depth_write: q.mode.depth_write,
                     cover: q.mode.cover,
                 };
-                rows.fill(&q.setup, &look, fog);
+                rows.fill_seen(&q.setup, &look, q.mode.see, fog);
             }
         };
         let threads = threads();
@@ -300,6 +304,12 @@ struct Rows<'f> {
 impl Rows<'_> {
     /// The part of one triangle that falls in these rows.
     fn fill(&mut self, set: &Setup, look: &Look, fog: [u8; 3]) {
+        self.fill_seen(set, look, 1.0, fog);
+    }
+
+    /// [`Rows::fill`], laid over the frame at `see` ([`Mode::see`]) below 1, as the GPU's
+    /// see-through copy: `Cs * see + Cd * (1 - see)`, or `Cd + Cs * As * see` for an additive look.
+    fn fill_seen(&mut self, set: &Setup, look: &Look, see: f32, fog: [u8; 3]) {
         let rows = self.depth.len() / self.width.max(1);
         let (first, last) = (set.min_y.max(self.y0), set.max_y.min(self.y0 + rows - 1));
         if first > last {
@@ -340,7 +350,15 @@ impl Rows<'_> {
                     let light = attr(&|s: &Shade| s.light[k]);
                     let lit = texel[k] as f32 * light;
                     let mut out = (lit * (1.0 - fogged) + fog[k] as f32 * fogged).clamp(0.0, 255.0);
-                    if look.blend {
+                    if see < 1.0 {
+                        // A see-through copy, at its share whatever its own blend (B164).
+                        let under = self.color[at * 3 + k] as f32;
+                        out = if look.blend && look.additive {
+                            (under + out * texel[3] as f32 / 255.0 * see).min(255.0)
+                        } else {
+                            under + (out - under) * see
+                        };
+                    } else if look.blend {
                         // The GS's usual `(Cs - Cd) * As + Cd`, with the decoder's 255 as its 128.
                         let under = self.color[at * 3 + k] as f32;
                         let a = texel[3] as f32 / 255.0;
