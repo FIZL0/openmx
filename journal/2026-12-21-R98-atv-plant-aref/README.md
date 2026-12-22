@@ -100,6 +100,6 @@ Open question for the other ATV materials:
 
 - The ELF address and formula of the 64 (not found).
 - Whether 64 is a constant, `min(ref, 64)`, or scaled from 120. Only one reference value, 120, was seen mapped to 64. Values 16 and 1 mapped to themselves.
-- The TEST row of a `BellStretch.psm` draw.
+- The TEST row of a `BellStretch.psm` draw. (Since read by T77: `0x5878d`, ATE 1, greater, AREF 120; see `journal/2026-12-22-T77-bellstretch-test-row/`.)
 - Whether other ref-120 materials with no alphaTestOnOff draw with ATE 0.
 - All findings come from one Glamis frame pair and static disassembly. No run-time watch was done.
