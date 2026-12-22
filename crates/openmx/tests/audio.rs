@@ -3282,6 +3282,31 @@ fn b89_the_device_stream_opens_again() {
     assert!(b89_mix_moves_on_kept(&mixer, &mut kept, &open, 10), "the new stream pulls the mix");
 }
 
+/// T87: [`b89_the_device_stream_opens_again`] through the case T83 fixed it for, made to happen
+/// rather than waited for under load: the device fails the new stream by itself right after it
+/// opens. The stream's own error says so through the same flag [`audio::DeviceSound::fail`] sets,
+/// so the new stream is failed that way here; the test's steps after the reopen still pass, the
+/// mix moving on through one more reopen.
+#[cfg(target_os = "linux")]
+#[test]
+fn t87_the_device_stream_opens_again_when_the_new_one_fails_too() {
+    let _one = B89_DEVICE.lock().unwrap_or_else(|p| p.into_inner());
+    let mixer = Arc::new(std::sync::Mutex::new(Mixer::new(Music::new(Vec::new(), 1))));
+    let open = || audio::DeviceSound::start_within(audio::RATE, Box::new(audio::feed(mixer.clone())), audio::OPEN_LIMIT);
+    let first = match open() {
+        Ok(s) => s,
+        Err(e) => return println!("skipped: no sound device: {e}"),
+    };
+    let mut kept = audio::KeptOpen::new(first);
+    assert!(b89_mix_moves_on_kept(&mixer, &mut kept, &open, 10), "the device pulls the mix");
+    kept.sound.as_ref().unwrap().fail();
+    assert!(b89_opened_again_within(&mut kept, &open, 15), "a failed stream is opened again");
+    // the device fails the fresh stream by itself, as it did in T75's merge gate
+    kept.sound.as_ref().unwrap().fail();
+    assert!(kept.sound.is_some(), "the kept stream is the new one");
+    assert!(b89_mix_moves_on_kept(&mixer, &mut kept, &open, 10), "the new stream pulls the mix");
+}
+
 /// B152: whether the keeping wakes open a new stream within `secs`. An open given up on (the device
 /// did not open in [`audio::OPEN_LIMIT`]) is tried again a second on, as in the shell.
 #[cfg(target_os = "linux")]
