@@ -1,0 +1,64 @@
+diff --git i/crates/openmx/src/world_dress.rs w/crates/openmx/src/world_dress.rs
+index 0b09cc73e..5f921e75f 100644
+--- i/crates/openmx/src/world_dress.rs
++++ w/crates/openmx/src/world_dress.rs
+@@ -766,6 +766,9 @@ pub fn bake_splat_sharp(
+                     p => lit[k] / f32::from(p.max(1)),
+                 }));
+                 modulate.extend_from_slice(&[m[0], m[1], m[2], 255]);
++                if px == 64 && py == 64 {
++                    crate::worlds::r105_say(&format!("R105 bake block ({bx},{bz}) texel64 at ({x:.2},{z:.2}) c {c:?} l {:?} sunlit0 {:?} lit {lit:?}", splat.light(x, z), sunlit[side * 8 + 8]));
++                }
+                 let c = lit.map(|v| v.clamp(0.0, 255.0) as u8);
+                 rgba.extend_from_slice(&[c[0], c[1], c[2], 255]);
+             }
+diff --git i/crates/openmx/src/worlds.rs w/crates/openmx/src/worlds.rs
+index 0fbef104b..3d06c83c6 100644
+--- i/crates/openmx/src/worlds.rs
++++ w/crates/openmx/src/worlds.rs
+@@ -2030,6 +2030,8 @@ pub fn map_paint(
+     let text = game_render::ini::text(&scn);
+     let scene = p.scene.as_ref().ok_or("a join has no scene")?;
+     let bytes = track_mods::terrain_bytes(&res, &scene.terrain_file)?;
++    r105_say(&format!("R105 {stem} inputs: scn {:016x} ({} B) terrain {:016x} ({} B) psm {:016x}", r105_hash(&scn[..]), scn.len(), r105_hash(&bytes), bytes.len(),
++        r105_hash(&res.read_suffix("terrainscreenspacemesh.psm").unwrap_or_default())));
+     let terrain = Terrain::parse(&bytes)?;
+     let [sx, sz] = p.tile.samples();
+     // Sixteen samples a leaf, as `Ground::paged` counts them.
+@@ -2046,7 +2048,19 @@ pub fn map_paint(
+         let extent = ((sx - 1) as f32 * p.tile.spacing.0, (sz - 1) as f32 * p.tile.spacing.0);
+         let splat = game_render::splat::Splat::load(std::slice::from_ref(&res), &stem, extent)?;
+         let light = game_render::world::Lighting::of(&look);
++        {
++            let th = |t: &game_render::pst::Texture| r105_hash(&t.rgba);
++            let tex: Vec<String> = splat.textures.iter().map(|t| format!("{}x{}:{:08x}", t.width, t.height, th(t) as u32)).collect();
++            let passes: Vec<String> = splat.passes.iter().map(|p| format!("{}:{:?}:{:?}:{:?}:{}", p.texture, p.scale, p.rgba, p.blend, p.mip.is_some())).collect();
++            let shadow = splat.shadow.as_ref().map(|s| format!("{} tiles {:016x} rect {:?}", s.tiles.len(), s.tiles.iter().fold(0u64, |h, t| h ^ th(t).rotate_left(7)), (s.x0, s.x1, s.z0, s.z1)));
++            r105_say(&format!("R105 {stem} light sun {:?} sun_color {:?} ambient {:?}", [light.sun.x, light.sun.y, light.sun.z], light.sun_color, light.ambient));
++            r105_say(&format!("R105 {stem} splat textures {} passes {} shadow {:?} meshes {} near {}", tex.join(","), passes.join(" | "), shadow, splat.meshes.is_some(), splat.near.is_some()));
++        }
+         let (pages, modulate) = crate::world_dress::bake_splat_sharp(&splat, &terrain, p.tile.spacing.0, leaves, &light)?;
++        for (i, t) in pages.pages.iter().enumerate() {
++            let m = t.rgba.chunks_exact(4).map(|c| c[0] as u64 + c[1] as u64 + c[2] as u64).sum::<u64>() as f64 / (3 * t.rgba.len() / 4) as f64;
++            r105_say(&format!("R105 {stem} page {i} out hash {:016x} mean {m:.3} t64 {:?}", r105_hash(&t.rgba), &t.rgba[(64 * t.width + 64) * 4..][..3]));
++        }
+         sharp = Some(game_render::terrain::SharpSplat { splat: std::sync::Arc::new(splat), modulate });
+         Some(pages)
+     });
+@@ -2916,3 +2930,16 @@ mod far_ring {
+         builder.join().unwrap();
+     }
+ }
++
++/// R105 TEMP: FNV-1a of some bytes.
++pub fn r105_hash(b: &[u8]) -> u64 {
++    b.iter().fold(0xcbf29ce484222325u64, |h, &x| (h ^ x as u64).wrapping_mul(0x100000001b3))
++}
++
++/// R105 TEMP: one line to the page console (web) or stderr (desktop).
++pub fn r105_say(s: &str) {
++    #[cfg(target_arch = "wasm32")]
++    crate::host_say(s);
++    #[cfg(not(target_arch = "wasm32"))]
++    eprintln!("{s}");
++}
