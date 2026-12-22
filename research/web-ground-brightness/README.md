@@ -32,8 +32,10 @@ Debug build, ground shader returns the baked page's green channel read at mip le
 
 Pixel by pixel, web against desktop below the horizon (corr 0.98 to 0.99): web minus desktop is +11.1 for pixels near 55, +9.9 near 85, +8.5 near 115, +8.3 near 145, with a spread of only 0.6 to 1.5 at level 5. So:
 
-- Same picture, a fixed smooth curve on top (about `0.95 * v + 13.5`, or a gamma near 0.9). Not different pages, not a different mip choice: a mip choice would change grain and leave means alone, and the curve is the same at all three levels.
-- Sky and black do not move, so it is in the page array texture's read or upload, not the canvas.
+- Same picture, a smooth rise on top: roughly +10 grey levels, a little more for dark texels. Neither a straight line (`0.95 * v + 13.5` gives +10.8 at 55 and +6.3 at 145; measured +11.1 and +8.3) nor a gamma of 0.9 (+9.1 at 55) fits well; the shape is not settled.
+- The rise is the same at levels 0, 3 and 5, and the pictures correlate at 0.98 to 0.99, so it is not different pages. A different mip choice is unlikely (it would show as a different grain, and the three levels read nearly the same rise); this is not proved.
+- The all-black test returns black from the shader without reading any texture, so it rules out a pass over the ground, not an offset in the page texture. The sky is not drawn from the page array and does not move. So the page array's read or upload is the suspect.
+- Colour format and view format are still open: both sides create the array as `Rgba8Unorm`, but the web's actual texture view and ANGLE's handling were not checked.
 - Fine grain: free07 web is 1.2x desktop (as T73 said); it rides on the same curve (a steeper curve at low values stretches contrast) and is not a separate cause.
 
 ## Not found, and what comes next
@@ -47,4 +49,6 @@ Everything on the CPU side of the page array is shared code (`paint.rs upload_ar
 - The root cause line.
 - Other browsers or GPUs: only headless chromium with ANGLE on Vulkan (AMD) was run.
 - Whether the curve is exactly affine or a gamma: only three level means and binned differences were taken.
-- The check (web and `WGPU_BACKEND=gl` desktop patch means within 2%) is not met: the gap is about 10% and stays.
+- The check (web and `WGPU_BACKEND=gl` desktop patch means within 2%) is not met: the gap is about 10% and stays. The journal names no reason the means may differ legitimately; none is known.
+- free09 (T73's near_l 68.8 vs 58.3) was not re-measured; only the free07 pose was.
+- The fix is not filed: the cause is not known. The next experiment is task R104.
