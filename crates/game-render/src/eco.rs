@@ -393,8 +393,31 @@ pub const FOLIAGE_CUTOFF: u8 = 128;
 /// The alpha reference MX vs. ATV tests its plant models against, in the GS's units (128 =
 /// opaque): T58's GS dump of Glamis has the plant draw's TEST at ATE 1, greater, AREF 64, fail
 /// keep, where `nat03eco.psm` names no `alphaTestOnOff` and `alphaReferenceValue = 120` (B153).
-/// Where SLUS-21104 sets the 64 is not traced.
+/// SLUS-21104 builds it at draw time, per plant per frame (0x004730a0 in the game overlay, T67):
+/// 64 is a near plant's, and it fades with the model ([`mxvatv_plant_reference`]).
 pub const MXVATV_PLANT_REFERENCE: u8 = 64;
+
+/// How solid MX vs. ATV draws a plant's model at fade byte `f` ([`Look::Both`]), 0..=1: whole to
+/// 32, then down in a line to nothing at 128, `k = min(128, 128 - 4/3·(f - 32))` over 128 as the
+/// original's plant draw has it (0x004730a0, T67). The same `k` scales the colour's alpha and the
+/// alpha reference ([`mxvatv_plant_reference`]), so the leaves keep their shape as they go.
+pub fn mxvatv_plant_fade(f: u8) -> f32 {
+    mxvatv_plant_k(f) / 128.0
+}
+
+/// [`mxvatv_plant_fade`]'s `k`, 0..=128. Over 96 rather than by 4/3, which has no exact float,
+/// so a byte on a whole step (80: 64) stays whole.
+fn mxvatv_plant_k(f: u8) -> f32 {
+    (128.0 - (f as f32 - 32.0) * 128.0 / 96.0).clamp(0.0, 128.0)
+}
+
+/// The alpha reference MX vs. ATV's plant draw tests its model against at fade byte `f`, in the
+/// GS's units: `(int)(k·0.5)` of [`mxvatv_plant_fade`]'s `k`, so 64 near and 0 at 128. Texel
+/// alpha times the vertex's `k` against `64·k` is texel alpha against 64, which is why the port's
+/// faded model keeps [`MXVATV_PLANT_CUTOFF`] and is drawn see-through by `k` instead.
+pub fn mxvatv_plant_reference(f: u8) -> u8 {
+    (mxvatv_plant_k(f) * 0.5) as u8
+}
 
 /// [`MXVATV_PLANT_REFERENCE`] as the alpha (0..=255) a texel needs to pass: greater than 64 of 128
 /// is a decoded alpha of 130 or more, as `Surface::of` reads a greater test.
@@ -600,6 +623,9 @@ pub struct Grove {
     /// How their leaves are laid over what is behind them; the original's way is this one setting
     /// away too.
     pub foliage: Foliage,
+    /// Whether [`Lod::Original`] fades the models out as MX vs. ATV does ([`mxvatv_plant_fade`],
+    /// B158): set for its scenes, where [`Grove::test_as_plants`] tests them as its plant draw.
+    pub fades_models: bool,
     /// Per plant, the way its model turned when it last came near: (cos, sin) about the up axis.
     /// Behind a lock so a frame that only borrows the scene can still turn what it brings near.
     turned: Mutex<Vec<Option<(f32, f32)>>>,
@@ -620,6 +646,7 @@ impl Clone for Grove {
             far: self.far,
             lod: self.lod,
             foliage: self.foliage,
+            fades_models: self.fades_models,
             turned: Mutex::new(self.turned.lock().map(|t| t.clone()).unwrap_or_default()),
             jitter: self.jitter.clone(),
         }
@@ -724,7 +751,7 @@ impl Grove {
         let cut = models.iter().chain(&matched).map(|n| cut_name(n)).collect();
         let turned = Mutex::new(vec![None; ecosystem.plants.len()]);
         let jitter = (0..ecosystem.plants.len()).map(jitter).collect();
-        let mut grove = Grove { ecosystem, models, billboards, matched, cut, half, near, far, lod: Lod::default(), foliage: Foliage::default(), turned, jitter };
+        let mut grove = Grove { ecosystem, models, billboards, matched, cut, half, near, far, lod: Lod::default(), foliage: Foliage::default(), fades_models: false, turned, jitter };
         grove.match_billboards(None, archives, assets);
         grove
     }
@@ -749,6 +776,7 @@ impl Grove {
         let mut grove = Grove::new(eco, scene.eco_distance_3d, scene.eco_distance_2d, archives, assets);
         if let Some([ambient, diffuse]) = scene.eco_scale {
             grove.test_as_plants(assets);
+            grove.fades_models = true;
             grove.light_as_plants(Shading::Plant { ambient, diffuse }, assets);
         }
         grove.match_billboards(Some(&Lighting::of(scene)), archives, assets);
@@ -903,15 +931,16 @@ impl Grove {
             }
             let d = seen_distance(camera.eye, plant.pos, fov);
             // How much of it is its picture, and whether its model is drawn at all.
-            let (share, model) = match self.lod {
+            // Under the original's rule, its fade byte too, which MX vs. ATV fades its model by.
+            let (share, model, fade) = match self.lod {
                 Lod::Original => match look(camera.eye, plant.pos, fov, self.near, self.far) {
-                    Look::Model => (0.0, true),
-                    Look::Both(f) => (fade_alpha(f), true),
-                    Look::Billboard => (1.0, false),
+                    Look::Model => (0.0, true, 0),
+                    Look::Both(f) => (fade_alpha(f), true, f),
+                    Look::Billboard => (1.0, false, 128),
                 },
                 Lod::Smooth => {
                     let share = smooth_share(d, self.near, self.far, self.jitter[i]);
-                    (share, share < 1.0)
+                    (share, share < 1.0, 0)
                 }
             };
             if model {
@@ -944,7 +973,9 @@ impl Grove {
                 Lod::Original => {
                     if model {
                         let turn = turned[i].unwrap_or(heading);
-                        out.push(draw(Part::Model, self.model_at(plant, turn), 1.0, 1.0));
+                        // See-through by k over its test at 64, as the GS's at 64·k (B158).
+                        let alpha = if self.fades_models { mxvatv_plant_fade(fade) } else { 1.0 };
+                        out.push(draw(Part::Model, self.model_at(plant, turn), alpha, 1.0));
                     }
                     if share > 0.0 {
                         out.push(draw(Part::Billboard, self.billboard_at(plant, camera), share, 1.0));

@@ -1313,7 +1313,8 @@ pub fn draw_scene(
         let mut drawn = Vec::new();
         let fov = crate::eco::horizontal_fov(camera, frame.width as f32 / frame.height.max(1) as f32);
         grove.draws(camera, fov, light.fog_far, &mut drawn);
-        for d in drawn.iter().filter(|d| d.alpha >= 1.0) {
+        // A model MX vs. ATV fades out (B158) stays solid here.
+        for d in drawn.iter().filter(|d| d.alpha >= 1.0 || d.part == crate::eco::Part::Model) {
             if let Some(loaded) = assets.models.get(d.model) {
                 jobs.push((loaded, d.at, d.cover));
             }

@@ -8473,7 +8473,8 @@ async fn ride(mut args: Args, shell: Option<&mut Shell>) -> Result<Leave, String
                     }
                 }
             }
-            actor.extend(plants.iter().filter(|d| d.alpha >= 1.0).map(|d| (d.model, nearest_drawn(soft_wrap, camera.eye, d.at))));
+            // A fading model (B158) stays solid here, having no see-through pass.
+            actor.extend(plants.iter().filter(|d| d.alpha >= 1.0 || d.part == game_render::eco::Part::Model).map(|d| (d.model, nearest_drawn(soft_wrap, camera.eye, d.at))));
             perf.lap(Stage::Scene, scene_at, spent);
             let draw_at = Instant::now();
             tris += draw_scene(target, &look, &assets, &actor, camera);
