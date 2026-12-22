@@ -28,7 +28,6 @@ Prefixes: `D` disc · `R` decompilation · `C` the frame and captures · `F` ari
 
 ### Critical: flaky tests and breakages, side by side with the work below
 
-- [ ] **V169** (follow-up, critical) Release: bump the version where the project keeps it, per the project's versioning rules (e.g. its README, CHANGELOG.md or AGENTS.md), move CHANGELOG.md's Unreleased entries under the new version heading, commit to main so the release workflow tags and publishes it. Check: the release workflow passed (gh run list) and gh release view shows the new tag
 ### Next: the buggy and monster truck fixes, side by side
 
 - [~] **B159** (follow-up, high) Fix the release of Release: bump the version where the project keeps it, per the project's versioning rules, move CHANGELOG.md's Unreleased entries under the new version heading, commit to main so the release workflow… (V167): no release appeared after the merge. Read the workflow's failure log (gh run view --log-failed), fix it and publish the release. BLOCKED: DECIDE: openMX 0.30.0 is already published with all 11 files, so the 'no release appeared' report looks wrong. Close it? [Close it (recommended) / Look again] (asked 2026-12-21 17:32)
