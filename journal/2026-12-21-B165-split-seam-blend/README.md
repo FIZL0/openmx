@@ -40,6 +40,13 @@ Stacked, after (this branch). There is no before shot for this layout.
 - Seam, row 240: 2.11.
 - Rows 241-244: 1.38-1.44.
 
+Three players (quarters, spare black view bottom-right), after the spec review's point that the spare view got no blend:
+
+- The GPU blends over the spare view too. Its inside is black on both (0.00 apart).
+- Its left column (x 320, rows 240-479): 15.06, against 22-24 for the view to its left. Half of it, as expected.
+- Its top row (row 240, x 320-639): 3.13, against about 6.8 for the view above.
+- Before this second fix the spare view was left pure black, unblended (not shot).
+
 The right view's baseline of about 8.7 is other differences between the two renderers (sun, shadows). It is not the seam.
 
 ## Fix
@@ -50,6 +57,7 @@ The right view's baseline of about 8.7 is other differences between the two rend
   - `lay` now calls it.
 - `crates/openmx/src/main/ride.rs`: keeps a pre-blend copy of the split frame (`views_drawn`).
   - Each view is put in the copy before it is blended.
+  - A spare view (more room than players) is blended too: black, reading the views across its seams.
   - Views are drawn left to right, then down. The blend reads only up and left. So the neighbours are already in the copy.
 - Unit test: `display_blend::tests::views_laid_one_by_one_match_the_whole_frame_laid_at_once`.
   - Covers quarters.

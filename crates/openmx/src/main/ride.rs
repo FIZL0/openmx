@@ -8156,6 +8156,13 @@ async fn ride(mut args: Args, shell: Option<&mut Shell>) -> Result<Leave, String
             if v >= world.seats.len() {
                 // A layout with room for more players than there are: the spare views are black.
                 split::blank(&mut frame, *at, [0, 0, 0]);
+                // The GPU's blend runs over them too: their top row and left column take half of
+                // the views across the seam (B165). `views_drawn` is black there already.
+                if let Some(whole) = views_drawn.as_ref() {
+                    let mut spare = game_render::raster::Frame { width: at.w, height: at.h, color: vec![0; at.w * at.h * 3], depth: Vec::new() };
+                    game_render::display_blend::lay_over(&mut spare, game_render::display_blend::offset(full_frame), whole, (at.x, at.y));
+                    split::put(&mut frame, &spare, *at);
+                }
                 continue;
             }
             let target = match view_frames.get_mut(v) {

@@ -1,7 +1,7 @@
 #!/bin/bash
-# B162: T56's gpu-orig shot alone (GPU, --plants original --foliage original), same flags as
-# journal/2026-12-11-T56-glamis-solid-plant-edges/shoot.sh. Run from the worktree root under ./kit display:
-#   bash journal/2026-12-21-B162-software-original-plants-speckle/gpu-orig.sh OUT.png [more flags]
+# B165: B162's gpu-orig shot (GPU, --plants original --foliage original). Run from the worktree
+# root under ./kit display, with the split as more flags:
+#   bash journal/2026-12-21-B165-split-seam-blend/gpu-orig.sh OUT.png --players 2 [--split h]
 O=$1
 shift
 M=/home/rycs/repos/openmx-mods/out/mods
