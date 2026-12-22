@@ -1,0 +1,54 @@
+diff --git i/crates/game-render/src/gpu/ground_wgsl.rs w/crates/game-render/src/gpu/ground_wgsl.rs
+index ece769698..9e5d7250b 100644
+--- i/crates/game-render/src/gpu/ground_wgsl.rs
++++ w/crates/game-render/src/gpu/ground_wgsl.rs
+@@ -685,11 +685,28 @@ fn mirror(xz: vec2f, r: vec4f) -> vec2f {{ let p = near(xz, r); return vec2f(mir
+   let page = select(0, entry - 1, on && entry > 0);
+   let local = (vec2f(leaf & vec2i(3)) * 16.0 + samples - vec2f(leaf) * 16.0) / 64.0;
+   let far = i32(round(e.b * 255.0)) + 256 * i32(round(e.a * 255.0));
+-  if on && entry == 0 && far > 0 {{ return far_paint(far - 1, local); }}
++  {dbg6}{dbg5}if on && entry == 0 && far > 0 {{ return far_paint(far - 1, local); }}
+   let k = {inner} / (64.0 * {spacing});
+   let t = textureSampleGrad({array}, tiled, {border} + {inner} * local, page, gx * k, gy * k).rgb * 255.0;
+   {detail}
+-  return select({dirt}, painted, on && entry > 0);",
++  {dbg}return select({dirt}, painted, on && entry > 0);",
++                    dbg6 = if option_env!("GROUND_DEBUG") == Some("6") {
++                        // R, G, B: the page at mip level 0, 3 and 5, one channel (green) of each.
++                        format!(
++                            "if on && entry > 0 {{ let uv = {border} + {inner} * local; return vec3f(textureSampleLevel({array}, tiled, uv, page, 0.0).g, textureSampleLevel({array}, tiled, uv, page, 3.0).g, textureSampleLevel({array}, tiled, uv, page, 5.0).g) * 255.0; }}\n  ",
++                            array = if at.array == 0 { "pages".to_string() } else { format!("pages{}", at.array) },
++                            border = f(1.0 / 32.0),
++                            inner = f(15.0 / 16.0),
++                        )
++                    } else {
++                        String::new()
++                    },
++                    dbg5 = if option_env!("GROUND_DEBUG") == Some("5") {
++                        "if on && entry == 0 && far > 0 { return vec3f(255.0, 0.0, 255.0); }\n  if !(on && entry > 0) { return vec3f(0.0, 0.0, 255.0); }\n  if page > 0 { return vec3f(0.0, 255.0, 0.0); }\n  "
++                    } else {
++                        ""
++                    },
++                    dbg = if option_env!("GROUND_DEBUG") == Some("4") { "return vec3f(t.r, painted.g, t.g);\n  " } else { "" },
+                     array = if at.array == 0 { "pages".to_string() } else { format!("pages{}", at.array) },
+                     rect = rect(i),
+                     ax = f(t.at[0]),
+@@ -723,8 +740,15 @@ fn mirror(xz: vec2f, r: vec4f) -> vec2f {{ let p = near(xz, r); return vec2f(mir
+     for i in 0..n {
+         s.push_str(&format!("    if w{i} / total > {} {{ c += tile{i}(xz, gx, gy) * (w{i} / total); }}\n", f(1.0 / 512.0)));
+     }
+-    s.push_str(
+-        "    texel = c;\n  }\n  let out = clamp(texel * i.sunlit * (1.0 - i.fog) + view.fog_color.rgb * i.fog, vec3f(0.0), vec3f(255.0));\n  return vec4f(out / 255.0, 1.0);\n}\n",
+-    );
++    s.push_str("    texel = c;\n  }\n");
++    // R103 TEMP debug
++    match option_env!("GROUND_DEBUG") {
++        Some("1") | Some("4") | Some("5") | Some("6") => s.push_str("  return vec4f(clamp(texel, vec3f(0.0), vec3f(255.0)) / 255.0, 1.0);\n}\n"),
++        Some("7") => s.push_str("  return vec4f(0.0, 0.0, 0.0, 1.0);\n}\n"),
++        Some("8") => s.push_str("  return vec4f(0.4, 0.4, 0.4, 1.0);\n}\n"),
++        Some("2") =>s.push_str("  return vec4f(i.sunlit * 0.5, 1.0);\n}\n"),
++        Some("3") => s.push_str("  return vec4f(vec3f(i.fog), 1.0);\n}\n"),
++        _ => s.push_str("  let out = clamp(texel * i.sunlit * (1.0 - i.fog) + view.fog_color.rgb * i.fog, vec3f(0.0), vec3f(255.0));\n  return vec4f(out / 255.0, 1.0);\n}\n"),
++    }
+     s
+ }

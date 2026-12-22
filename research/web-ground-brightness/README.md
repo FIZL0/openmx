@@ -1,0 +1,50 @@
+# R103: why the WebGL2 web build draws world ground about 10% brighter than desktop
+
+Result: **partial**. The cause is narrowed to the ground's page texture as the browser's GPU holds or reads it. The exact line is not found.
+
+All shots: `world_mxu_free`, free07 pose `14677.890,215.024,2585.229,0.010,-18.47,85`, 640x448, patch means by `journal/2026-12-22-T73-webgl2-free09-near-detail/detail.py`. Web = headless chromium, ANGLE on Vulkan, WebGL2, shot 8 s after the first frame (same build, rebuilt with `tools/web.sh --check`). Desktop = `WGPU_BACKEND=gl ... --headless --frames 12 --shot-frame 5`.
+
+## Reproduced
+
+Web near_l/near_r/mid_r/mid_l/bank_l: 38.4 / 78.7 / 90.1 / 67.8 / 69.4. Desktop GL: 34.5 / 71.2 / 82.8 / 61.7 / 60.9. Sky equal (100.1 vs 99.9). The picture side by side: `web-vs-gl-free07.png` (web left).
+
+## Ruled out (each changed the web or desktop shot by under 0.5 grey)
+
+- Time: web shot at 8 s and at 40 s are identical; desktop at frame 5 and frame 290 are identical.
+- Shadows: desktop `--shadows off|on|all` identical on the ground; web `--shadows off` identical to default. (The wasm build halves the shadow maps, so this was the first suspect.)
+- Filtering: `--texture-filtering off|16` on desktop, `off` on web: grain moves by 0.1, brightness not at all.
+- `--world-lean`: no change, desktop or web.
+- Desktop GL vs Vulkan: same picture (T73). wgpu's desktop GL path is GLES through EGL with the same naga GLSL ES output, so the generated shader text is not the cause.
+- Far pages: web debug colouring shows every ground pixel in the picture reads its near page, none the far atlas.
+- Lighting and fog: with the ground shader returning the bare paint colour (no sun, no fog) the web is still about 11% brighter (near_l 74.1 vs 66.7).
+- Near detail / splat stage: the page read `t` alone is already brighter, by the same amount as the finished paint (red channel 84.3 vs 93.9; the detail stage's output 67.6 vs 75.1).
+- Anything after the ground shader: an all-black ground shader gives black on the web (0.0 on every patch), so no pass adds light over it.
+
+## What the numbers say
+
+Debug build, ground shader returns the baked page's green channel read at mip level 0, 3 and 5 (R, G, B of `web-mode6.png`, `gl-mode6.png`):
+
+| patch | desktop L0/L3/L5 | web L0/L3/L5 |
+|---|---|---|
+| near_l | 83.4 / 77.1 / 83.4 | 93.6 / 85.8 / 93.1 |
+| mid_r | 111.9 / 110.5 / 91.9 | 121.2 / 119.1 / 101.6 |
+| fore | 55.3 / 58.6 / 64.6 | 67.1 / 69.9 / 75.6 |
+
+Pixel by pixel, web against desktop below the horizon (corr 0.98 to 0.99): web minus desktop is +11.1 for pixels near 55, +9.9 near 85, +8.5 near 115, +8.3 near 145, with a spread of only 0.6 to 1.5 at level 5. So:
+
+- Same picture, a fixed smooth curve on top (about `0.95 * v + 13.5`, or a gamma near 0.9). Not different pages, not a different mip choice: a mip choice would change grain and leave means alone, and the curve is the same at all three levels.
+- Sky and black do not move, so it is in the page array texture's read or upload, not the canvas.
+- Fine grain: free07 web is 1.2x desktop (as T73 said); it rides on the same curve (a steeper curve at low values stretches contrast) and is not a separate cause.
+
+## Not found, and what comes next
+
+Everything on the CPU side of the page array is shared code (`paint.rs upload_array_of`, `mips.rs page_layer_mips`; B161's web streaming calls the same `layers_of`), and the pages are `Rgba8Unorm` on both. What differs is wgpu's WebGL upload (`write_texture` to a layer and level of a 2D array) and ANGLE's read of it. Next experiment (queued as a follow-up): in a debug web build, read one fixed texel of one page with `textureLoad` (no sampler) and compare it with the CPU's byte for that texel, by writing the value as the pixel colour. Equal means the sampler or a texture view format is to blame; unequal means the upload is.
+
+`ground-debug.patch` is the debug patch used (modes `GROUND_DEBUG=1..8` through `option_env!`, built with `GROUND_DEBUG=n tools/web.sh --check` and `GROUND_DEBUG=n cargo build --release -p openmx`). It is a diff against `crates/game-render/src/gpu/ground_wgsl.rs` at this commit and is not applied. `channels.py` prints per-channel patch means.
+
+## Not verified
+
+- The root cause line.
+- Other browsers or GPUs: only headless chromium with ANGLE on Vulkan (AMD) was run.
+- Whether the curve is exactly affine or a gamma: only three level means and binned differences were taken.
+- The check (web and `WGPU_BACKEND=gl` desktop patch means within 2%) is not met: the gap is about 10% and stays.
