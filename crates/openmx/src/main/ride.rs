@@ -8485,8 +8485,8 @@ async fn ride(mut args: Args, shell: Option<&mut Shell>) -> Result<Leave, String
                     }
                 }
             }
-            // A fading model (B158) is dissolved by the trees' pattern to its alpha (F121), drawn
-            // after the scene, having no see-through pass.
+            // A fading model (B158) is laid see-through at its alpha after the scene, as the GPU
+            // draws its see-through copies last (B164; F121 dissolved it by the trees' pattern).
             let fading = |d: &game_render::eco::Draw| d.part == game_render::eco::Part::Model && d.alpha < 1.0;
             actor.extend(plants.iter().filter(|d| d.alpha >= 1.0 && !fading(d)).map(|d| (d.model, nearest_drawn(soft_wrap, camera.eye, d.at))));
             perf.lap(Stage::Scene, scene_at, spent);
@@ -8496,8 +8496,10 @@ async fn ride(mut args: Args, shell: Option<&mut Shell>) -> Result<Leave, String
             for d in plants.iter().filter(|d| fading(d)) {
                 if let Some(loaded) = assets.models.get(d.model) {
                     let at = nearest_drawn(soft_wrap, camera.eye, d.at);
-                    let cover = game_render::world::soft_cover(d);
-                    tris += game_render::world::draw_model_covered(target, loaded, &assets, at, view_projection, camera.eye, &light, cover);
+                    let (cover, see) = (game_render::world::soft_cover(d), game_render::world::soft_see(d));
+                    if see > 0.0 {
+                        tris += game_render::world::draw_model_seen(target, loaded, &assets, at, view_projection, camera.eye, &light, cover, see);
+                    }
                 }
             }
             // This view's player's car markers (F103), faint cars of its model and livery as the GPU
