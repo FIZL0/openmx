@@ -153,6 +153,7 @@ replay hash is unchanged.
 - [ ] **R101** (follow-up, low) Get a Glamis GS dump with BellStretch.psm (ref 120, no alphaTestOnOff) in view and record its TEST row; also say what the 0x5878d pass packet is. Check: a TEST row for a BellStretch draw in a journal. | files: journal/**
 - [ ] **F121** (follow-up, low) The software renderer fades MX vs. ATV plant models out under --plants original as the GPU does since B158: it has no see-through pass and draws them solid, so dissolve them by the trees' pattern (Draw.cover = the draw's alpha) instead. Check: a software --plants original shot of the Glamis pose in journal/2026-12-21-B158-atv-plant-fade before and after shows the far tree thinned, and the ecosystem tests pass. | files: crates/game-render/src/world.rs, crates/openmx/src/main/ride.rs | after: B158 — also check what B158 skipped: Compare the faded bushes against an original GS dump with plants in the fade band (none exists; needs a PCSX2 capture at a far-bush pose)
 - [ ] **T79** (follow-up, low) Run the check R100 (Find the pc that writes TEST_1 0x5840d (AREF 64) for Glamis plant batches in MX vs) skipped: BellStretch TEST row from a new GS dump. Check: BellStretch TEST row from a new GS dump | after: R100
+- [ ] **T80** (follow-up, low) Run the check R99 (Find out why MX vs) skipped: GS draw list or flare-off hardware shot to prove the mechanism. Check: GS draw list or flare-off hardware shot to prove the mechanism | files: journal/** | after: R99
 
 
 ### Stretch
