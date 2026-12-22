@@ -43,6 +43,13 @@ Austin FMX (`mxvatv_fs02`) MoonFlare01, flareAlpha 90, size 80: alpha x 1.64 / 1
 - Only two toys are affected: Austin's `mxvatv_sx05` and `mxvatv_fs02` (flareAlpha 90). 75 (Temple of Apophis) draws at 0.96, so it is unaffected. No toy goes past 90.
 - Fix queued: B163 (no code changed here).
 
+## Against the task's check
+
+- The check as written (software minus hardware, within 10 %) could not be run: the two are equal here. Absolute rings were used instead.
+- On totals: clamped port -8.3 to -9.0 %, within 10 % but all on one side; unclamped within 1.5 %.
+- On the disc itself the clamped port is 18 to 22 % low, so it fails 10 % there. The unclamped disc is 8 to 10 % low (198 vs. 220 at the low end), at the edge of the bound; so the check passes for totals, and only just for the disc, after B163.
+- No test or code in `sun_flare.rs` or `sun_flares.rs`: a test of the fix belongs with B163, which is where the clamp is.
+
 ## Not verified
 
 - sx05 (Austin supercross) itself was not shot: fs02 has the same moon toy, alpha and size, and the clamp is in the shader, not the track. The moon's position differs by track only.
@@ -53,4 +60,5 @@ Austin FMX (`mxvatv_fs02`) MoonFlare01, flareAlpha 90, size 80: alpha x 1.64 / 1
 ## Files
 
 - `fs02.poses`, `rings.py` (ring means of with-minus-without; R92-style), `moon_rings.py` (absolute rings), `sun-up-orig_port-clamped_port-unclamped.jpg` (left to right, 40 %).
-- Shots (not in git): `~/repos/openmx-mods/out/accuracy/fs02-r102-{hw,sw}/` (the sw folder's files are the first, spoiled run's; the clean software shots are the newest three in copy 9's snaps, 20:28:42 to 20:29:00).
+- Shots (not in git): `~/repos/openmx-mods/out/accuracy/fs02-r102-{hw,sw}/` (the sw folder holds the clean second run, at 640x480; the spoiled run's are gone). The port's are in the worktree's ignored `tmp/r102/port/`.
+- Alpha scan: `grep -rh FlareAlpha` over every toy under `openmx-mods/out/mods/tracks`: the highest is 90 (2 toys), then 75 (3), 70 (3).
