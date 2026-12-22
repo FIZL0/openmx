@@ -8148,10 +8148,21 @@ async fn ride(mut args: Args, shell: Option<&mut Shell>) -> Result<Leave, String
         // A wrapped world (MD43), whose ground the software path draws again across each seam.
         let soft_wrap = if gpu_on { None } else { world.place.tiled().and_then(|t| drawn_wrap(t)) };
         let full_frame = (frame.width, frame.height);
+        // A split frame's views as drawn, before the display blend (B165): each view's seam reads
+        // its neighbours up and left in it, as the GPU blends the whole picture at once.
+        let mut views_drawn = (split_views && !gpu_on).then(|| game_render::raster::Frame { width: frame.width, height: frame.height, color: vec![0; frame.color.len()], depth: Vec::new() });
+        let view_count = view_frames.len();
         for (v, at) in rects.iter().enumerate().filter(|_| !gpu_on) {
             if v >= world.seats.len() {
                 // A layout with room for more players than there are: the spare views are black.
                 split::blank(&mut frame, *at, [0, 0, 0]);
+                // The GPU's blend runs over them too: their top row and left column take half of
+                // the views across the seam (B165). `views_drawn` is black there already.
+                if let Some(whole) = views_drawn.as_ref() {
+                    let mut spare = game_render::raster::Frame { width: at.w, height: at.h, color: vec![0; at.w * at.h * 3], depth: Vec::new() };
+                    game_render::display_blend::lay_over(&mut spare, game_render::display_blend::offset(full_frame), whole, (at.x, at.y));
+                    split::put(&mut frame, &spare, *at);
+                }
                 continue;
             }
             let target = match view_frames.get_mut(v) {
@@ -8528,8 +8539,16 @@ async fn ride(mut args: Args, shell: Option<&mut Shell>) -> Result<Leave, String
                 tris += game_render::glow::draw(target, camera, &glow_list, glows);
             }
             // The original's display blend over the views, under the overlay, as the GPU lays it
-            // (B93b); without it the bushes' single-pixel leaves stayed dots (B162).
-            game_render::display_blend::lay(target, game_render::display_blend::offset(full_frame));
+            // (B93b); without it the bushes' single-pixel leaves stayed dots (B162). A split frame's
+            // view reads across its seams the views drawn before it, up and left (B165).
+            let blend_offset = game_render::display_blend::offset(full_frame);
+            match views_drawn.as_mut().filter(|_| v < view_count) {
+                Some(whole) => {
+                    split::put(whole, target, *at);
+                    game_render::display_blend::lay_over(target, blend_offset, whole, (at.x, at.y));
+                }
+                None => game_render::display_blend::lay(target, blend_offset),
+            }
             stages.mark(stages::Stage::Scene);
             // And the overlay over the top of it, after everything with a depth test and before anything
             // that reads the frame: what the window shows and what `--shot` writes are the same picture.
