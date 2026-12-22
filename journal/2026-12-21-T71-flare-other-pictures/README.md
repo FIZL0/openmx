@@ -4,7 +4,7 @@ The gain of 1.64 (F118) holds for three more pictures and three more alphas, on 
 
 - Killington (`mxvatv_mc01`, SunFlare48, flareAlpha 25, size 250): totals within 5.4 %.
 - Maple Hill (`mxvatv_nat10`, SunFlare31, flareAlpha 40, size 250): totals within 2.7 %.
-- Northern Lights (`mxvatv_nat16`, its moon: MoonFlare01, flareAlpha 70, size 85): the rings round the moon within about 10 %.
+- Northern Lights (`mxvatv_nat16`, its moon: MoonFlare01, flareAlpha 70, size 85): the rings round the moon within 12 %.
 
 No product change; one new test. With T62, the gain is now checked on six pictures (33, 20, 27, 48, 31, MoonFlare01) and five alphas (25, 30, 40, 50, 70).
 
@@ -83,7 +83,7 @@ Original is software minus hardware. Port is with minus without.
 
 - The aurora moves, and is brighter in some original shots. So software minus hardware picks up 4 to 8 levels far from the moon on sun-mid and sun-edge. Their totals say nothing.
 - sun-up's total (-5.2 %) is clean: 0.2 to 0.3 far out.
-- Round the moon (r0 to r80) the port is within about 10 % of the original, on both sides: -12 % at sun-up r48 at worst, +10 % at sun-edge r80.
+- Round the moon (r0 to r80) the port is within 12 % of the original, on both sides: -12 % at sun-up r48 at worst, +10 % at sun-edge r80.
 - The moon's size matches: both fall to about 5 by r100.
 - The port's moon is a little dim on average (about 5 %). That is inside the aurora's noise, so left.
 
@@ -95,7 +95,8 @@ Original is software minus hardware. Port is with minus without.
 ## New test
 
 - `crates/game-render/tests/sun_flares.rs`: `other_pictures_and_alphas_draw_at_the_originals_strength`.
-- It reads the three toys' flare lines as the mods have them, and their alpha and size.
+- It reads the three toys' flare lines, copied by hand from the mods' toys, and their alpha and size.
+- It loads no picture: the gain does not depend on the picture in the code, so the test pins the alphas, and the pictures were checked only by the shots above.
 - It draws at 41, 65.6 and 114.8 (alpha x 1.64). No disc needed.
 
 ## Pictures

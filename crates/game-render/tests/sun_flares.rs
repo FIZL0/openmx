@@ -83,7 +83,7 @@ fn glamis_flare_draws_at_the_originals_strength() {
 /// T71: three more of MX vs. ATV's flares, each another picture and alpha, draw at 1.64 times their
 /// flareAlpha: Killington (mc01, SunFlare48, 25: 41), Maple Hill (nat10, SunFlare31, 40: 65.6) and
 /// Northern Lights' moon (nat16, MoonFlare01, 70, size 85: 114.8). The original on PCSX2's software
-/// renderer matched each within 6 % in total (the moon within 10 % round it). No disc needed.
+/// renderer matched each within 6 % in total (the moon's rings within 12 %). No disc needed.
 #[test]
 fn other_pictures_and_alphas_draw_at_the_originals_strength() {
     let toy = |picture: &str, position: &str, sample: u32, alpha: u32, size: u32, scale: &str| {
