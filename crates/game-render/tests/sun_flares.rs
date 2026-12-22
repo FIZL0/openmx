@@ -129,3 +129,60 @@ fn san_diego_flare_draws_at_the_originals_strength() {
         assert!((v.tint[3] * 128.0 - 82.0).abs() < 0.01, "{:?}", v.tint);
     }
 }
+
+/// B163: an additive glow's alpha past full strength adds more light, as the original's does. Austin's
+/// moon (mxvatv_fs02 and sx05, MoonFlare01, flareAlpha 90) draws at 90 x 1.64 / 128 = 1.153, and the
+/// GPU renderer clamped that at 1, drawing it as alpha 78 (9 % short of the original in total, 18 %
+/// on the disc; R102). Alpha 90 adds 1.153 times the light of 78, on the GPU renderer.
+#[test]
+fn an_additive_glow_past_full_strength_adds_more_light() {
+    use game_render::glow::{Glow, Vertex};
+    use game_render::gpu::{Renderer, Scene3, Target, View};
+    use game_render::mat::v3;
+    use game_render::pst::Texture;
+    use game_render::scene::Scene;
+    use game_render::world::{Assets, Camera, Lighting};
+
+    let mut gpu = match Renderer::headless() {
+        Ok(g) => g,
+        Err(why) => {
+            println!("SKIPPED: {why}");
+            return;
+        }
+    };
+    let assets = Assets::default();
+    let scene = Scene::parse("[Fog]\nColorRGB=10,10,10\nMinimumFogDistance=5000.00\nMaximumFogDistance=9000.00\n");
+    let light = Lighting::of(&scene);
+    gpu.set_scene(&scene);
+    gpu.set_sky(None);
+    // An opaque grey picture, dim enough that 1.153 times it stays under full white.
+    gpu.set_glow_textures(&[Texture { width: 2, height: 2, rgba: [100, 100, 100, 255].repeat(4) }]);
+    let (w, h) = (64u32, 48u32);
+    let texture = gpu.offscreen(w, h);
+    let view = texture.create_view(&Default::default());
+    let target = Target { view: &view, size: (w, h), frame: [0, 0, w, h], scale: 1 };
+    let camera = Camera { eye: v3(0.0, 0.0, 0.0), at: v3(0.0, 0.0, 10.0), fov: 0.9, near: 0.5, far: 2000.0, up: None };
+    let picture = |gpu: &mut Renderer, alpha: Option<f32>| {
+        let glows: Vec<Glow> = alpha
+            .map(|a| {
+                let corner = |x: f32, y: f32| Vertex { at: [x, y, 10.0], uv: [(x + 20.0) / 40.0, (y + 20.0) / 40.0], tint: [1.0, 1.0, 1.0, a] };
+                let (a0, b, c, d) = (corner(-20.0, -20.0), corner(20.0, -20.0), corner(-20.0, 20.0), corner(20.0, 20.0));
+                vec![Glow { texture: 0, additive: true, tris: vec![[a0, b, c], [b, d, c]] }]
+            })
+            .unwrap_or_default();
+        gpu.set_glows(&[glows]);
+        let views = [View { rect: [0, 0, w, h], camera: &camera, actors: &[] }];
+        gpu.render(&target, &assets, &Scene3 { views: &views, poses: &[], overlay: &[], sprites: &[], light: &light });
+        gpu.read(&texture)
+    };
+    let without = picture(&mut gpu, None);
+    // The light each alpha adds over the picture without it, summed over the red channel.
+    let mut added = |alpha: f32| -> f64 {
+        let with = picture(&mut gpu, Some(alpha));
+        with.chunks(4).zip(without.chunks(4)).map(|(a, b)| a[0] as f64 - b[0] as f64).sum()
+    };
+    let (a78, a90) = (added(78.0 * 1.64 / 128.0), added(90.0 * 1.64 / 128.0));
+    assert!(a78 > 0.0, "an alpha 78 glow added nothing");
+    let ratio = a90 / a78;
+    assert!((ratio - 90.0 / 78.0).abs() < 0.02, "alpha 90 added {a90}, alpha 78 {a78}: {ratio:.3} times, want 1.154");
+}
