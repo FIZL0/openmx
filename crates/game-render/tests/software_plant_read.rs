@@ -3,6 +3,12 @@
 //! pixel's centre landed on a leaf or a hole by chance. The GPU reads smaller levels that keep the
 //! full size's coverage (V58) and drew them solid. The software path now reads such cut-outs from
 //! coverage-kept levels too (`soft_levels`), picked by the triangle's size on screen.
+//!
+//! B160: under `--foliage original` those bushes are blended, with no levels in their `.psm`, and the
+//! GPU reads them bilinearly at their full size (B150). The software path read their nearest texel,
+//! so their soft leaf alpha broke into bright dots and holes; it now reads them bilinearly too.
+
+mod lod_walk;
 
 use game_render::eco;
 use game_render::mat::{M4, V3};
@@ -95,4 +101,82 @@ fn a_triangle_reads_the_level_of_about_one_texel_a_pixel() {
     assert_eq!(level_of(64.0, 1.0, 2), 2, "never past the smallest");
     assert_eq!(level_of(0.5, 1.0, 10), 0, "magnified: the full size");
     assert_eq!(level_of(0.0, 0.0, 10), 0);
+}
+
+/// Glamis' bush material under `--foliage original`: blended, tested as MX vs. ATV's plant draw.
+fn original_bush() -> Surface {
+    eco::mxvatv_plant_test(Surface::of(&Material::parse(NAT03ECO)), false)
+}
+
+#[test]
+fn a_bush_under_the_original_foliage_reads_its_full_size_bilinearly() {
+    let bush = original_bush();
+    assert!(bush.blend && !bush.keep_coverage && !bush.lod.reads_levels());
+    assert!(game_render::world::reads_smooth(&bush));
+    // Two texels, white and black, magnified to 16 pixels: read bilinearly, the pixels between are grey.
+    let stripes = Texture { width: 2, height: 1, rgba: vec![255, 255, 255, 255, 0, 0, 0, 255] };
+    let (_, grey) = quad(stripes.clone(), bush, 16);
+    assert!(grey > 64, "{grey} grey pixels");
+    // A material the GPU reads by its levels keeps the nearest texel: only white and black.
+    let mut levels = bush;
+    levels.lod.levels = 1;
+    assert!(!game_render::world::reads_smooth(&levels));
+    assert_eq!(quad(stripes, levels, 16).1, 0);
+}
+
+/// A made-up leaf atlas with soft alpha, as `Nat03eco.pst` has: texel by texel, alpha anywhere from
+/// clear to solid, and a colour of its own. Seeded, so every run is the same picture.
+fn soft_leaves(size: usize) -> Texture {
+    let mut seed = 0x2545_f491u32;
+    let mut rand = move || {
+        seed ^= seed << 13;
+        seed ^= seed >> 17;
+        seed ^= seed << 5;
+        seed
+    };
+    let rgba = (0..size * size).flat_map(|_| {
+        let g = 60 + (rand() % 150) as u8;
+        [g / 2, g, g / 3, (rand() % 256) as u8]
+    });
+    Texture { width: size, height: size, rgba: rgba.collect() }
+}
+
+/// B160's check on one card: Glamis' bush under the original foliage, three texels squeezed into a
+/// pixel as the hill bushes at centre-e are, drawn by the software renderer and by the GPU, pixel by
+/// pixel alike. Read at the nearest texel, this card was 140 levels apart a pixel (red, green and
+/// blue summed; Glamis' own `Nat03eco.pst` 55); read bilinearly, 3.
+#[test]
+fn a_far_bush_under_the_original_foliage_draws_as_the_gpus() {
+    use game_render::mat::v3;
+    use game_render::scene::Placement;
+    use game_render::world::Camera;
+    use lod_walk::*;
+    let Some(mut shooter) = Shooter::new() else { return };
+    let mut assets = Assets::default();
+    assets.textures.push(soft_leaves(512));
+    let side = 4.0;
+    let name = card(&mut assets, 0, original_bush(), side);
+    let (at, look) = (v3(10.0, 5.0, 20.0), v3(0.6, -0.1, 0.8).norm());
+    let placement = Placement { model: name.clone(), pos: at, look, up: v3(0.0, 1.0, 0.0) };
+    let mut scene = bare_scene();
+    scene.models = vec![placement.clone()];
+    shooter.gpu.set_scene(&scene);
+    let light = Lighting::of(&scene);
+    let camera = Camera { eye: at.sub(look.scale(card_distance(side, 170.0))), at, fov: FOV, near: 0.25, far: 20000.0, up: None };
+    let gpu = shooter.shoot(&assets, &light, &camera);
+    let (w, h) = (W as usize, H as usize);
+    let mut frame = Frame::new(w, h, BACKDROP);
+    draw_model(&mut frame, &assets.models[&name], &assets, placement.transform(), camera.view_projection(w, h), camera.eye, &light);
+    let drawn = |p: &[u8]| p.iter().zip(BACKDROP).map(|(&a, b)| (a as i32 - b as i32).abs()).sum::<i32>() > 30;
+    let (mut apart, mut pixels) = (0.0, 0);
+    for (g, s) in gpu.chunks_exact(3).zip(frame.color.chunks_exact(3)) {
+        if drawn(g) || drawn(s) {
+            apart += g.iter().zip(s).map(|(&a, &b)| (a as f32 - b as f32).abs()).sum::<f32>();
+            pixels += 1;
+        }
+    }
+    let apart = apart / pixels.max(1) as f32;
+    println!("{pixels} pixels drawn, {apart:.1} levels apart (red, green and blue summed)");
+    assert!(pixels > 1000, "the card is in the frame");
+    assert!(apart < 8.0, "{apart:.1} levels apart a pixel");
 }

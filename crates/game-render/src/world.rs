@@ -1139,6 +1139,10 @@ fn texel_of(assets: &Assets) -> impl Fn(u32, f32, f32) -> [u8; 4] + Sync + '_ {
             let clamp = |c: f32, on: bool| if on { c.clamp(0.0, 0.999_999) } else { c };
             level.sample(clamp(u, tag & CLAMP_U != 0), clamp(v, tag & CLAMP_V != 0))
         }
+        t if t & SMOOTH != 0 => {
+            let clamp = |c: f32, on: bool| if on { c.clamp(0.0, 0.999_999) } else { c };
+            assets.textures[(t & INDEX) as usize - 1].sample_smooth(clamp(u, tag & CLAMP_U != 0), clamp(v, tag & CLAMP_V != 0))
+        }
         t => {
             // Just short of 1, which the wrap would take back round to the first texel.
             let clamp = |c: f32, on: bool| if on { c.clamp(0.0, 0.999_999) } else { c };
@@ -1152,6 +1156,8 @@ const CLAMP_U: u32 = 1 << 31;
 const CLAMP_V: u32 = 1 << 30;
 /// The tag bit that says its index is of a chain of coverage-kept levels (B157), not a texture.
 const KEEP: u32 = 1 << 28;
+/// The tag bit that says its texture is read bilinearly at its full size (B160, [`reads_smooth`]).
+const SMOOTH: u32 = 1 << 29;
 /// Where in the tag the level of a [`KEEP`] chain is, four bits.
 const LEVEL_SHIFT: u32 = 24;
 /// The tag's index bits.
@@ -1182,7 +1188,19 @@ fn tag_of(texture: Option<usize>, surface: &Surface) -> u32 {
     if surface.clamp[1] {
         tag |= CLAMP_V;
     }
+    if reads_smooth(surface) {
+        tag |= SMOOTH;
+    }
     tag
+}
+
+/// Whether the software renderer reads a surface's texture bilinearly at its full size, as the GPU
+/// does (B160): a blended, tested cut-out whose `.psm` names no levels and that does not keep its
+/// coverage — MX vs. ATV's plants under `--foliage original` (B150's `full_size_only`). Its leaves'
+/// soft alpha, read at the nearest texel, broke a bush into single bright dots and holes.
+pub fn reads_smooth(s: &Surface) -> bool {
+    let blended = s.blend && !s.additive && (s.cutoff > 0 || s.depth_cutoff > 0);
+    !s.lod.reads_levels() && !s.keep_coverage && blended
 }
 
 /// A surface mixed over the frame that leaves depth alone (V107): it hides nothing, so it is queued
