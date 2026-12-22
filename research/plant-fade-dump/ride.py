@@ -2,13 +2,14 @@
 """T85: ride the MX vs. ATV bike by pad from the loaded state and watch for fading plant draws.
 
 Read only (pad input and PINE reads; nothing is written to RAM). Holds the throttle (Cross) and an
-optional left-stick x for SECONDS, polling the draw buffers as probe.py does. A plant TEST word with
+optional left-stick x for SECONDS, polling all of EE RAM for plant TEST words. A plant TEST word with
 AREF 2..63 is a plant in the fade band (AREF 0 and 1 are other materials with the same word). With
---dump K, the first poll with K or more fading words takes a screenshot and a one-frame GS dump at once
-(T77's dumpnow.py), into OUT_DIR, and the ride stops.
+--dump K, the first poll with K or more fading words presses Save Single Frame GS Dump (its frame
+picture comes with it) into OUT_DIR, and the ride stops. With --stop as well, it first brakes (Square)
+until the pose holds, counts again, and dumps if at least K//2 fading words are left; else it rides on.
 
     KIT_PCSX2=2 KIT_PCSX2_LOCKED=1 KIT_CONFIG=... python3 research/plant-fade-dump/ride.py \
-        SECONDS [--steer X] [--load] [--dump K OUT_DIR NAME]
+        SECONDS [--steer X] [--load] [--stop] [--dump K OUT_DIR NAME]
 """
 import collections, glob, math, os, shutil, struct, subprocess, sys, time
 
@@ -76,7 +77,7 @@ def menu_press(pid, what):
 
 
 def dump(out, name):
-    """Save Single Frame GS Dump first (its own frame picture comes with it), then a screenshot; the pose
+    """Save Single Frame GS Dump first (its own frame picture comes with it); the pose
     is read just before and after the press, the counts just before."""
     sys.path.insert(0, os.path.join(ROOT, 'research/journal/2026-10-20-c6-c6-recording2-capture/playback'))
     pid = int(open(f'/run/user/1000/pcsx2{N}.pid').read().split()[0])

@@ -94,7 +94,7 @@ for line in open(sys.argv[2]):
         boxes.append((bx0, bx1, by0, by1, aref, n))
 
 print('pose', sys.argv[1], '| %d plants in nat03.esb' % len(plants))
-print('%-14s %8s %8s %6s %4s %6s %5s %5s  %s' % ('plant', 'x', 'z', 'seen', 'f', 'alpha', 'AREF', 'sx', 'original draws whose box holds sx (AREF)'))
+print('%-14s %8s %8s %6s %4s %6s %5s %5s %4s  %s' % ('plant', 'x', 'z', 'seen', 'f', 'alpha', 'AREF', 'sx', 'sy', 'original draws whose box holds sx,sy (AREF)'))
 for model, x, y, z in plants:
     v = (x - x0, y - y0, z - z0)
     depth = sum(a * b for a, b in zip(v, fwd))
@@ -111,9 +111,11 @@ for model, x, y, z in plants:
     if f == 0:
         continue
     k = k_of(f)
-    near_boxes = [b for b in boxes if b[0] - 4 <= sx <= b[1] + 4]
-    print('%-14s %8.1f %8.1f %6.1f %4d %6.3f %5d %5.0f  %s' % (
-        model[:14], x, z, seen, f, k / 128, int(k * 0.5), sx,
+    # The plant's base point: its box must hold it in x and, within 12 px, in y (the original's
+    # frame is 448 lines, the projection's vertical scale is approximate).
+    near_boxes = [b for b in boxes if b[0] - 4 <= sx <= b[1] + 4 and b[2] - 12 <= sy <= b[3] + 12]
+    print('%-14s %8.1f %8.1f %6.1f %4d %6.3f %5d %5.0f %4.0f  %s' % (
+        model[:14], x, z, seen, f, k / 128, int(k * 0.5), sx, sy,
         ' '.join('%d,%d-%d,%d(%d)' % (b[0], b[2], b[1], b[3], b[4]) for b in near_boxes)))
 print()
 print('original plant draws (box, AREF, alpha = 2·AREF/128, the fade byte it implies):')

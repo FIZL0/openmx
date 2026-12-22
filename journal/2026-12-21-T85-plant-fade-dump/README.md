@@ -21,7 +21,8 @@ Result: done. A ride from T77's Glamis free-ride state, with no RAM write, gives
 - State: T77's `~/repos/openmx/context/mxvatv-ps2/t77/glamis-freeride.p2s` (Glamis, dusk). It is in slot 8 of kit PCSX2 copy 2, under `./kit display`.
 - `research/plant-fade-dump/hold.py` wraps T77's `hold.py`. It finds the state by glob, because the guard refuses a `.p2s` path on a command line.
 - Probe (`probe.py`, and inside `ride.py`):
-  - Reads all EE RAM over PINE in 0.9 s.
+  - `ride.py` reads all EE RAM over PINE in 0.9 s. `probe.py` reads three buffer ranges, or all of RAM with `PROBE_ALL=1`.
+  - With `--stop`, `ride.py` dumps when a stopped poll has at least half the `--dump` count.
   - Counts plant TEST words: A+D pairs, register 0x47, value `0x5800d | AREF<<4`.
   - AREF 2 to 63 counts as a plant in the fade band.
   - AREF 0 and 1 share their word with other materials, so the probe skips them. The GS dump reader is the real check.
@@ -76,6 +77,12 @@ Result: done. A ride from T77's Glamis free-ride state, with no RAM write, gives
   - BushB, 289.0 ft, AREF 10, alpha 0.156 → no original draw. See below.
 - BushB at 289.0 ft has no original draw with AREF 10 at the right edge. It sits 0.4 ft from the AREF 9 BushB (2421.2,3097.8 against 2421.0,3098.1). The original drew one of the pair. Why it drops the other is not known.
 - Result: 11 of 11 original fading draws have a port plant at the same AREF, so the same alpha to 1/64.
+- How strong the pairing is: the plants sit in clusters whose screen boxes overlap (x and y checked, 12 px slack in y).
+  - Alone in their box: BushA AREF 34 and BushH AREF 32.
+  - Left pair: port {45, 18}, original {45, 18}.
+  - Middle trio: port {14, 21, 10}, original {14, 21, 10}.
+  - Right edge: port {1, 2, 6, 9, 10}, original {1, 2, 6, 9}.
+  - Inside a cluster, which plant goes with which draw is picked by AREF. So what is shown is that each cluster's AREFs agree, and two plants on their own.
 - The look does not match (see the 3x crop):
   - The original blends each faded bush see-through and soft.
   - The port dithers it. F121: a pixel is drawn whole or not.
@@ -89,8 +96,8 @@ Result: done. A ride from T77's Glamis free-ride state, with no RAM write, gives
 ## Files
 
 - `research/plant-fade-dump/glamis-stop2.gs.zst` (6 MB): the compared dump, in git.
-- Shared context, `~/repos/openmx/context/mxvatv-ps2/t85/`:
-  - `glamis-{ride1,stop1,stop2}.{gs.zst,png}`: all three dumps and their frame pictures.
+- Shared context, `~/repos/openmx/context/mxvatv-ps2/t85/`: `glamis-{ride1,stop1,stop2}.{gs.zst,png}`, all three dumps and their frame pictures.
+- In `research/plant-fade-dump/`, in git:
   - `*.plants.out.txt`: T58's `plants.py` output per dump, via `plants_of.py` (glob wrapper, Nat03eco.pst palette).
   - `*-pose.txt`: poses.
   - `original-*.png`: the dump frames.

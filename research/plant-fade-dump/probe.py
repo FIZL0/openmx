@@ -3,8 +3,8 @@
 
 Read only: no RAM write. The plant draw 0x004730a0 writes TEST = 0x5800d | AREF << 4 as an A+D pair
 (data, then register 0x47), AREF 64 when solid and below 64 in the fade band (T67). In the Glamis
-free-ride state these pairs sit in two buffers near 0x6b5000 and 0x76b000 (`tests_in_ram.py`), so this
-reads those ranges over PINE and prints a tally of the plant AREFs found, once per SECONDS.
+free-ride state these pairs sit in buffers near 0x6b5000 and 0x76b000, so this
+reads three fixed ranges over PINE (all of RAM with PROBE_ALL=1) and prints a tally of the plant AREFs found, once per SECONDS.
 
     KIT_PCSX2=2 KIT_PCSX2_LOCKED=1 KIT_CONFIG=... python3 research/plant-fade-dump/probe.py [--load] [N] [SECONDS]
 --load loads slot 8 and resumes first.
