@@ -17,17 +17,19 @@
 
 ## Result (numbers)
 
-- World software against alone software, right patch: r 0.939 (early), 0.932 (late).
-  - R96 found about 0.07 / 0.105 before the fix.
+- Pass mark: B156's brief asks for r "well above 0.1" on the right patch, world software against alone software.
+- All r values below are at shift (0, 0).
+- World software against alone software, right patch: r 0.939 (early), 0.932 (late). This is the last block of compare.txt.
+  - B156 measured 0.073 / 0.105 before the fix.
   - Left patch: 0.989 / 0.993.
 - Against the original's frame, right patch:
   - World software: 0.289 / 0.312.
   - Alone software: 0.289 / 0.304.
   - Same as alone.
-- World GPU is unchanged.
+- World GPU is unchanged from B156's numbers before and after its fix.
   - Against the original: 0.717 / 0.709.
   - Against alone GPU: 0.989 / 0.987.
-- Every number matches B156's compare-after.txt exactly.
+- Every number matches B156's `journal/2026-12-21-B156-software-world-sharp-paint/compare-after.txt` exactly.
 
 ## Not verified
 
