@@ -8473,11 +8473,21 @@ async fn ride(mut args: Args, shell: Option<&mut Shell>) -> Result<Leave, String
                     }
                 }
             }
-            // A fading model (B158) stays solid here, having no see-through pass.
-            actor.extend(plants.iter().filter(|d| d.alpha >= 1.0 || d.part == game_render::eco::Part::Model).map(|d| (d.model, nearest_drawn(soft_wrap, camera.eye, d.at))));
+            // A fading model (B158) is dissolved by the trees' pattern to its alpha (F121), drawn
+            // after the scene, having no see-through pass.
+            let fading = |d: &game_render::eco::Draw| d.part == game_render::eco::Part::Model && d.alpha < 1.0;
+            actor.extend(plants.iter().filter(|d| d.alpha >= 1.0 && !fading(d)).map(|d| (d.model, nearest_drawn(soft_wrap, camera.eye, d.at))));
             perf.lap(Stage::Scene, scene_at, spent);
             let draw_at = Instant::now();
             tris += draw_scene(target, &look, &assets, &actor, camera);
+            let view_projection = camera.view_projection(target.width, target.height);
+            for d in plants.iter().filter(|d| fading(d)) {
+                if let Some(loaded) = assets.models.get(d.model) {
+                    let at = nearest_drawn(soft_wrap, camera.eye, d.at);
+                    let cover = game_render::world::soft_cover(d);
+                    tris += game_render::world::draw_model_covered(target, loaded, &assets, at, view_projection, camera.eye, &light, cover);
+                }
+            }
             // This view's player's car markers (F103), faint cars of its model and livery as the GPU
             // draws them (P402): dissolved by the trees' pattern, the software path having no blend.
             tris += soft_car_ghosts(target, &world.seats[v], v, online.is_none() || v == 0, &car_models, &mut assets, camera, &light, soft_wrap);

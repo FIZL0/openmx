@@ -1139,6 +1139,7 @@ fn texel_of(assets: &Assets) -> impl Fn(u32, f32, f32) -> [u8; 4] + Sync + '_ {
             let clamp = |c: f32, on: bool| if on { c.clamp(0.0, 0.999_999) } else { c };
             level.sample(clamp(u, tag & CLAMP_U != 0), clamp(v, tag & CLAMP_V != 0))
         }
+        t if t & SMOOTH != 0 => smooth_texel(&assets.textures[(t & INDEX) as usize - 1], u, v, [tag & CLAMP_U != 0, tag & CLAMP_V != 0]),
         t => {
             // Just short of 1, which the wrap would take back round to the first texel.
             let clamp = |c: f32, on: bool| if on { c.clamp(0.0, 0.999_999) } else { c };
@@ -1147,11 +1148,43 @@ fn texel_of(assets: &Assets) -> impl Fn(u32, f32, f32) -> [u8; 4] + Sync + '_ {
     }
 }
 
+/// `t` read bilinearly at `(u, v)` (B160, [`reads_smooth`]): wrapped as [`Texture::sample_smooth`],
+/// or along a `clamp`ed side held at its edge texels, as the GPU's clamp, not mixed with the far edge.
+fn smooth_texel(t: &Texture, u: f32, v: f32, clamp: [bool; 2]) -> [u8; 4] {
+    if !clamp[0] && !clamp[1] {
+        return t.sample_smooth(u, v);
+    }
+    if t.width == 0 || t.height == 0 {
+        return [255, 0, 255, 255];
+    }
+    // Each side's two texels and the second's weight, its coordinate taken in texels.
+    let side = |c: f32, n: usize, held: bool| {
+        let x = c * n as f32 - 0.5;
+        let x0 = x.floor();
+        let f = x - x0;
+        let at = |i: i64| if held { i.clamp(0, n as i64 - 1) as usize } else { i.rem_euclid(n as i64) as usize };
+        (at(x0 as i64), at(x0 as i64 + 1), f)
+    };
+    let (xa, xb, fx) = side(u, t.width, clamp[0]);
+    let (ya, yb, fy) = side(v, t.height, clamp[1]);
+    let px = |x: usize, y: usize| &t.rgba[4 * (y * t.width + x)..][..4];
+    let weights = [(1.0 - fx) * (1.0 - fy), fx * (1.0 - fy), (1.0 - fx) * fy, fx * fy];
+    let corners = [px(xa, ya), px(xb, ya), px(xa, yb), px(xb, yb)];
+    let mut out = [0u8; 4];
+    for (k, o) in out.iter_mut().enumerate() {
+        let mixed: f32 = corners.iter().zip(weights).map(|(c, w)| c[k] as f32 * w).sum();
+        *o = (mixed + 0.5).min(255.0) as u8;
+    }
+    out
+}
+
 /// The tag bits that say a triangle's texture is clamped along u and along v.
 const CLAMP_U: u32 = 1 << 31;
 const CLAMP_V: u32 = 1 << 30;
 /// The tag bit that says its index is of a chain of coverage-kept levels (B157), not a texture.
 const KEEP: u32 = 1 << 28;
+/// The tag bit that says its texture is read bilinearly at its full size (B160, [`reads_smooth`]).
+const SMOOTH: u32 = 1 << 29;
 /// Where in the tag the level of a [`KEEP`] chain is, four bits.
 const LEVEL_SHIFT: u32 = 24;
 /// The tag's index bits.
@@ -1182,7 +1215,20 @@ fn tag_of(texture: Option<usize>, surface: &Surface) -> u32 {
     if surface.clamp[1] {
         tag |= CLAMP_V;
     }
+    if reads_smooth(surface) {
+        tag |= SMOOTH;
+    }
     tag
+}
+
+/// Whether the software renderer reads a surface's texture bilinearly at its full size, as the GPU
+/// does (B160): a blended, tested cut-out whose `.psm` names no levels and that does not keep its
+/// coverage — MX vs. ATV's plants under `--foliage original`. The GPU's `full_size_only` (B150) is
+/// this rule. Their leaves' soft alpha, read at the nearest texel, broke a bush into single bright
+/// dots and holes.
+pub fn reads_smooth(s: &Surface) -> bool {
+    let blended = s.blend && !s.additive && (s.cutoff > 0 || s.depth_cutoff > 0);
+    !s.lod.reads_levels() && !s.keep_coverage && blended
 }
 
 /// A surface mixed over the frame that leaves depth alone (V107): it hides nothing, so it is queued
@@ -1278,6 +1324,17 @@ fn queue_model(
     drawn
 }
 
+/// The share of its pixels the software renderer draws of a grove's draw (F121): its pattern's
+/// cover, and a model MX vs. ATV fades out (B158, see-through by its alpha on the GPU) thinned by
+/// that alpha too, the rasteriser having no see-through pass. 1 is every pixel.
+pub fn soft_cover(d: &crate::eco::Draw) -> f32 {
+    if d.part == crate::eco::Part::Model && d.alpha < 1.0 && d.cover > 0.0 {
+        (d.cover.min(1.0) * d.alpha).max(0.0)
+    } else {
+        d.cover
+    }
+}
+
 /// Draw a whole scene: every prop the `.scn` places, then whatever extra models the caller wants
 /// (the rider's bike, say) at their own transforms.
 pub fn draw_scene(
@@ -1313,10 +1370,10 @@ pub fn draw_scene(
         let mut drawn = Vec::new();
         let fov = crate::eco::horizontal_fov(camera, frame.width as f32 / frame.height.max(1) as f32);
         grove.draws(camera, fov, light.fog_far, &mut drawn);
-        // A model MX vs. ATV fades out (B158) stays solid here.
+        // A model MX vs. ATV fades out (B158) is dissolved by the same pattern to its alpha (F121).
         for d in drawn.iter().filter(|d| d.alpha >= 1.0 || d.part == crate::eco::Part::Model) {
             if let Some(loaded) = assets.models.get(d.model) {
-                jobs.push((loaded, d.at, d.cover));
+                jobs.push((loaded, d.at, soft_cover(d)));
             }
         }
     }

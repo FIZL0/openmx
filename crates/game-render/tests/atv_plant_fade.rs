@@ -60,3 +60,23 @@ fn a_grove_of_the_other_game_keeps_its_models_solid() {
     let got = bushes(&[100.0, 262.5, 293.75], false);
     assert!(got.len() == 3 && got.iter().all(|&(_, a)| a == 1.0), "{got:?}");
 }
+
+/// F121: the software renderer has no see-through pass, so it dissolves a fading MX vs. ATV model
+/// by the trees' pattern to its alpha; a solid model, a picture and a model the smooth rule already
+/// dissolves keep their own cover.
+#[test]
+fn the_software_renderer_thins_a_fading_model_to_its_alpha() {
+    use game_render::mat::M4;
+    use game_render::world::soft_cover;
+    let draw = |part: Part, alpha: f32, cover: f32| eco::Draw { model: "Made_Bush", at: M4::IDENTITY, alpha, cover, species: 0, part, cut: false };
+    assert_eq!(soft_cover(&draw(Part::Model, 0.5, 1.0)), 0.5);
+    assert_eq!(soft_cover(&draw(Part::Model, 8.0 / 96.0, 1.0)), 8.0 / 96.0);
+    assert_eq!(soft_cover(&draw(Part::Model, 1.0, 1.0)), 1.0);
+    assert_eq!(soft_cover(&draw(Part::Model, 1.0, 0.25)), 0.25);
+    assert_eq!(soft_cover(&draw(Part::Billboard, 0.5, 1.0)), 1.0);
+    assert_eq!(soft_cover(&draw(Part::Matched, 1.0, -0.5)), -0.5);
+    // Over the fade band, as `Grove::draws` gives them: thinned in step with the GPU's alpha.
+    for (d, a) in bushes(&[100.0, 262.5, 293.75], true) {
+        assert_eq!(soft_cover(&draw(Part::Model, a, 1.0)), a, "model at {d} ft");
+    }
+}
