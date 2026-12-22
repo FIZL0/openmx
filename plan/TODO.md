@@ -29,6 +29,7 @@ Prefixes: `D` disc · `R` decompilation · `C` the frame and captures · `F` ari
 ### Critical: flaky tests and breakages, side by side with the work below
 
 - [ ] **T82** (follow-up, critical) make the test `a_load_that_ends_hands_back_what_it_built_and_the_bar_fills` robust: it failed under load in T73's merge gate and passed alone. Find what it races (wall-clock time, shared ports or files, other processes) and remove that, rather than widening a timeout (filed 2026-12-21) | test: a_load_that_ends_hands_back_what_it_built_and_the_bar_fills
+- [ ] **T83** (follow-up, critical) make the test `b89_the_device_stream_opens_again` robust: it failed under load in T75's merge gate and passed alone. Find what it races (wall-clock time, shared ports or files, other processes) and remove that, rather than widening a timeout (filed 2026-12-21) | test: b89_the_device_stream_opens_again
 ### Next: the buggy and monster truck fixes, side by side
 
 - [~] **B159** (follow-up, high) Fix the release of Release: bump the version where the project keeps it, per the project's versioning rules, move CHANGELOG.md's Unreleased entries under the new version heading, commit to main so the release workflow… (V167): no release appeared after the merge. Read the workflow's failure log (gh run view --log-failed), fix it and publish the release. BLOCKED: DECIDE: openMX 0.30.0 is already published with all 11 files, so the 'no release appeared' report looks wrong. Close it? [Close it (recommended) / Look again] (asked 2026-12-21 17:32)
