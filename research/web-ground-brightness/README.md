@@ -75,7 +75,7 @@ Dead end on the way: the first two web probes read page layer 0 and printed noth
 
 # R105: step 3 — the cause is the desktop's texture pack, not the bake
 
-Result: **fixed (explained)**. The bake is the same on both builds. The desktop shell swaps in a texture pack by default; the web cannot load one. No product change.
+Result: **explained, no fix needed in the bake; whether the web gets texture packs is F124**. The default desktop is still 0.2% (sky) to 20% (fore) darker per patch than the web, about 10% on most ground. The bake is the same on both builds. The desktop shell swaps in a texture pack by default; the web cannot load one. No product change.
 
 Method: `bake-hash-probe.patch` (against `crates/openmx/src/worlds.rs` `map_paint` and `world_dress.rs` `bake_splat_sharp`; not applied). It logs FNV-1a hashes per tile: scn, terrain, `terrainscreenspacemesh.psm` bytes, the Lighting (sun, sun_color, ambient), the splat's texture hashes, pass params, the light-map hash, and per baked page the output hash, mean, and the c/l/sunlit/lit values at texel (64,64). Same free07 pose; desktop `WGPU_BACKEND=gl` vs headless chromium WebGL2 (`shot.mjs` from T73); same disc and `world_mxu_free` mod.
 

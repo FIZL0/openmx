@@ -1,6 +1,6 @@
 # R105: the web ground bake stage
 
-Findings are in `research/web-ground-brightness/README.md`. Short: the bake is the same on both builds. The desktop shell swaps in its texture pack by default, and the web cannot load one. Result: fixed (explained). No product change.
+Findings are in `research/web-ground-brightness/README.md`. Short: the bake is the same on both builds. The desktop shell swaps in its texture pack by default, and the web cannot load one. Result: explained; no bake fix is needed, and whether the web gets texture packs is F124. No product change. Only the OPFS mod files' hashes were not taken (they are served byte for byte from the desktop's folder); free09 was not re-measured.
 
 ## What I did
 
