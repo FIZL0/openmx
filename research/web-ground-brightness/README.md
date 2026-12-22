@@ -72,3 +72,26 @@ Dead end on the way: the first two web probes read page layer 0 and printed noth
 - The check (web patch means within 2% of desktop GL) is not met; no fix is possible before the stage is known.
 - Only texel (64,64) of each layer was compared, not whole pages.
 - Other browsers or GPUs: headless chromium, ANGLE on Vulkan (AMD), only.
+
+# R105: step 3 — the cause is the desktop's texture pack, not the bake
+
+Result: **explained, no fix needed in the bake; whether the web gets texture packs is F124**. The default desktop is still 0.2% (sky) to 20% (fore) darker per patch than the web, about 10% on most ground. The bake is the same on both builds. The desktop shell swaps in a texture pack by default; the web cannot load one. No product change.
+
+Method: `bake-hash-probe.patch` (against `crates/openmx/src/worlds.rs` `map_paint` and `world_dress.rs` `bake_splat_sharp`; not applied). It logs FNV-1a hashes per tile: scn, terrain, `terrainscreenspacemesh.psm` bytes, the Lighting (sun, sun_color, ambient), the splat's texture hashes, pass params, the light-map hash, and per baked page the output hash, mean, and the c/l/sunlit/lit values at texel (64,64). Same free07 pose; desktop `WGPU_BACKEND=gl` vs headless chromium WebGL2 (`shot.mjs` from T73); same disc and `world_mxu_free` mod.
+
+- Inputs first: scn, terrain, psm hashes and light values are equal on every tile (free06, 07, 09, 10, 11) on both builds. The web's mod files are byte-for-byte from the same folder, and the disc is read in place.
+- Desktop log line 1 says `textures: 2408 from 1 texture packs`. The shell sets a replacement source (`game_render::replace`, V84). The splat's layer textures (`Splat::load` via `replace::parse`) and `Pages::of` (`swap_all`) are swapped.
+- The web has no source. It bakes from the disc's own textures; some layers are 128x128 where the pack's are 256x256.
+- So the bake stages are fine; only the textures differ. R104's 487 of 910 differing layers were pack vs disc.
+- Control: desktop with `--textures original` (log: "textures: the disc's (Upscaled Textures off)") gives a bake log of 1455 R105 lines identical to the web's (diff: 0 lines). Its patch means match the web: sky 100.1, near_l 38.4, near_r 78.7, mid_r 90.1, mid_l 67.8, bank_l 69.4, fore 42.0 (`detail.py`).
+- Desktop with the pack gives 99.9 / 34.6 / 71.2 / 82.9 / 61.7 / 61.0 / 34.9.
+- So the check (web within 2% of `WGPU_BACKEND=gl` desktop) passes against desktop with the same textures (0%). It fails against the desktop's default pack (about 10%). That gap is by design.
+- Pictures in this folder: `gl-texture-pack.png`, `gl-original-textures.png`, `web-r105.png`.
+- Follow-up filed: F124 (later): decide whether the web reads texture packs.
+
+## Not verified
+
+- Other browsers or GPUs: chromium with ANGLE on Vulkan (AMD) only.
+- free09 (pose 20149.890,215.024,2585.229,0.010,-18.47,85) was measured too: web vs desktop `--textures original` patch means are equal (near_l 68.9 / 68.9, near_r 86.9 / 86.9, bank_l 141.8 / 141.8, sky 102.0 / 102.0). So T73's free09 gap was the pack as well.
+- Why the pack is darker than the disc was not examined; it was not needed.
+- The web with a pack was not tried, since the web cannot load one.
