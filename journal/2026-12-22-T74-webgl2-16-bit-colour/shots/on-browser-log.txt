@@ -1,0 +1,12 @@
+browser-log: warning deprecation The ScriptProcessorNode is deprecated. Use AudioWorkletNode instead. (https://bit.ly/audio-worklet)
+browser-log: warning other The AudioContext was not allowed to start. It must be resumed (or created) after a user gesture on the page. https://developer.chrome.com/blog/autoplay/#web_audio
+console: gpu: adapter limits: 2D 16384, layers 4096, buffer 2147483647, sampled textures a stage 16, samplers a stage 16, bind groups 8, inter-stage variables 30
+browser-log: info worker gpu: adapter limits: 2D 16384, layers 4096, buffer 2147483647, sampled textures a stage 16, samplers a stage 16, bind groups 8, inter-stage variables 30
+browser-log: info worker gpu: ANGLE (AMD, Vulkan 1.4.363 (AMD Radeon 8060S Graphics (RADV STRIX_HALO) (0x00001586)), radv) (Gl) into a Rgba8Unorm canvas (webgl2)
+console: gpu: ANGLE (AMD, Vulkan 1.4.363 (AMD Radeon 8060S Graphics (RADV STRIX_HALO) (0x00001586)), radv) (Gl) into a Rgba8Unorm canvas (webgl2)
+console: renderer: gpu, webgl2
+browser-log: info worker renderer: gpu, webgl2
+console: music: playing disc:itsover
+browser-log: info worker music: playing disc:itsover
+console: pads: 1P: the keyboard
+browser-log: info worker pads: 1P: the keyboard
