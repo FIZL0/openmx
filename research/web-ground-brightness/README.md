@@ -92,6 +92,6 @@ Method: `bake-hash-probe.patch` (against `crates/openmx/src/worlds.rs` `map_pain
 ## Not verified
 
 - Other browsers or GPUs: chromium with ANGLE on Vulkan (AMD) only.
-- free09 was not re-measured.
+- free09 (pose 20149.890,215.024,2585.229,0.010,-18.47,85) was measured too: web vs desktop `--textures original` patch means are equal (near_l 68.9 / 68.9, near_r 86.9 / 86.9, bank_l 141.8 / 141.8, sky 102.0 / 102.0). So T73's free09 gap was the pack as well.
 - Why the pack is darker than the disc was not examined; it was not needed.
 - The web with a pack was not tried, since the web cannot load one.
