@@ -1,0 +1,7 @@
+console: gpu: adapter limits: 2D 16384, layers 4096, buffer 2147483647, sampled textures a stage 16, samplers a stage 16, bind groups 8, inter-stage variables 30
+console: gpu: ANGLE (AMD, Vulkan 1.4.363 (AMD Radeon 8060S Graphics (RADV STRIX_HALO) (0x00001586)), radv) (Gl) into a Rgba8Unorm canvas (webgl2)
+console: renderer: gpu, webgl2
+console: mods: world_mxu_free (MX Unleashed: the freeride maps) from mods/tracks/world_mxu_free/tiles/mxu_free06
+console: music: playing disc:lonelyday
+console: pads: 1P: the keyboard
+{"state":"started","gpu":"webgl2","drawn":"webgl2 640 448","written":2868,"png":"/tmp/b161.c/after.png"}

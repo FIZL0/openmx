@@ -18,6 +18,15 @@ type Layers = Vec<Vec<(u32, u32, Vec<u8>)>>;
 /// 4-21 MB of layers with their levels).
 pub const PAINT_BYTES_A_FRAME: usize = 4 << 20;
 
+/// A map's layers read from its folder at the GPU's `size`: what the reader does with each ask.
+fn layers_of(map: &WorldPiece, size: (u32, u32)) -> Result<Layers, String> {
+    worlds::map_paint(map).and_then(|(pages, sharp, ..)| {
+        let pages = pages.ok_or("no pages")?;
+        let modulate = sharp.iter().flat_map(|s| s.modulate.iter());
+        Ok(pages.pages.iter().chain(modulate).map(|t| game_render::gpu::page_layer_mips(t, size)).collect())
+    })
+}
+
 #[derive(Clone, Copy, PartialEq)]
 enum Held {
     /// On its far pages.
@@ -40,6 +49,10 @@ pub struct PaintStream {
     held: Vec<Held>,
     ask: Sender<(usize, (u32, u32))>,
     read: Receiver<(usize, Result<Layers, String>)>,
+    /// B161: the browser's reader, which has no thread to run on: the maps, the asks and where a
+    /// map's layers go. Each update reads one ([`PaintStream::update`]).
+    #[cfg(target_arch = "wasm32")]
+    here: (Vec<WorldPiece>, Receiver<(usize, (u32, u32))>, Sender<(usize, Result<Layers, String>)>),
     /// Read maps not all written yet: the map, its layers and the next to write.
     writing: VecDeque<(usize, Layers, u32)>,
     log: Vec<String>,
@@ -76,14 +89,10 @@ impl PaintStream {
             .collect();
         let (ask, asked) = channel::<(usize, (u32, u32))>();
         let (send, read) = channel();
+        #[cfg(not(target_arch = "wasm32"))]
         std::thread::spawn(move || {
             while let Ok((i, size)) = asked.recv() {
-                let layers = worlds::map_paint(&maps[i]).and_then(|(pages, sharp, ..)| {
-                    let pages = pages.ok_or("no pages")?;
-                    let modulate = sharp.iter().flat_map(|s| s.modulate.iter());
-                    Ok(pages.pages.iter().chain(modulate).map(|t| game_render::gpu::page_layer_mips(t, size)).collect())
-                });
-                if send.send((i, layers)).is_err() {
+                if send.send((i, layers_of(&maps[i], size))).is_err() {
                     return;
                 }
             }
@@ -95,6 +104,8 @@ impl PaintStream {
             held,
             ask,
             read,
+            #[cfg(target_arch = "wasm32")]
+            here: (maps, asked, send),
             writing: VecDeque::new(),
             log: Vec::new(),
             most_bytes: 0,
@@ -131,6 +142,11 @@ impl PaintStream {
             {
                 self.held[i] = Held::Asked;
             }
+        }
+        // B161: the page reads one asked map a frame, here, as the desktop's reader thread would.
+        #[cfg(target_arch = "wasm32")]
+        if let Ok((i, size)) = self.here.1.try_recv() {
+            let _ = self.here.2.send((i, layers_of(&self.here.0[i], size)));
         }
         while let Ok((i, layers)) = self.read.try_recv() {
             match layers {

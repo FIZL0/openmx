@@ -256,6 +256,10 @@ pub struct DressStream {
     work: Arc<(Mutex<(Vec<usize>, bool)>, Condvar)>,
     built: Receiver<(usize, Result<Built, String>)>,
     log: Vec<String>,
+    /// B161: the browser's dresser, which has no thread to run on: the tiles, their detail and where
+    /// a dressed tile goes. Each update dresses the nearest tile asked ([`DressStream::update`]).
+    #[cfg(target_arch = "wasm32")]
+    here: (Vec<WorldPiece>, Lod, std::sync::mpsc::Sender<(usize, Result<Built, String>)>),
 }
 
 impl DressStream {
@@ -278,7 +282,9 @@ impl DressStream {
         ready.sort_by_key(|(i, _)| *i);
         let work = Arc::new((Mutex::new((Vec::new(), false)), Condvar::new()));
         let (send, built) = channel();
+        #[cfg(not(target_arch = "wasm32"))]
         let theirs = work.clone();
+        #[cfg(not(target_arch = "wasm32"))]
         std::thread::spawn(move || {
             loop {
                 let next = {
@@ -297,7 +303,16 @@ impl DressStream {
                 }
             }
         });
-        let mut stream = DressStream { held: vec![Held::Out; tiles.len()], tiles, reach, work, built, log: Vec::new() };
+        let mut stream = DressStream {
+            held: vec![Held::Out; tiles.len()],
+            tiles,
+            reach,
+            work,
+            built,
+            log: Vec::new(),
+            #[cfg(target_arch = "wasm32")]
+            here: (pieces, lod, send),
+        };
         let out = ready.into_iter().filter_map(|(i, r)| stream.arrived(i, r)).collect();
         (stream, out)
     }
@@ -341,6 +356,11 @@ impl DressStream {
                 self.held[i] = Held::Asked;
             }
             todo.0 = want;
+            // B161: the page dresses the nearest tile asked, here, as the desktop's dresser would.
+            #[cfg(target_arch = "wasm32")]
+            if let Some(i) = todo.0.pop() {
+                let _ = self.here.2.send((i, build(&self.here.0[i], i, self.here.1)));
+            }
             wake.notify_one();
         }
         while let Ok((i, r)) = self.built.try_recv() {

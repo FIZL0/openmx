@@ -196,7 +196,15 @@ pub fn world_watched(disc: &mut Disc, mods: &Path, id: &str, say: &mut dyn FnMut
     let root = cache_dir(mods, id);
     let key = key(spec, &maps);
     let dir = root.join(&key);
-    if !dir.join("mod.json").is_file() {
+    let cached = crate::files::is_file(dir.join("mod.json"));
+    // B161: the browser does not build the joins. The page has one thread, no clock and no process
+    // ids, and the build (`stitch`) runs side by side on threads and writes with `std::fs`: it
+    // would panic, or take minutes on one thread. It reads joins already in its mods folder.
+    #[cfg(target_arch = "wasm32")]
+    if !cached {
+        return Err(format!("{id}: the browser cannot build this world's joins from the disc: install {id} from the mod store"));
+    }
+    if !cached {
         say(&format!("{id}: building its joins from the disc's maps, once (a minute or two)"));
         let tiles: Vec<stitch::Tile> = maps
             .iter()
@@ -249,7 +257,7 @@ pub fn world_watched(disc: &mut Disc, mods: &Path, id: &str, say: &mut dyn FnMut
             }
         }
     }
-    let text = std::fs::read_to_string(dir.join("mod.json")).map_err(|e| format!("{}: {e}", dir.display()))?;
+    let text = crate::files::read_to_string(dir.join("mod.json")).map_err(|e| format!("{}: {e}", dir.display()))?;
     let json = Json::parse(&text).map_err(|e| format!("{id}: mod.json: {e}"))?;
     let mut open = |tile: &str| -> Result<(Res, String, Option<String>), String> {
         let m = maps.iter_mut().find(|m| m.tile == tile).ok_or_else(|| format!("{tile} is not one of the spec's tiles"))?;
