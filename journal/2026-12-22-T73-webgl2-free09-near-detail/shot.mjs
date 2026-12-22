@@ -157,4 +157,7 @@ console.log(JSON.stringify({ state: d.state, gpu: d.gpu, drawn: d.drawn, written
 chrome.kill();
 await new Promise(r => chrome.on('exit', r));
 server.close();
-process.exit(0);
+// the shot is saved either way, but a page that fell back from the API asked for (a panic's software restart) fails
+const fellBack = ['webgl2', 'software'].includes(query) && d.gpu !== query;
+if (fellBack) console.error(`the page draws on ${d.gpu}, not ${query}: the shot is not the check's`);
+process.exit(fellBack ? 1 : 0);
