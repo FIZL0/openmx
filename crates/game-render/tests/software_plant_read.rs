@@ -115,8 +115,13 @@ fn a_bush_under_the_original_foliage_reads_its_full_size_bilinearly() {
     assert!(game_render::world::reads_smooth(&bush));
     // Two texels, white and black, magnified to 16 pixels: read bilinearly, the pixels between are grey.
     let stripes = Texture { width: 2, height: 1, rgba: vec![255, 255, 255, 255, 0, 0, 0, 255] };
-    let (_, grey) = quad(stripes.clone(), bush, 16);
+    let (white, grey) = quad(stripes.clone(), bush, 16);
     assert!(grey > 64, "{grey} grey pixels");
+    // Wrapped, the left edge mixes with the black texel across the far edge; clamped along u, as
+    // the GPU clamps, its first quarter stays white.
+    assert_eq!(white, 0, "wrapped: no pure white");
+    let (held, _) = quad(stripes.clone(), Surface { clamp: [true, false], ..bush }, 16);
+    assert!(held >= 48, "clamped: {held} white pixels at the edge");
     // A material the GPU reads by its levels keeps the nearest texel: only white and black.
     let mut levels = bush;
     levels.lod.levels = 1;

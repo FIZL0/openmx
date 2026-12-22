@@ -1139,16 +1139,43 @@ fn texel_of(assets: &Assets) -> impl Fn(u32, f32, f32) -> [u8; 4] + Sync + '_ {
             let clamp = |c: f32, on: bool| if on { c.clamp(0.0, 0.999_999) } else { c };
             level.sample(clamp(u, tag & CLAMP_U != 0), clamp(v, tag & CLAMP_V != 0))
         }
-        t if t & SMOOTH != 0 => {
-            let clamp = |c: f32, on: bool| if on { c.clamp(0.0, 0.999_999) } else { c };
-            assets.textures[(t & INDEX) as usize - 1].sample_smooth(clamp(u, tag & CLAMP_U != 0), clamp(v, tag & CLAMP_V != 0))
-        }
+        t if t & SMOOTH != 0 => smooth_texel(&assets.textures[(t & INDEX) as usize - 1], u, v, [tag & CLAMP_U != 0, tag & CLAMP_V != 0]),
         t => {
             // Just short of 1, which the wrap would take back round to the first texel.
             let clamp = |c: f32, on: bool| if on { c.clamp(0.0, 0.999_999) } else { c };
             assets.textures[t as usize - 1].sample(clamp(u, tag & CLAMP_U != 0), clamp(v, tag & CLAMP_V != 0))
         }
     }
+}
+
+/// `t` read bilinearly at `(u, v)` (B160, [`reads_smooth`]): wrapped as [`Texture::sample_smooth`],
+/// or along a `clamp`ed side held at its edge texels, as the GPU's clamp, not mixed with the far edge.
+fn smooth_texel(t: &Texture, u: f32, v: f32, clamp: [bool; 2]) -> [u8; 4] {
+    if !clamp[0] && !clamp[1] {
+        return t.sample_smooth(u, v);
+    }
+    if t.width == 0 || t.height == 0 {
+        return [255, 0, 255, 255];
+    }
+    // Each side's two texels and the second's weight, its coordinate taken in texels.
+    let side = |c: f32, n: usize, held: bool| {
+        let x = c * n as f32 - 0.5;
+        let x0 = x.floor();
+        let f = x - x0;
+        let at = |i: i64| if held { i.clamp(0, n as i64 - 1) as usize } else { i.rem_euclid(n as i64) as usize };
+        (at(x0 as i64), at(x0 as i64 + 1), f)
+    };
+    let (xa, xb, fx) = side(u, t.width, clamp[0]);
+    let (ya, yb, fy) = side(v, t.height, clamp[1]);
+    let px = |x: usize, y: usize| &t.rgba[4 * (y * t.width + x)..][..4];
+    let weights = [(1.0 - fx) * (1.0 - fy), fx * (1.0 - fy), (1.0 - fx) * fy, fx * fy];
+    let corners = [px(xa, ya), px(xb, ya), px(xa, yb), px(xb, yb)];
+    let mut out = [0u8; 4];
+    for (k, o) in out.iter_mut().enumerate() {
+        let mixed: f32 = corners.iter().zip(weights).map(|(c, w)| c[k] as f32 * w).sum();
+        *o = (mixed + 0.5).min(255.0) as u8;
+    }
+    out
 }
 
 /// The tag bits that say a triangle's texture is clamped along u and along v.
@@ -1196,8 +1223,9 @@ fn tag_of(texture: Option<usize>, surface: &Surface) -> u32 {
 
 /// Whether the software renderer reads a surface's texture bilinearly at its full size, as the GPU
 /// does (B160): a blended, tested cut-out whose `.psm` names no levels and that does not keep its
-/// coverage — MX vs. ATV's plants under `--foliage original` (B150's `full_size_only`). Its leaves'
-/// soft alpha, read at the nearest texel, broke a bush into single bright dots and holes.
+/// coverage — MX vs. ATV's plants under `--foliage original`. The GPU's `full_size_only` (B150) is
+/// this rule. Their leaves' soft alpha, read at the nearest texel, broke a bush into single bright
+/// dots and holes.
 pub fn reads_smooth(s: &Surface) -> bool {
     let blended = s.blend && !s.additive && (s.cutoff > 0 || s.depth_cutoff > 0);
     !s.lod.reads_levels() && !s.keep_coverage && blended

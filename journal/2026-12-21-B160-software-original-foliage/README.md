@@ -44,8 +44,15 @@ Result: fixed. Reproduced: yes.
 - `crates/game-render/src/world.rs`:
   - New `reads_smooth(surface)`. Same rule as the GPU's `full_size_only`: blended, not additive, tested, no levels in its .psm, does not keep coverage.
   - `tag_of` sets a new tag bit, SMOOTH (1<<29).
-  - `texel_of` reads such a texture with `Texture::sample_smooth` (bilinear, full size).
+  - `texel_of` reads such a texture bilinearly at full size (`smooth_texel`). Along a clamped side it holds the edge texels, as the GPU's clamp does, rather than mixing in the far edge.
   - Everything else is unchanged.
+- `crates/game-render/src/gpu/mips.rs`: `full_size_only` now calls `world::reads_smooth`, so the two renderers share one rule. Outside the task's file list; one line.
+
+## Spec review
+
+- Fixed: a clamped texture's edge mixed with its far edge (the wrap in `sample_smooth`); now held, with a test.
+- Fixed: the rule was a copy of the GPU's; now one function.
+- Left: the GPU's bushes are still a little fuller than software's in the shot. The one-card test puts them 3 levels apart a pixel, so what is left is in the scene, not the texel read.
 - `crates/game-render/tests/software_plant_read.rs`: two new tests.
   - `a_bush_under_the_original_foliage_reads_its_full_size_bilinearly`: no GPU. Two texels magnified give grey between them. A material with levels keeps nearest.
   - `a_far_bush_under_the_original_foliage_draws_as_the_gpus`: GPU and software draw a made-up soft-alpha card at 170 px across. They sit 2.9 levels apart. With the fix disabled, they sit 139.6 apart. Both tests fail without the fix.

@@ -183,9 +183,10 @@ pub fn mip_keep(s: &Surface) -> u8 {
 /// cut-out materials still read their levels: their edges do not hang on averaged alpha. Nor does a
 /// cut-out that keeps its coverage (our Crisp foliage, `eco::cut_out`): its levels are made to keep
 /// it, and it reads two of them dithered so a nearing bush sharpens without a step (V58, V85).
+/// The software renderer reads the same materials bilinearly at their full size, by this one rule
+/// (`world::reads_smooth`, B160).
 pub fn full_size_only(s: &Surface) -> bool {
-    let blended = s.blend && !s.additive && (s.cutoff > 0 || s.depth_cutoff > 0);
-    !s.lod.reads_levels() && !s.keep_coverage && blended
+    crate::world::reads_smooth(s)
 }
 
 /// [`super::MaterialUniform::lod`]'s bit for [`full_size_only`].
