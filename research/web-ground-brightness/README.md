@@ -52,3 +52,23 @@ Everything on the CPU side of the page array is shared code (`paint.rs upload_ar
 - The check (web and `WGPU_BACKEND=gl` desktop patch means within 2%) is not met: the gap is about 10% and stays. The journal names no reason the means may differ legitimately; none is known.
 - free09 (T73's near_l 68.8 vs 58.3) was not re-measured; only the free07 pose was.
 - The fix is not filed: the cause is not known. The next experiment is task R104.
+
+# R104: step 2 — the page bytes already differ on the web, before any upload
+
+Result: **partial**. R103's guess (the upload or the sampler) is wrong. The bytes the CPU hands to the GPU are already brighter on the web.
+
+Method (`texel-probe.patch`, built with `GROUND_DEBUG=9`): the ground shader returns `textureLoad(pages, (64,64), page, level 0)` (no sampler) as the pixel colour; every level-0 `write_layer` logs its layer, size and the CPU byte at texel (64,64) (`web-page-texels.txt`, `gl-page-texels.txt`; on the web the line goes to the page console through a hook). Same free07 pose, `WGPU_BACKEND=gl` desktop vs headless chromium WebGL2.
+
+- Desktop: pixel at (100,300) = (151,149,111); the CPU byte of layer 79 is exactly (151,149,111). Pixel at (500,300) = (100,97,77) = layer 67's byte. So `textureLoad` returns what was written.
+- Web: pixel = (154,153,118) = the web's own CPU byte of layer 79; (105,103,84) = the web's layer 67. So on the web too the upload and the read return what the CPU wrote. The upload, the texture view and the sampler are cleared.
+- The CPU bytes differ between the builds: 487 of 910 logged page layers differ (the rest are equal, many of them black), by +8 / +8.4 / +10 grey (R/G/B) on average. Examples (desktop → web): (80,64,51)→(80,72,64), (57,55,46)→(75,74,60), (48,46,40)→(58,55,52).
+- So the brightening is in how the pages are baked on wasm (`worlds::map_paint`: `Pages::of`, `with_detail`, `Lighting` / `bake_splat_sharp`), or in the files the web reads. Which stage: not found; filed as R105.
+
+Dead end on the way: the first two web probes read page layer 0 and printed nothing, because the streamed world writes the nearest maps' layers, not layer 0 first; the probe then read the pixel's own page.
+
+## Not verified
+
+- Which bake stage differs; not measured (R105).
+- The check (web patch means within 2% of desktop GL) is not met; no fix is possible before the stage is known.
+- Only texel (64,64) of each layer was compared, not whole pages.
+- Other browsers or GPUs: headless chromium, ANGLE on Vulkan (AMD), only.
