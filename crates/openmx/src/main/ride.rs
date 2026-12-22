@@ -8147,6 +8147,7 @@ async fn ride(mut args: Args, shell: Option<&mut Shell>) -> Result<Leave, String
         let join_view = join_cue.then(|| cue_view(&rects, frame.width));
         // A wrapped world (MD43), whose ground the software path draws again across each seam.
         let soft_wrap = if gpu_on { None } else { world.place.tiled().and_then(|t| drawn_wrap(t)) };
+        let full_frame = (frame.width, frame.height);
         for (v, at) in rects.iter().enumerate().filter(|_| !gpu_on) {
             if v >= world.seats.len() {
                 // A layout with room for more players than there are: the spare views are black.
@@ -8526,6 +8527,9 @@ async fn ride(mut args: Args, shell: Option<&mut Shell>) -> Result<Leave, String
             if let Some(glows) = glows.get(v) {
                 tris += game_render::glow::draw(target, camera, &glow_list, glows);
             }
+            // The original's display blend over the views, under the overlay, as the GPU lays it
+            // (B93b); without it the bushes' single-pixel leaves stayed dots (B162).
+            game_render::display_blend::lay(target, game_render::display_blend::offset(full_frame));
             stages.mark(stages::Stage::Scene);
             // And the overlay over the top of it, after everything with a depth test and before anything
             // that reads the frame: what the window shows and what `--shot` writes are the same picture.

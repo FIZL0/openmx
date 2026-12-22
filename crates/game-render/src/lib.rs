@@ -45,6 +45,7 @@ pub mod car;
 pub mod chassis;
 pub mod creature;
 pub mod disc;
+pub mod display_blend;
 pub mod eco;
 pub mod glow;
 #[cfg(feature = "gpu")]
