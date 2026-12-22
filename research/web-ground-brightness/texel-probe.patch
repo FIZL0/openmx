@@ -1,0 +1,124 @@
+diff --git i/crates/game-render/src/gpu.rs w/crates/game-render/src/gpu.rs
+index 41f899122..c987f9214 100644
+--- i/crates/game-render/src/gpu.rs
++++ w/crates/game-render/src/gpu.rs
+@@ -88,6 +88,7 @@ mod sky;
+ use sky::*;
+ mod ground;
+ use ground::*;
++pub use mips::{R104_HOOK, R104_SAID};
+ pub use ground::{GroundVertex, GroundPaint, TrackPaint, track_paint, GroundChunk, GroundPiece, STAND_IN, StandIn};
+ mod paint;
+ use paint::*;
+diff --git i/crates/game-render/src/gpu/ground_wgsl.rs w/crates/game-render/src/gpu/ground_wgsl.rs
+index ece769698..17523162f 100644
+--- i/crates/game-render/src/gpu/ground_wgsl.rs
++++ w/crates/game-render/src/gpu/ground_wgsl.rs
+@@ -685,11 +685,34 @@ fn mirror(xz: vec2f, r: vec4f) -> vec2f {{ let p = near(xz, r); return vec2f(mir
+   let page = select(0, entry - 1, on && entry > 0);
+   let local = (vec2f(leaf & vec2i(3)) * 16.0 + samples - vec2f(leaf) * 16.0) / 64.0;
+   let far = i32(round(e.b * 255.0)) + 256 * i32(round(e.a * 255.0));
+-  if on && entry == 0 && far > 0 {{ return far_paint(far - 1, local); }}
++  {dbg9}{dbg6}{dbg5}if on && entry == 0 && far > 0 {{ return far_paint(far - 1, local); }}
+   let k = {inner} / (64.0 * {spacing});
+   let t = textureSampleGrad({array}, tiled, {border} + {inner} * local, page, gx * k, gy * k).rgb * 255.0;
+   {detail}
+-  return select({dirt}, painted, on && entry > 0);",
++  {dbg}return select({dirt}, painted, on && entry > 0);",
++                    dbg6 = if option_env!("GROUND_DEBUG") == Some("6") {
++                        // R, G, B: the page at mip level 0, 3 and 5, one channel (green) of each.
++                        format!(
++                            "if on && entry > 0 {{ let uv = {border} + {inner} * local; return vec3f(textureSampleLevel({array}, tiled, uv, page, 0.0).g, textureSampleLevel({array}, tiled, uv, page, 3.0).g, textureSampleLevel({array}, tiled, uv, page, 5.0).g) * 255.0; }}\n  ",
++                            array = if at.array == 0 { "pages".to_string() } else { format!("pages{}", at.array) },
++                            border = f(1.0 / 32.0),
++                            inner = f(15.0 / 16.0),
++                        )
++                    } else {
++                        String::new()
++                    },
++                    dbg9 = if option_env!("GROUND_DEBUG") == Some("9") {
++                        // R104: texel (64, 64) of layer 0, level 0, by textureLoad (no sampler).
++                        format!("if on && entry > 0 {{ return textureLoad({array}, vec2i(64, 64), page, 0).rgb * 255.0; }}\n  ", array = if at.array == 0 { "pages".to_string() } else { format!("pages{}", at.array) })
++                    } else {
++                        String::new()
++                    },
++                    dbg5 = if option_env!("GROUND_DEBUG") == Some("5") {
++                        "if on && entry == 0 && far > 0 { return vec3f(255.0, 0.0, 255.0); }\n  if !(on && entry > 0) { return vec3f(0.0, 0.0, 255.0); }\n  if page > 0 { return vec3f(0.0, 255.0, 0.0); }\n  "
++                    } else {
++                        ""
++                    },
++                    dbg = if option_env!("GROUND_DEBUG") == Some("4") { "return vec3f(t.r, painted.g, t.g);\n  " } else { "" },
+                     array = if at.array == 0 { "pages".to_string() } else { format!("pages{}", at.array) },
+                     rect = rect(i),
+                     ax = f(t.at[0]),
+@@ -723,8 +746,15 @@ fn mirror(xz: vec2f, r: vec4f) -> vec2f {{ let p = near(xz, r); return vec2f(mir
+     for i in 0..n {
+         s.push_str(&format!("    if w{i} / total > {} {{ c += tile{i}(xz, gx, gy) * (w{i} / total); }}\n", f(1.0 / 512.0)));
+     }
+-    s.push_str(
+-        "    texel = c;\n  }\n  let out = clamp(texel * i.sunlit * (1.0 - i.fog) + view.fog_color.rgb * i.fog, vec3f(0.0), vec3f(255.0));\n  return vec4f(out / 255.0, 1.0);\n}\n",
+-    );
++    s.push_str("    texel = c;\n  }\n");
++    // R103 TEMP debug
++    match option_env!("GROUND_DEBUG") {
++        Some("1") | Some("9") | Some("4") | Some("5") | Some("6") => s.push_str("  return vec4f(clamp(texel, vec3f(0.0), vec3f(255.0)) / 255.0, 1.0);\n}\n"),
++        Some("7") => s.push_str("  return vec4f(0.0, 0.0, 0.0, 1.0);\n}\n"),
++        Some("8") => s.push_str("  return vec4f(0.4, 0.4, 0.4, 1.0);\n}\n"),
++        Some("2") =>s.push_str("  return vec4f(i.sunlit * 0.5, 1.0);\n}\n"),
++        Some("3") => s.push_str("  return vec4f(vec3f(i.fog), 1.0);\n}\n"),
++        _ => s.push_str("  let out = clamp(texel * i.sunlit * (1.0 - i.fog) + view.fog_color.rgb * i.fog, vec3f(0.0), vec3f(255.0));\n  return vec4f(out / 255.0, 1.0);\n}\n"),
++    }
+     s
+ }
+diff --git i/crates/game-render/src/gpu/mips.rs w/crates/game-render/src/gpu/mips.rs
+index aa0a3b1a1..730fc3f76 100644
+--- i/crates/game-render/src/gpu/mips.rs
++++ w/crates/game-render/src/gpu/mips.rs
+@@ -430,7 +430,20 @@ pub(super) fn upload_levels(device: &wgpu::Device, queue: &wgpu::Queue, levels:
+     texture.create_view(&Default::default())
+ }
+ 
++/// R104 TEMP: the debug lines for the page console.
++pub static R104_HOOK: std::sync::OnceLock<fn(&str)> = std::sync::OnceLock::new();
++pub static R104_SAID: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
++
+ pub(super) fn write_layer(queue: &wgpu::Queue, texture: &wgpu::Texture, level: u32, layer: u32, size: (u32, u32), texel: u32, px: &[u8]) {
++    if option_env!("GROUND_DEBUG") == Some("9") && level == 0 && texel == 4 && size.0 > 64 && size.1 > 64 {
++        let i = (64 * size.0 as usize + 64) * 4;
++        let line = format!("R104 layer{} {}x{} texel(64,64) = {:?}", layer, size.0, size.1, &px[i..i + 4]);
++        eprintln!("{line}");
++        R104_SAID.lock().unwrap().push(line.clone());
++        if let Some(h) = R104_HOOK.get() {
++            h(&line);
++        }
++    }
+     queue.write_texture(
+         wgpu::TexelCopyTextureInfo {
+             texture,
+diff --git i/crates/openmx/src/main/ride.rs w/crates/openmx/src/main/ride.rs
+index d5304e97b..10ef203e5 100644
+--- i/crates/openmx/src/main/ride.rs
++++ w/crates/openmx/src/main/ride.rs
+@@ -5494,6 +5494,10 @@ async fn ride(mut args: Args, shell: Option<&mut Shell>) -> Result<Leave, String
+                 break;
+             }
+             #[cfg(target_arch = "wasm32")]
++            for line in game_render::gpu::R104_SAID.lock().unwrap().drain(..) {
++                crate::host_say(&line);
++            }
++            #[cfg(target_arch = "wasm32")]
+             if let Some((at, line)) = on.settled_line()
+                 && at > online_told
+             {
+diff --git i/crates/openmx/src/web.rs w/crates/openmx/src/web.rs
+index 6ac99c063..b59a3acb4 100644
+--- i/crates/openmx/src/web.rs
++++ w/crates/openmx/src/web.rs
+@@ -260,6 +260,7 @@ mod host {
+ 
+     /// One line to the page's console.
+     pub fn say(text: &str) {
++        let _ = game_render::gpu::R104_HOOK.set(|t| host_log(t));
+         host_log(text)
+     }
+ 
