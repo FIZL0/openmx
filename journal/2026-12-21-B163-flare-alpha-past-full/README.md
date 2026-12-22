@@ -18,6 +18,9 @@ Austin's moon (`mxvatv_fs02` and `mxvatv_sx05`, MoonFlare01, flareAlpha 90) draw
   The CPU path (`glow.rs`) already folds the alpha into the colour this way.
 - Below alpha 1 nothing changes: `rgb x a` added is the same sum the `SrcAlpha, One` blend gave.
 - The blended (non-additive) pipeline is untouched.
+- The 8-bit target clips the shader's colour at 1 before the add. That changes nothing: a source at 1
+  or more added to a frame at 0 or more already reaches 1, where the sum is clipped anyway (as the
+  original's GS clamps the sum). So no texel loses light it would otherwise show. (Spec review raised it.)
 
 ## After
 
