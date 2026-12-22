@@ -18,7 +18,7 @@ use game_sim::track::{self, Placement, Terrain, TerrainHead, TerrainLayout, Terr
 use game_render::gpu::{GroundChunk, GroundPiece};
 use game_render::mat::v3;
 use ps2_float::F;
-use std::collections::{HashMap, HashSet, VecDeque};
+use std::collections::{HashMap, VecDeque};
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{Receiver, channel};
 use std::sync::{Arc, Condvar, Mutex};
@@ -60,7 +60,7 @@ impl WorldPiece {
     /// The archives its files are read out of, the first its own: its folder, or its disc track's two.
     pub fn archives(&self) -> Result<Vec<Res>, String> {
         match &self.origin {
-            Origin::Folder => Ok(vec![Res::folder(&self.dir)?]),
+            Origin::Folder => Ok(vec![crate::files::folder(&self.dir)?]),
             Origin::Disc { track, second } => {
                 let mut disc = game_render::disc::Disc::open_configured()?;
                 let mut out = vec![disc.res(track)?];
@@ -116,19 +116,19 @@ pub enum Spawn {
 /// Whether `mods/tracks/<id>` is a world mod: its `mod.json` says `"kind": "world"`.
 pub fn is_world(mods: &Path, id: &str) -> bool {
     let path = mods.join("tracks").join(id).join("mod.json");
-    let Ok(text) = std::fs::read_to_string(path) else { return false };
+    let Ok(text) = crate::files::read_to_string(path) else { return false };
     Json::parse(&text).ok().and_then(|j| j.get("kind").and_then(Json::str).map(|k| k == "world")).unwrap_or(false)
 }
 
 /// The world mods under `mods` for the track pick, `(id, name)` in folder-name order: only each
 /// `mod.json` is read, since [`find`] reads every tile's terrain and the ride checks the rest.
 pub fn listed(mods: &Path) -> Vec<(String, String)> {
-    let Ok(list) = std::fs::read_dir(mods.join("tracks")) else { return Vec::new() };
+    let Ok(list) = crate::files::list(mods.join("tracks")) else { return Vec::new() };
     let mut out: Vec<(String, String)> = list
-        .flatten()
+        .into_iter()
         .filter_map(|e| {
-            let id = e.file_name().into_string().ok()?;
-            let text = std::fs::read_to_string(e.path().join("mod.json")).ok()?;
+            let id = e.path.file_name()?.to_str()?.to_string();
+            let text = crate::files::read_to_string(e.path.join("mod.json")).ok()?;
             let json = Json::parse(&text).ok()?;
             let string = |key: &str| json.get(key).and_then(Json::str);
             let name = string("name")?.trim();
@@ -181,15 +181,30 @@ pub(crate) fn scene_of(res: &Res) -> Result<(String, String, Vec<u8>), String> {
 /// the whole file, without the check that its blocks fill the space in front of the tree, which the
 /// ride's own read of the file makes.
 fn shape_of_file(path: &Path) -> Result<(F, u32, u32, u32), String> {
-    use std::io::{Read, Seek, SeekFrom};
     let name = || path.display().to_string();
-    let mut file = std::fs::File::open(path).map_err(|e| format!("{}: {e}", name()))?;
-    let len = file.metadata().map_err(|e| format!("{}: {e}", name()))?.len();
-    let mut read_at = |at: u64, n: usize| -> Result<Vec<u8>, String> {
-        let n = len.saturating_sub(at).min(n as u64) as usize;
-        let mut out = vec![0; n];
-        file.seek(SeekFrom::Start(at)).and_then(|_| file.read_exact(&mut out)).map_err(|e| format!("{}: {e}", name()))?;
-        Ok(out)
+    #[cfg(not(target_arch = "wasm32"))]
+    let (len, mut read_at) = {
+        use std::io::{Read, Seek, SeekFrom};
+        let mut file = std::fs::File::open(path).map_err(|e| format!("{}: {e}", name()))?;
+        let len = file.metadata().map_err(|e| format!("{}: {e}", name()))?.len();
+        let read_at = move |at: u64, n: usize| -> Result<Vec<u8>, String> {
+            let n = len.saturating_sub(at).min(n as u64) as usize;
+            let mut out = vec![0; n];
+            file.seek(SeekFrom::Start(at)).and_then(|_| file.read_exact(&mut out)).map_err(|e| format!("{}: {e}", name()))?;
+            Ok(out)
+        };
+        (len, read_at)
+    };
+    // B161: the page's storage (`crate::files`), which reads a file whole.
+    #[cfg(target_arch = "wasm32")]
+    let (len, mut read_at) = {
+        let bytes = crate::files::read(path).map_err(|e| format!("{}: {e}", name()))?;
+        let len = bytes.len() as u64;
+        let read_at = move |at: u64, n: usize| -> Result<Vec<u8>, String> {
+            let at = (at.min(len)) as usize;
+            Ok(bytes[at..(at + n).min(bytes.len())].to_vec())
+        };
+        (len, read_at)
     };
     let head = TerrainHead::parse(&read_at(0, TerrainHead::MOST)?)?;
     head.fits(len)?;
@@ -234,10 +249,10 @@ fn shape(bytes: &[u8]) -> Result<(F, u32, u32, u32), String> {
 /// find, a tile's as `has no ground` and the home tile's as the ride's own error.
 pub fn find(mods: &Path, id: &str) -> Result<WorldMod, String> {
     let dir = mods.join("tracks").join(id);
-    if !track_mods::valid_id(id) || !dir.is_dir() {
+    if !track_mods::valid_id(id) || !crate::files::is_dir(&dir) {
         return Err(format!("no world mod {id} in {}", mods.join("tracks").display()));
     }
-    let text = std::fs::read_to_string(dir.join("mod.json")).map_err(|e| format!("{id}: mod.json: {e}"))?;
+    let text = crate::files::read_to_string(dir.join("mod.json")).map_err(|e| format!("{id}: mod.json: {e}"))?;
     let json = Json::parse(&text).map_err(|e| format!("{id}: mod.json: {e}"))?;
     read(&dir, id, &json, None)
 }
@@ -246,10 +261,10 @@ pub fn find(mods: &Path, id: &str) -> Result<WorldMod, String> {
 /// line, and its cancel, which is `watch`'s error.
 pub fn find_watched(mods: &Path, id: &str, watch: Watch) -> Result<WorldMod, String> {
     let dir = mods.join("tracks").join(id);
-    if !track_mods::valid_id(id) || !dir.is_dir() {
+    if !track_mods::valid_id(id) || !crate::files::is_dir(&dir) {
         return Err(format!("no world mod {id} in {}", mods.join("tracks").display()));
     }
-    let text = std::fs::read_to_string(dir.join("mod.json")).map_err(|e| format!("{id}: mod.json: {e}"))?;
+    let text = crate::files::read_to_string(dir.join("mod.json")).map_err(|e| format!("{id}: mod.json: {e}"))?;
     let json = Json::parse(&text).map_err(|e| format!("{id}: mod.json: {e}"))?;
     read_watched(&dir, id, &json, None, watch)
 }
@@ -307,10 +322,10 @@ pub fn read_watched(dir: &Path, id: &str, json: &Json, mut disc: Option<DiscTile
         let (res, folder, origin) = match disc.as_mut() {
             None => {
                 let folder = dir.join("tiles").join(&tile);
-                if !folder.is_dir() {
+                if !crate::files::is_dir(&folder) {
                     return Err(format!("{id}: {tile} is not installed: the world needs {}'s files", needs(json)));
                 }
-                (Res::folder(&folder).map_err(|e| format!("{id}: {tile}: {e}"))?, folder, Origin::Folder)
+                (crate::files::folder(&folder).map_err(|e| format!("{id}: {tile}: {e}"))?, folder, Origin::Folder)
             }
             Some(open) => {
                 let (res, track, second) = open(&tile).map_err(|e| format!("{id}: {tile}: {e}"))?;
@@ -447,7 +462,7 @@ pub fn wrap_switch(v: Option<&Json>) -> Result<[bool; 2], String> {
 /// Where a join's terrain file is: `<join>.ps2.trn`, or `<join>.trn` where that is not there.
 fn join_terrain_path(folder: &Path, join: &str) -> PathBuf {
     let tagged = folder.join(format!("{join}.ps2.trn"));
-    if tagged.is_file() { tagged } else { folder.join(format!("{join}.trn")) }
+    if crate::files::is_file(&tagged) { tagged } else { folder.join(format!("{join}.trn")) }
 }
 
 /// A tile's `keep` in its own feet, `[x0, z0, x1, z1]`, by the scene's sample spacing.
@@ -472,8 +487,8 @@ pub fn cut_look(look: &mut game_render::scene::Scene, tile: &Tile) -> usize {
 
 /// A join's terrain file: `<join>.ps2.trn`, or `<join>.trn`.
 fn join_terrain(folder: &Path, join: &str) -> Result<Vec<u8>, String> {
-    std::fs::read(folder.join(format!("{join}.ps2.trn")))
-        .or_else(|_| std::fs::read(folder.join(format!("{join}.trn"))))
+    crate::files::read(folder.join(format!("{join}.ps2.trn")))
+        .or_else(|_| crate::files::read(folder.join(format!("{join}.trn"))))
         .map_err(|e| format!("{}: {e}", folder.join(format!("{join}.ps2.trn")).display()))
 }
 
@@ -525,7 +540,11 @@ impl WorldMod {
 
     /// The simulation's world, reading each piece from its folder when it is first needed.
     pub fn tiled(&self, reach: Reach) -> Result<Tiled, String> {
+        #[cfg(not(target_arch = "wasm32"))]
         let files = Ahead::new(Files { pieces: self.pieces.clone() });
+        // B161: the page has no thread to read ahead on: each piece is read when it is asked for.
+        #[cfg(target_arch = "wasm32")]
+        let files = Files { pieces: self.pieces.clone() };
         Tiled::new(self.pieces.iter().map(|p| p.tile.clone()).collect(), Box::new(files), reach)?.wrapped(self.wrap)
     }
 
@@ -828,10 +847,12 @@ impl Source for Files {
 /// [`Files`] that read the pieces the ride will want on a thread of their own (MD28), so that the
 /// ride's thread only takes them. A piece the ride asks for before it is read is waited for, or read
 /// there and then if it was not wanted; either way it is the same piece, so the ride is the same.
+/// Not in the browser, which has no thread for it (B161).
+#[cfg(not(target_arch = "wasm32"))]
 struct Ahead {
     files: Files,
     /// The pieces wanted and not taken yet.
-    asked: HashSet<usize>,
+    asked: std::collections::HashSet<usize>,
     /// To the reader: the pieces to read. It stops when this is dropped.
     read: std::sync::mpsc::Sender<usize>,
     /// From the reader: the pieces read. One forgotten while it was being read stays until it is
@@ -839,6 +860,7 @@ struct Ahead {
     done: Arc<(Mutex<HashMap<usize, Result<Piece, String>>>, Condvar)>,
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 impl Ahead {
     fn new(files: Files) -> Ahead {
         let (read, asks) = channel::<usize>();
@@ -852,10 +874,11 @@ impl Ahead {
                 out.1.notify_all();
             }
         });
-        Ahead { files, asked: HashSet::new(), read, done }
+        Ahead { files, asked: std::collections::HashSet::new(), read, done }
     }
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 impl Source for Ahead {
     fn load(&mut self, index: usize) -> Result<Piece, String> {
         let mut done = self.done.0.lock().expect("the pieces read");
@@ -1139,6 +1162,10 @@ pub struct GroundStream {
     log: Vec<String>,
     /// Each rider's place when its heading was last taken, and the heading (V92).
     heading: Vec<([f32; 2], [f32; 2])>,
+    /// B161: the browser's builder, which has no thread to run on. Each update builds the pieces
+    /// a rider is on and the nearest one more ([`GroundStream::build_here`]).
+    #[cfg(target_arch = "wasm32")]
+    here: Option<(Builder, std::sync::mpsc::Sender<(usize, bool, Result<GroundPiece, String>)>)>,
 }
 
 /// The most ground chunks a [`GroundStream::update`] hands over, but for a piece a rider is on
@@ -1215,6 +1242,8 @@ impl GroundStream {
             chunks_a_frame: CHUNKS_A_FRAME,
             log: Vec::new(),
             heading: Vec::new(),
+            #[cfg(target_arch = "wasm32")]
+            here: None,
         };
         crate::thread::scope(|scope| {
             let (done, ready) = channel();
@@ -1247,7 +1276,13 @@ impl GroundStream {
                 }
             }
         });
+        #[cfg(target_arch = "wasm32")]
+        {
+            stream.here = Some((Builder::new(w.pieces.clone(), reach, cells), send));
+        }
+        #[cfg(not(target_arch = "wasm32"))]
         let (pieces, theirs) = (w.pieces.clone(), stream.work.clone());
+        #[cfg(not(target_arch = "wasm32"))]
         std::thread::spawn(move || {
             let mut b = Builder::new(pieces, reach, cells);
             loop {
@@ -1268,6 +1303,26 @@ impl GroundStream {
             }
         });
         stream
+    }
+
+    /// B161: the builder's work done on the page's own thread, as the desktop's builder thread does
+    /// it: every piece asked that a rider is on (which [`GroundStream::update`] waits for), and the
+    /// nearest other one, so a frame builds one piece more at most.
+    #[cfg(target_arch = "wasm32")]
+    fn build_here(&mut self, gaps: &[f32]) {
+        let Some((b, send)) = self.here.as_mut() else { return };
+        let mut todo = self.work.0.lock().expect("the ground's work");
+        let mut other = false;
+        // Nearest last.
+        for k in (0..todo.0.len()).rev() {
+            let (i, full) = todo.0[k];
+            let under = gaps[i] == 0.0;
+            if under || !other {
+                other |= !under;
+                todo.0.remove(k);
+                let _ = send.send((i, full, b.build(i, full)));
+            }
+        }
     }
 
     /// A piece the builder finished: held, with its line, or `None` with the line why not.
@@ -1323,6 +1378,8 @@ impl GroundStream {
             todo.0 = want;
             wake.notify_one();
         }
+        #[cfg(target_arch = "wasm32")]
+        self.build_here(&gaps);
         let take = |s: &mut GroundStream, (i, full, r): (usize, bool, Result<GroundPiece, String>)| {
             s.asked[i] = None;
             if gaps[i] > s.reach.drop.0 {
@@ -1803,6 +1860,10 @@ pub struct SkyStream {
     held: Vec<SkyHeld>,
     ask: std::sync::mpsc::Sender<usize>,
     read: Receiver<(usize, Result<Option<game_render::sky::Sky>, String>)>,
+    /// B161: the browser's reader, which has no thread to run on: the asks, and where a sky read
+    /// goes. Each update reads one ([`SkyStream::update`]).
+    #[cfg(target_arch = "wasm32")]
+    here: (Receiver<usize>, std::sync::mpsc::Sender<(usize, Result<Option<game_render::sky::Sky>, String>)>),
     log: Vec<String>,
     /// How many skies were read in the ride, and the most held at once.
     pub read_in_ride: usize,
@@ -1826,7 +1887,9 @@ impl SkyStream {
         let held = (0..maps.len()).map(|i| if look.sky_later.get(i) == Some(&true) { SkyHeld::Later } else { SkyHeld::Kept }).collect();
         let (ask, asked) = channel::<usize>();
         let (send, read) = channel();
+        #[cfg(not(target_arch = "wasm32"))]
         let theirs = maps.clone();
+        #[cfg(not(target_arch = "wasm32"))]
         std::thread::spawn(move || {
             while let Ok(i) = asked.recv() {
                 if send.send((i, map_sky(&theirs[i]))).is_err() {
@@ -1842,6 +1905,8 @@ impl SkyStream {
             held,
             ask,
             read,
+            #[cfg(target_arch = "wasm32")]
+            here: (asked, send),
             log: Vec::new(),
             read_in_ride: 0,
             most_held: 0,
@@ -1865,6 +1930,11 @@ impl SkyStream {
             if self.ask.send(i).is_ok() {
                 self.held[i] = SkyHeld::Asked;
             }
+        }
+        // B161: the page reads one asked sky a frame, here, as the desktop's reader thread would.
+        #[cfg(target_arch = "wasm32")]
+        if let Ok(i) = self.here.0.try_recv() {
+            let _ = self.here.1.send((i, map_sky(&self.maps[i])));
         }
         while let Ok((i, sky)) = self.read.try_recv() {
             if self.held[i] != SkyHeld::Asked {
