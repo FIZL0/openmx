@@ -10,8 +10,11 @@ Result: passed. The check F114 left undone is now run.
 
 - Built the test web module with `sh tools/web.sh --check` into `target/web/pkg`.
 - Ran `crates/openmx/tests/web/gpu.mjs` twice, once with 16-Bit Colour off and once on.
+- The setting was given as the page's `?args=--ride --colour16 off|on`, not clicked in the Graphics tab. Both feed the same setting.
 - Both runs: `--ride`, WebGL2, 12 seconds, GPU ANGLE on Vulkan (AMD Radeon 8060S, RADV).
-- Both runs drew at 1280 x 577 at about 60 fps.
+- Both runs drew at 1280 x 577. Pictures a second, each second, from the driver's output:
+  - off: 56.7, 59.8, 60.1, 59.9, 60, 60.2, 60, 59.9, 60, 59.9, 60.2, 60
+  - on: 55.6, 59.9, 60.1, 59.9, 60.2, 60, 59.8, 59.8, 60.4, 60, 60, 59.8
 - Page logs (the page's Save log): `shots/off-page-log.txt`, `shots/on-page-log.txt`. No errors, warnings or panics in either.
 - The Chromium-level log was only captured for the on run: `shots/on-browser-log.txt`. It shows two audio warnings and nothing from WebGL or the shaders.
 - The driver in the repo was not changed. The extra log run used a scratch copy.
@@ -35,5 +38,5 @@ Result: passed. The check F114 left undone is now run.
 
 ## Files
 
-- `shots/off.png`, `shots/on.png`: the start line of the default ride.
+- `shots/off.png`, `shots/on.png`: the default ride, 12 s after it starts, the bike moving (28-29 on the speedometer).
 - `shots/zoom.png`: the 4x patch.
