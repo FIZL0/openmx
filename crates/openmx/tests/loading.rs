@@ -95,16 +95,26 @@ fn a_load_that_ends_hands_back_what_it_built_and_the_bar_fills() {
     let bytes = vec![7u8; 64];
     let kept = std::sync::OnceLock::new();
     let mut seen = Vec::new();
+    // The frames the waiting side has turned. The build ends only once it has seen more than ten
+    // (T82): a hold of 100 ms timed by the wall clock gave a busy gate 8 frames of 1 ms sleeps, so
+    // the count is what the build waits on, not the time. A minute's deadline, so a frozen waiting
+    // side fails the frame count below instead of hanging the test.
+    let frames = std::sync::atomic::AtomicUsize::new(0);
     let at = Instant::now();
     let built = loading::on_worker(
         &progress,
         || {
             let n = walk(&progress, 10)?;
+            let deadline = Instant::now() + Duration::from_secs(60);
+            while frames.load(std::sync::atomic::Ordering::SeqCst) <= 10 && Instant::now() < deadline {
+                std::thread::sleep(Duration::from_millis(1));
+            }
             let slice: &[u8] = kept.get_or_init(|| &bytes[..n]);
             Ok(slice)
         },
         || {
             seen.push(progress.done());
+            frames.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
             std::thread::sleep(Duration::from_millis(1));
             Ok(None::<()>)
         },
