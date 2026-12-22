@@ -1324,6 +1324,17 @@ fn queue_model(
     drawn
 }
 
+/// The share of its pixels the software renderer draws of a grove's draw (F121): its pattern's
+/// cover, and a model MX vs. ATV fades out (B158, see-through by its alpha on the GPU) thinned by
+/// that alpha too, the rasteriser having no see-through pass. 1 is every pixel.
+pub fn soft_cover(d: &crate::eco::Draw) -> f32 {
+    if d.part == crate::eco::Part::Model && d.alpha < 1.0 && d.cover > 0.0 {
+        (d.cover.min(1.0) * d.alpha).max(0.0)
+    } else {
+        d.cover
+    }
+}
+
 /// Draw a whole scene: every prop the `.scn` places, then whatever extra models the caller wants
 /// (the rider's bike, say) at their own transforms.
 pub fn draw_scene(
@@ -1359,10 +1370,10 @@ pub fn draw_scene(
         let mut drawn = Vec::new();
         let fov = crate::eco::horizontal_fov(camera, frame.width as f32 / frame.height.max(1) as f32);
         grove.draws(camera, fov, light.fog_far, &mut drawn);
-        // A model MX vs. ATV fades out (B158) stays solid here.
+        // A model MX vs. ATV fades out (B158) is dissolved by the same pattern to its alpha (F121).
         for d in drawn.iter().filter(|d| d.alpha >= 1.0 || d.part == crate::eco::Part::Model) {
             if let Some(loaded) = assets.models.get(d.model) {
-                jobs.push((loaded, d.at, d.cover));
+                jobs.push((loaded, d.at, soft_cover(d)));
             }
         }
     }
