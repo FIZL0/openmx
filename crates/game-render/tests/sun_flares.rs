@@ -80,6 +80,37 @@ fn glamis_flare_draws_at_the_originals_strength() {
     }
 }
 
+/// T71: three more of MX vs. ATV's flares, each another picture and alpha, draw at 1.64 times their
+/// flareAlpha: Killington (mc01, SunFlare48, 25: 41), Maple Hill (nat10, SunFlare31, 40: 65.6) and
+/// Northern Lights' moon (nat16, MoonFlare01, 70, size 85: 114.8). The original on PCSX2's software
+/// renderer matched each within 6 % in total (the moon within 10 % round it). No disc needed.
+#[test]
+fn other_pictures_and_alphas_draw_at_the_originals_strength() {
+    let toy = |picture: &str, position: &str, sample: u32, alpha: u32, size: u32, scale: &str| {
+        format!(
+            "[SunFlares]\nNumberOfSunFlares=1\n\n[SunFlare1]\nTextureMap={picture}.tga\nSaturation=T\n\
+            SaturationMinColor=0,0,0,0\nSaturationMaxColor=0,0,0,180\n{scale}\nPosition={position}\n\
+            TargetPosition=2880.000000,400.000000,2880.000000\nuseToyFlareSettings=1\nOcclusionSampleSize={sample}\n\
+            FlareRGBA=128.0,128.0,128.0,0\nFlareAlpha={alpha}\nFlareScreenSize={size}\n"
+        )
+    };
+    let wide = "MinScale=0.5\nMaxScale=3";
+    for (track, text, alpha, size, drawn) in [
+        ("mc01", toy("SunFlare48", "1900.000000,1000.000000,1900.000000", 26, 25, 250, wide), 25.0, 250.0, 41.0),
+        ("nat10", toy("SunFlare31", "1971.981445,994.909424,2036.647583", 26, 40, 250, wide), 40.0, 250.0, 65.6),
+        ("nat16", toy("MoonFlare01", "3620.329590,820.015625,2168.796387", 128, 70, 85, "MinScale=0\nMaxScale=0"), 70.0, 85.0, 114.8),
+    ] {
+        let f = &sun_flare::flares(&text)[0];
+        assert_eq!((f.alpha, f.screen_size), (alpha, size), "{track}");
+        let eye = game_render::mat::v3(0.0, 0.0, 0.0);
+        let cam = game_render::Camera { eye, at: f.light.scale(-1.0), fov: 85f32.to_radians(), near: 0.05, far: 4000.0, up: None };
+        let g = f.glow(&cam, 640, 480, 1.0, 0).unwrap_or_else(|| panic!("{track}: no glow"));
+        for v in g.tris.iter().flatten() {
+            assert!((v.tint[3] * 128.0 - drawn).abs() < 0.01, "{track}: {:?}", v.tint);
+        }
+    }
+}
+
 /// T62: San Diego's (sx04, the mod's toy) flare, with its keys padded by spaces and tabs and its lines
 /// ending in CR LF, reads flareAlpha 50 and flareScreenSize 200 and draws at 82 too. The original on
 /// PCSX2's software renderer matches that within 6 % in total on three poses. No disc needed.
