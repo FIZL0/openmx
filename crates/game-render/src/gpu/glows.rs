@@ -102,7 +102,7 @@ impl Renderer {
             bind_group_layouts: &[Some(&self.view_layout), Some(&layout)],
             immediate_size: 0,
         });
-        let pipeline = |blend: wgpu::BlendState| {
+        let pipeline = |blend: wgpu::BlendState, fs: &str| {
             self.device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
                 label: Some("glows"),
                 layout: Some(&pipeline_layout),
@@ -121,7 +121,7 @@ impl Renderer {
                 multisample: Default::default(),
                 fragment: Some(wgpu::FragmentState {
                     module: &module,
-                    entry_point: Some("fs"),
+                    entry_point: Some(fs),
                     compilation_options: Default::default(),
                     targets: &[Some(wgpu::ColorTargetState { format: self.format, blend: Some(blend), write_mask: wgpu::ColorWrites::ALL })],
                 }),
@@ -129,13 +129,15 @@ impl Renderer {
                 cache: None,
             })
         };
+        // Added light comes with its alpha folded into its colour (`fs_added`, B163), so an alpha
+        // past 1 (Austin's moon, 1.153) adds more, as the original's does and the CPU path's.
         let add = wgpu::BlendComponent {
-            src_factor: wgpu::BlendFactor::SrcAlpha,
+            src_factor: wgpu::BlendFactor::One,
             dst_factor: wgpu::BlendFactor::One,
             operation: wgpu::BlendOperation::Add,
         };
-        let blended = pipeline(wgpu::BlendState::ALPHA_BLENDING);
-        let added = pipeline(wgpu::BlendState { color: add, alpha: wgpu::BlendComponent::OVER });
+        let blended = pipeline(wgpu::BlendState::ALPHA_BLENDING, "fs");
+        let added = pipeline(wgpu::BlendState { color: add, alpha: wgpu::BlendComponent::OVER }, "fs_added");
         let capacity = 1024;
         let buffer = self.glow_buffer(capacity);
         self.glows = Some(Glows { blended, added, binds, buffer, capacity, runs: Vec::new() });
@@ -202,5 +204,12 @@ struct Out {
 @fragment fn fs(i: Out) -> @location(0) vec4f {
   let t = textureSample(picture, samp, i.uv);
   return vec4f(t.rgb * i.tint.rgb, clamp(t.a * i.tint.a, 0.0, 1.0));
+}
+
+// Added light: the alpha, unclamped, times the colour; only the alpha written is held to 0..1.
+@fragment fn fs_added(i: Out) -> @location(0) vec4f {
+  let t = textureSample(picture, samp, i.uv);
+  let a = max(t.a * i.tint.a, 0.0);
+  return vec4f(t.rgb * i.tint.rgb * a, min(a, 1.0));
 }
 "#;
