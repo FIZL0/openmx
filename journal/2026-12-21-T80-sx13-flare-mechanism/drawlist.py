@@ -40,7 +40,7 @@ def main():
         blend = ''
         if g('PRIM.ABE') == '1':
             t = open(os.path.join(d, name)).read()
-            mm = re.search(r'# => (.*)', t)
+            mm = re.search(r'# => (.*)', t)  # PCSX2 writes '# =>' only under ALPHA (the blend formula)
             blend = mm.group(1) if mm else ''
         print(f"{n:5d} {prim:13s} fb {g('FRAME.FBP')} w{g('FRAME.FBW')} {f.get('FRAME.PSM', '?').split('# ')[-1]} "
               f"msk {g('FRAME.FBMSK')} | z {g('ZBUF.ZBP')} te {g('TEST.ZTE')}/{g('TEST.ZTST')} zmsk {g('ZBUF.ZMSK')} | {tex} | "

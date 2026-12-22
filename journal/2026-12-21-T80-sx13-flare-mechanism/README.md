@@ -55,7 +55,8 @@ Hardware share = (hw on − hw off) / (sw on − sw off):
 
 - Flare off, hardware and software agree within about 1 level. So there is no sky or glow difference.
 - Software with flare on matches T62's software shots.
-- Hardware with flare on matches T62's hardware shot.
+- Hardware with flare on is close to T62's hardware shot (within about 6 levels near the sun).
+- Sun-mid r32 is left out of the share table: software is clipped at 255 there, so the share reads too high (0.67).
 
 Picture: `sx13-sun-mid-sw_hw-on_off.jpg`.
 - Top row: flare on. Software left, hardware right. Hardware's rays are fainter.
@@ -110,7 +111,7 @@ Files are in this folder.
 - `menus.py`: lists PCSX2 menu paths over AT-SPI, so a press can be scripted.
   - Usage: `python3 menus.py PID [substring]`
   - Start the copy with `QT_LINUX_ACCESSIBILITY_ALWAYS_ON=1 QT_ACCESSIBILITY=1`.
-  - It imports `atspi_lib` from the C6 folder.
+  - It imports `atspi_lib` from the C6 folder in the main checkout (`research/journal/2026-10-20-c6-c6-recording2-capture/playback`), so it runs without `-I` and leaves a `__pycache__` there.
 - `drawlist.py`: one line per GS draw from a dump's context and vertex files.
   - Usage: `python3 -I drawlist.py DUMPDIR [FIRST LAST] [--verts]`
 - `alpha.py`: alpha at the sun box, each halving square, and the texel, from the dump's alpha pictures. Needs ImageMagick (`magick`).
@@ -122,7 +123,7 @@ Files are in this folder.
 - Why hardware merges the five draws. Not traced in PCSX2's source. Seen only in the dump's flush reasons and output.
 - Only Las Vegas, one frame, two poses.
 - The port was not re-shot. T62's port no-flare values (194 and 198) agree with the flare-off values here.
-- Software texel reads 255, but the flare texture reads 237. The copy (draw 460) samples bilinear around the texel. Not looked into.
+- Software texel (1,111) reads 255, but the flare texture reads 237. 237 is the mean of pass 5's 2×2 square (237.5), so draw 460 likely samples bilinear at the square's centre. Not traced further. On hardware all four pixels are 128, so the 0.54 holds either way.
 
 ## Left behind
 
