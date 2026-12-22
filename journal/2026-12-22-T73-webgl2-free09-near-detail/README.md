@@ -1,18 +1,20 @@
 # T73: free09's near detail on the world ground, WebGL2 web build
 
-Result: done. After B161 landed, the web build opens the streamed world on WebGL2 and draws free09's near detail on the ground. Shot: `webgl2.jpg`.
+Result: done. After B161 landed, the web build opens the streamed world on WebGL2, and its shot has free09's near detail grain on the ground. Shot: `webgl2.jpg`. Whether the detail also darkens the ground by as much as on desktop is not settled (see Not verified).
 
 ## Second run (after B161), 2026-12-21
 
 - Rebuilt the web module (`tools/web.sh --check`) on main with B161.
 - Same shot.mjs command as below, with `/tmp/t73.d`. Exit 0, `"gpu":"webgl2"`, no panic. Console: "gpu: ANGLE (AMD, Vulkan ... radv) (Gl) into a Rgba8Unorm canvas (webgl2)", "mods: world_mxu_free ...".
-- Shot: `webgl2.jpg` (free09 pose). Desktop GL at the same pose, same build: `gl.jpg` (replaces the old one).
+- Shot: `webgl2.jpg` (free09 pose). Desktop GL at the same pose, same build: `gl-free09.jpg` (`gl.jpg` is the first run's).
 - New script `detail.py` here: per patch, the grey mean and the fine grain (std of pixel minus a 5x5 blur). The near detail map adds fine grain.
 - Fine grain (near_l / near_r / mid_l):
   - desktop without the detail (F115's before.jpg): 0.49 / 0.53 / 0.65
-  - desktop with it (gl.jpg): 0.79 / 1.39 / 1.29
+  - desktop with it (gl-free09.jpg): 0.79 / 1.39 / 1.29
   - web (webgl2.jpg): 0.79 / 1.29 / 1.21
   - So the web shot has the detail's grain, about as much as desktop.
+  - Is F115's old `before.jpg` still a fair "without" for grain? F115's `after.jpg` (same day as `before.jpg`) has 0.85 / 1.36 / 1.18, close to today's `gl-free09.jpg`, so the grain has not moved since 12-08. Its brightness has (mid_l 56.3 then, 61.1 now), which is why it is no baseline for means.
+  - The web adds some grain everywhere: on free07 (no near detail) web has 1.00 / 2.96 vs desktop 0.82 / 2.41 (near_l / near_r), about 1.2x. That cannot turn 0.53 into 1.29 on free09's near_r; the near detail does.
 - But the web ground is brighter: near_l 68.8 vs 58.3 grey, near_r 86.7 vs 75.4, bank_l 141.8 vs 132.2. The sky is the same (102.3).
 - To see if that comes from the detail: same local pose on free07, which has no near detail (`--shot-pose 14677.890,215.024,2585.229,0.010,-18.47,85`). Web is brighter there too: near_l 38.4 vs 34.5, near_r 78.6 vs 71.2 (about 1.10x). Shots `web-free07.jpg`, `gl-free07.jpg`.
 - So the web build draws world ground about 10% brighter everywhere; not the detail's doing. On free09 the gap is a bit larger (about 1.15x), so the detail's darkening may be slightly weaker on the web; this cannot be told apart from the general gap without a web build with the step off.
