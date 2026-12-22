@@ -28,7 +28,6 @@ Prefixes: `D` disc · `R` decompilation · `C` the frame and captures · `F` ari
 
 ### Critical: flaky tests and breakages, side by side with the work below
 
-- [ ] **T83** (follow-up, critical) make the test `b89_the_device_stream_opens_again` robust: it failed under load in T75's merge gate and passed alone. Find what it races (wall-clock time, shared ports or files, other processes) and remove that, rather than widening a timeout (filed 2026-12-21) | test: b89_the_device_stream_opens_again
 ### Next: the buggy and monster truck fixes, side by side
 
 - [ ] **T78a** Run the check B155a1 (MX vs) skipped: Software renderer shot of…: the rest of T78 | files: crates/game-render/src/world.rs, crates/game-render/src/gpu/wgsl.rs
