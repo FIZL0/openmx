@@ -82,15 +82,14 @@ fn the_browser_rides_an_installed_world_on_webgl2() {
         .expect("run node");
     let _ = std::fs::remove_dir_all(&scratch);
     let (text, log) = (String::from_utf8_lossy(&run.stdout), String::from_utf8_lossy(&run.stderr));
-    let field = |key: &str| -> String {
-        text.split(&format!("\"{key}\":")).nth(1).unwrap_or("").split([',', '}']).next().unwrap_or("").trim_matches('"').to_string()
-    };
     assert!(!log.contains("panicked"), "the page panicked:\n{log}{text}");
     assert!(run.status.success(), "world.mjs failed (a fall back from webgl2 among them):\n{log}{text}");
-    assert_eq!(field("gpu"), "webgl2", "the page did not draw on webgl2:\n{log}{text}");
+    let line = text.lines().rev().find(|l| l.starts_with('{')).unwrap_or_else(|| panic!("world.mjs printed no JSON:\n{log}{text}"));
+    let got: serde_json::Value = serde_json::from_str(line).expect("world.mjs's line is JSON");
+    assert_eq!(got["gpu"], "webgl2", "the page did not draw on webgl2:\n{log}{text}");
     assert!(log.contains("mods: world_mxu_free"), "the page did not ride the installed world:\n{log}{text}");
-    let lit: f64 = field("lit").parse().expect("lit");
-    let pixels: f64 = field("pixels").parse().expect("pixels");
+    let lit = got["lit"].as_f64().expect("lit");
+    let pixels = got["pixels"].as_f64().expect("pixels");
     println!("world_mxu_free on webgl2: {lit} of {pixels} pixels lit");
     assert!(lit > pixels / 2.0, "only {lit} of {pixels} pixels are not black:\n{log}{text}");
 }

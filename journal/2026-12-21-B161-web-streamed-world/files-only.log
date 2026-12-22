@@ -1,0 +1,16 @@
+console: gpu: adapter limits: 2D 16384, layers 4096, buffer 2147483647, sampled textures a stage 16, samplers a stage 16, bind groups 8, inter-stage variables 30
+console: gpu: ANGLE (AMD, Vulkan 1.4.363 (AMD Radeon 8060S Graphics (RADV STRIX_HALO) (0x00001586)), radv) (Gl) into a Rgba8Unorm canvas (webgl2)
+console: renderer: gpu, webgl2
+console: mods: world_mxu_free (MX Unleashed: the freeride maps) from mods/tracks/world_mxu_free/tiles/mxu_free06
+console: openmx: panicked at /rustc/20ddd01716a87c0fcf06ae4752d85a4abc15bcdf/library/std/src/thread/functions.rs:131:29:
+failed to spawn thread: Error { kind: Unsupported, message: "operation not supported on this platform" }
+console: openmx: the worker failed: Uncaught RuntimeError: unreachable
+console: openmx: webgl2 failed before its first frame (Uncaught RuntimeError: unreachable); starting again on software
+console: renderer: software
+console: mods: world_mxu_free (MX Unleashed: the freeride maps) from mods/tracks/world_mxu_free/tiles/mxu_free06
+console: openmx: panicked at /rustc/20ddd01716a87c0fcf06ae4752d85a4abc15bcdf/library/std/src/thread/functions.rs:131:29:
+failed to spawn thread: Error { kind: Unsupported, message: "operation not supported on this platform" }
+console: openmx: the worker failed: Uncaught RuntimeError: unreachable
+page: Uncaught
+{"state":"started","gpu":"software","written":2868,"png":"/tmp/b161.b/after.png"}
+the page draws on software, not webgl2: the shot is not the check's
