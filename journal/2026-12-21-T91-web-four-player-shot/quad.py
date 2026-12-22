@@ -15,9 +15,18 @@ import sys
 def rgb(path):
     """Width, height and the RGB bytes of a picture, by `magick` as a binary PPM."""
     raw = subprocess.run(["magick", path, "-depth", "8", "ppm:-"], check=True, capture_output=True).stdout
-    parts = raw.split(maxsplit=4)
-    w, h = int(parts[1]), int(parts[2])
-    return w, h, parts[4][: w * h * 3]
+    # Header: P6, width, height, maxval, each followed by one whitespace byte. Split only the header,
+    # so pixel bytes that happen to be whitespace are kept.
+    fields, at = [], 0
+    while len(fields) < 4:
+        while raw[at] in b" \t\n\r\v\f":
+            at += 1
+        start = at
+        while raw[at] not in b" \t\n\r\v\f":
+            at += 1
+        fields.append(raw[start:at])
+    w, h = int(fields[1]), int(fields[2])
+    return w, h, raw[at + 1 : at + 1 + w * h * 3]
 
 
 (w, h, a), (_, _, b) = rgb(sys.argv[1]), rgb(sys.argv[2])

@@ -64,12 +64,31 @@ Level seam, right half:
 
 No spike on any seam line. Each sits between its two neighbours.
 
+Why that is a match, not just "in between":
+
+- The blend makes each seam line half its own view and half the view before it.
+- So on each renderer, the seam line's red should be the mean of its two neighbours.
+- It is, within one level, on all four seam halves and on both renderers:
+
+| Seam half | Software: neighbours' mean / seam | WebGL2: neighbours' mean / seam |
+|---|---|---|
+| Upright, top | 83.8 / 83.1 | 80.6 / 81.3 |
+| Upright, bottom | 75.8 / 75.0 | 73.1 / 72.9 |
+| Level, left | 75.1 / 74.9 | 75.1 / 74.8 |
+| Level, right | 86.6 / 86.0 | 82.6 / 82.1 |
+
+- The large software-vs-WebGL2 gaps beside some seams are in whole views, not at the seam.
+  - Top-right and bottom-left views: rider shadows on the ground. WebGL2 draws long ones, software short or none (see the two pictures).
+  - The seam line then carries half of that gap, as expected.
+- An unblended (clamped) seam, as before B165, would not be its neighbours' mean on software.
+
 For comparison: before B165, natively, the side-by-side seam spiked to 50.09 against neighbours of 2.5 and 8.7.
 
 ## Files
 
 - `quad.py`: the measure (new, for quarters).
-- Shots are not kept in the repo (about 300 KB each). The numbers are the record.
+- `software.jpg`, `webgl2.jpg`: the two shots, as JPEG (about 40 KB each). The numbers come from the PNGs, which are not kept (about 300 KB each).
+- `quad.py` reads the image header token by token, so pixel bytes that look like whitespace are kept (B165's `seam.py` splits them off).
 
 ## Not verified
 
