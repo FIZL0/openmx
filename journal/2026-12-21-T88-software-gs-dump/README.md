@@ -59,6 +59,8 @@ Result: done. T85's check, run again on PCSX2's software renderer. The new GS du
   - `compare.py` lists only plants with seen 200-300 ft and fade byte above 0.
   - So this may be a plant just past the port's edge. Not chased.
 - Pairing is by box and AREF inside each cluster, as in T85. Left edge: 16 and 26. Middle: 5 and 32. The 1 and 8 pair.
+  - Boxes in a cluster overlap, so which plant goes with which draw is picked by AREF. What is shown: each cluster's AREFs agree, and BushH 20 and BushA 21 sit alone in their boxes.
+- The renderer check reads the frame's pages: over half non-black and over 1000 colours counts as software. The split is wide (100% and 28654 colours against 0% and 1 colour).
 - Frame picture: `original-software-sw1.png` (475x356, from PCSX2's dump picture). At this size it looks close to T85's hardware picture, `original-stop2.png`.
 
 ## Files
