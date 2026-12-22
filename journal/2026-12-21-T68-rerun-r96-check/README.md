@@ -1,12 +1,35 @@
 # T68: re-run the R96 check (research/t52 shoot.sh + compare.sh)
 
-- The check only means something once B156 (software renderer runs the tile's
-  sharp splat in worlds) has landed. R96 found the cause and filed B156.
-- B156 is still open, and `git log main --grep=B156` shows only the R96 commits,
-  so the fix is not on main.
-- Re-running shoot.sh/compare.sh now would just repeat R96's result (r ≈ 0.1).
-- Blocked with `--after B156`; the run reopens this task when B156 merges.
+## Answer
 
-**Not verified**
+- The check passes now that B156 has landed.
+- A world's disc map (free09 in world_mxu_free) in software shows its paint blotches, like free09 alone in software.
 
-- The check itself: waits on B156 landing.
+## What was done
+
+- First session: B156 was not on main yet. The task was blocked with `--after B156`. The run reopened it once B156 merged.
+- Built release with `cargo build --release -p openmx`, on a branch that holds B156's merge (a36eb16b7).
+- Ran `./kit display sh research/t52/shoot.sh <scratch dir>`. That is 8 frames: early/late × world/alone × gpu/sw.
+- Ran `research/t52/compare.sh <scratch dir>`.
+- Also ran `research/t43/ground_shift.py --height 480` on alone-sw against world-sw. This is the R96/B156 check itself.
+- Raw output is in `compare.txt` in this folder.
+- Looked at early-world-sw.png beside early-alone-sw.png. Both show brown blotches on olive ground. The world one is not plain any more.
+
+## Result (numbers)
+
+- World software against alone software, right patch: r 0.939 (early), 0.932 (late).
+  - R96 found about 0.07 / 0.105 before the fix.
+  - Left patch: 0.989 / 0.993.
+- Against the original's frame, right patch:
+  - World software: 0.289 / 0.312.
+  - Alone software: 0.289 / 0.304.
+  - Same as alone.
+- World GPU is unchanged.
+  - Against the original: 0.717 / 0.709.
+  - Against alone GPU: 0.989 / 0.987.
+- Every number matches B156's compare-after.txt exactly.
+
+## Not verified
+
+- Only free09 in world_mxu_free, at T52's two poses (as B156).
+- Frames were kept in a scratch folder, not in the journal.
