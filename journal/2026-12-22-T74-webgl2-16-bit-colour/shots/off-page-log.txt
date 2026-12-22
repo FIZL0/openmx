@@ -1,0 +1,7 @@
+openmx-log 2026-12-21T23:58:32.103Z Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.0.0 Safari/537.36 ?args=--ride%20--colour16%20off&webgl2&fps
+729ms info: page: raf gap 617 ms
+762ms worker log: gpu: adapter limits: 2D 16384, layers 4096, buffer 2147483647, sampled textures a stage 16, samplers a stage 16, bind groups 8, inter-stage variables 30
+817ms worker log: gpu: ANGLE (AMD, Vulkan 1.4.363 (AMD Radeon 8060S Graphics (RADV STRIX_HALO) (0x00001586)), radv) (Gl) into a Rgba8Unorm canvas (webgl2)
+817ms worker log: renderer: gpu, webgl2
+2493ms worker log: music: playing disc:lonelyday
+2497ms worker log: pads: 1P: the keyboard
