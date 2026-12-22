@@ -1,0 +1,5 @@
+glamis-software-sw1.gs.zst: frame pages 100.0% non-black, 28654 colours -> software (drawn into local memory)
+glamis-stop2.gs.zst: frame pages 0.0% non-black, 1 colours -> hardware (target not in local memory)
+glamis-ride1.gs.zst: frame pages 0.0% non-black, 1 colours -> hardware (target not in local memory)
+glamis-stop1.gs.zst: frame pages 0.0% non-black, 1 colours -> hardware (target not in local memory)
+glamis-stop2.gs.zst: frame pages 0.0% non-black, 1 colours -> hardware (target not in local memory)
