@@ -55,7 +55,10 @@
   - target/t84/openmx-after
   - research/t490-soft-plants/time.sh
   - the mods track folder mxvatv_nat03
-  - the disc dump and kit.toml setup
+  - the disc dump: the main checkout's `MX Unleashed (USA).iso` (kit.toml's `iso`), with a kit.toml beside it in the folder time.sh runs from
+  - the mods track folder sits under ~/repos/openmx-mods/out/mods/tracks/
+- If target/t84 is gone, rebuild: after = `cargo build --release -p openmx --bin openmx` on main; before = the same in a `git archive 95ca9c261` tree.
+- Check on the t490 whether the shell needs DISPLAY or WAYLAND_DISPLAY set for `--headless --renderer software`.
 - Run time.sh with each binary, 3 runs, one at a time.
 - Write the session lines here, with the before/after ratio.
 
