@@ -1,0 +1,42 @@
+== glamis-bell-billboard BellBanner
+uploads this frame: 138 ; found in BellBanner.pst : [(34, '0x3ffc', 1024, 8)]
+every draw of a plant texture:
+  TBP 0x3d51 PSM 0x13 256x64 upload 34 n 32 box 255,208-420,222 | TEX1 LCM 0 MXL 0 MMAG 1 MMIN 4 MTBA 0 L 0 K -6.250 | TEST ATE 1 ATST 5 AREF 80 AFAIL 1 DATE 0 DATM 1 ZTE 1 ZTST 2 | ALPHA 0x8000000044 ABE 1 ZMSK 0
+plant vertex colour (0..128 = 0..1): min [64, 64, 64, 128] max [64, 64, 64, 128]
+== glamis-bell-billboard BellNat
+uploads this frame: 138 ; found in BellNat.pst : [(39, '0x3a9e', 1024, 8)]
+every draw of a plant texture:
+  TBP 0x37f3 PSM 0x13 256x64 upload 39 n 14 box 286,79-634,219 | TEX1 LCM 0 MXL 3 MMAG 1 MMIN 5 MTBA 0 L 0 K -6.250 | TEST ATE 1 ATST 5 AREF 80 AFAIL 1 DATE 0 DATM 1 ZTE 1 ZTST 2 | ALPHA 0x8000000044 ABE 1 ZMSK 0
+plant vertex colour (0..128 = 0..1): min [68, 70, 85, 128] max [163, 150, 139, 128]
+== glamis-bell-billboard BaleBell
+uploads this frame: 138 ; found in BaleBell.pst : [(32, '0x3d4d', 1024, 8)]
+every draw of a plant texture:
+  TBP 0x3aa2 PSM 0x13 256x64 upload 32 n 132 box 259,219-374,227 | TEX1 LCM 0 MXL 0 MMAG 1 MMIN 4 MTBA 0 L 0 K -6.250 | TEST ATE 1 ATST 6 AREF 0 AFAIL 0 DATE 0 DATM 1 ZTE 1 ZTST 2 | ALPHA 0x8000000044 ABE 0 ZMSK 0
+plant vertex colour (0..128 = 0..1): min [68, 70, 85, 128] max [152, 141, 133, 128]
+== glamis-bell-billboard Nat03eco
+uploads this frame: 138 ; found in Nat03eco.pst : [(67, '0x3ffc', 1024, 8)]
+every draw of a plant texture:
+  TBP 0x3d51 PSM 0x13 512x256 upload 67 n 2109 box 99,107-609,235 | TEX1 LCM 0 MXL 0 MMAG 1 MMIN 4 MTBA 0 L 0 K -6.250 | TEST ATE 1 ATST 6 AREF 64 AFAIL 0 DATE 0 DATM 1 ZTE 1 ZTST 2 | ALPHA 0x8000000044 ABE 1 ZMSK 0
+plant vertex colour (0..128 = 0..1): min [68, 70, 85, 128] max [137, 141, 171, 129]
+== glamis-bellstretch BellBanner
+uploads this frame: 104 ; found in BellBanner.pst : [(28, '0x3a9e', 1024, 8)]
+every draw of a plant texture:
+  TBP 0x37f3 PSM 0x13 256x64 upload 28 n 32 box 352,-8-570,11 | TEX1 LCM 0 MXL 0 MMAG 1 MMIN 4 MTBA 0 L 0 K -6.250 | TEST ATE 1 ATST 5 AREF 80 AFAIL 1 DATE 0 DATM 1 ZTE 1 ZTST 2 | ALPHA 0x8000000044 ABE 1 ZMSK 0
+plant vertex colour (0..128 = 0..1): min [64, 64, 64, 128] max [64, 64, 64, 128]
+== glamis-bellstretch BellNat
+uploads this frame: 104 ; found in BellNat.pst : [(33, '0x3d4d', 1024, 8)]
+every draw of a plant texture:
+  TBP 0x3aa2 PSM 0x13 256x64 upload 33 n 12 box 456,-14-515,12 | TEX1 LCM 0 MXL 3 MMAG 1 MMIN 5 MTBA 0 L 0 K -6.250 | TEST ATE 1 ATST 5 AREF 80 AFAIL 1 DATE 0 DATM 1 ZTE 1 ZTST 2 | ALPHA 0x8000000044 ABE 1 ZMSK 0
+plant vertex colour (0..128 = 0..1): min [68, 70, 85, 128] max [163, 150, 139, 128]
+== glamis-bellstretch BaleBell
+uploads this frame: 104 ; found in BaleBell.pst : [(26, '0x3ffc', 1024, 8)]
+every draw of a plant texture:
+  TBP 0x3d51 PSM 0x13 256x64 upload 26 n 132 box 422,11-540,29 | TEX1 LCM 0 MXL 0 MMAG 1 MMIN 4 MTBA 0 L 0 K -6.250 | TEST ATE 1 ATST 6 AREF 0 AFAIL 0 DATE 0 DATM 1 ZTE 1 ZTST 2 | ALPHA 0x8000000044 ABE 0 ZMSK 0
+plant vertex colour (0..128 = 0..1): min [68, 70, 85, 128] max [152, 141, 133, 128]
+== glamis-bellstretch Nat03eco
+uploads this frame: 104 ; found in Nat03eco.pst : [(61, '0x3ffc', 1024, 8)]
+every draw of a plant texture:
+  TBP 0x3d51 PSM 0x13 512x256 upload 61 n 61 box 302,32-316,45 | TEX1 LCM 0 MXL 0 MMAG 1 MMIN 4 MTBA 0 L 0 K -6.250 | TEST ATE 1 ATST 6 AREF 15 AFAIL 0 DATE 0 DATM 1 ZTE 1 ZTST 2 | ALPHA 0x8000000044 ABE 1 ZMSK 0
+  TBP 0x3d51 PSM 0x13 512x256 upload 61 n 98 box 288,39-320,54 | TEX1 LCM 0 MXL 0 MMAG 1 MMIN 4 MTBA 0 L 0 K -6.250 | TEST ATE 1 ATST 6 AREF 16 AFAIL 0 DATE 0 DATM 1 ZTE 1 ZTST 2 | ALPHA 0x8000000044 ABE 1 ZMSK 0
+  TBP 0x3d51 PSM 0x13 512x256 upload 61 n 1947 box -0,85-255,300 | TEX1 LCM 0 MXL 0 MMAG 1 MMIN 4 MTBA 0 L 0 K -6.250 | TEST ATE 1 ATST 6 AREF 64 AFAIL 0 DATE 0 DATM 1 ZTE 1 ZTST 2 | ALPHA 0x8000000044 ABE 1 ZMSK 0
+plant vertex colour (0..128 = 0..1): min [68, 70, 85, 30] max [137, 141, 171, 129]
