@@ -13,13 +13,13 @@ What this means:
 
 - BellStretch keeps its .psm alphaReferenceValue 120.
 - The alpha test is on, even with no alphaTestOnOff in its .psm.
-- Only the plant draw (0x004730a0) swaps in its own AREF: 64 at full fade (R100/T67).
+- In this frame, only the plant draw (0x004730a0) swaps in its own AREF: 64 at full fade (R100/T67).
 
 ## How
 
-- No new dump was taken here.
-- T77 (same check, for R98) took one in the same run, at 19:50 on 12-21.
-  - It is in the merge queue: `~/repos/openmx/context/mxvatv-ps2/t77/glamis-bellstretch.gs.zst`
+- I did not take a dump myself. The dump is new: T77 (same check, for R98) took it in the same run, at 19:50 on 12-21, with BellStretch in view.
+  - It is in the shared context, not in git, so it stays whether or not T77 lands: `~/repos/openmx/context/mxvatv-ps2/t77/glamis-bellstretch.gs.zst`
+  - T77's journal is in the merge queue.
   - Its state `glamis-freeride.p2s` sits beside it.
   - Its own result: TEST 0x5878d.
 - I read that dump with T58's reader. I matched it by BellStretch.pst's palette.
@@ -29,7 +29,7 @@ What this means:
 - Uploads that match BellStretch.pst:
   - Upload 39 (0x3ea6, 64 bytes, from file offset 1052).
   - Upload 40 (0x3ffc, 1024 bytes, the palette at offset 8).
-- BellNat used the same CBP 0x3ffc in T58's frame. Its palette differs, so the match is BellStretch.
+- The match is by bytes, not by address. BellNat used the same CBP 0x3ffc in T58's frame, but its palette bytes differ from BellStretch's (its first 64 bytes are not BellStretch's), so upload 40 is BellStretch's.
 - The draw line, verbatim:
   `TBP 0x3d51 PSM 0x13 256x256 upload 40 n 106 box 55,-31-722,292 | TEX1 LCM 0 MXL 5 MMAG 1 MMIN 5 MTBA 0 L 0 K -6.250 | TEST ATE 1 ATST 6 AREF 120 AFAIL 0 DATE 0 DATM 1 ZTE 1 ZTST 2 | ALPHA 0x8000000044 ABE 1 ZMSK 0`
 - Where BellStretch stands: three Billboard_Bell_Stretch models in `Env/nat03/Nat03.scn` of the mxvatv_nat03 mod.
