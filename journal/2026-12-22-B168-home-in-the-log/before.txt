@@ -1,0 +1,24 @@
+running 1 test
+test a_players_ride_prints_no_home_folder ... FAILED
+
+failures:
+
+---- a_players_ride_prints_no_home_folder stdout ----
+
+thread 'a_players_ride_prints_no_home_folder' (113412) panicked at crates/openmx/tests/home_path.rs:67:5:
+6 lines show the home folder:
+front end: settings in /tmp/openmx-b168-113410/home/pat-doe/.local/share/openmx
+music: 13 songs from disc and folder and mod; your own .wav files go in /tmp/openmx-b168-113410/home/pat-doe/.local/share/openmx/music
+fame: made the Hall of Fame (seed 3028142) in /tmp/openmx-b168-113410/home/pat-doe/.local/share/openmx
+tricks: /tmp/openmx-b168-113410/home/pat-doe/.local/share/openmx/mods/tricks/broken: mod.json: unexpected text at byte 0
+fliers: /tmp/openmx-b168-113410/home/pat-doe/.local/share/openmx/mods/machines/broken: mod.json: unexpected text at byte 0
+photo: Photo saved: /tmp/openmx-b168-113410/home/pat-doe/.local/share/openmx/photos/photo-0001.png (1882x2060, sim tick 0)
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    a_players_ride_prints_no_home_folder
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 5.12s
+
+error: test failed, to rerun pass `-p openmx --test home_path`

@@ -60,7 +60,12 @@ fn photo_mode_holds_the_ride_and_shoots_at_the_window_size() {
         let engine: Vec<u64> = lines[opened..shot].iter().filter(|l| l.starts_with("tick ")).map(|l| number_after(l, "tick")).collect();
         assert!(engine.len() >= 20 && engine.windows(2).all(|w| w[1] > w[0]), "{name}: the engine's ticks under photo mode: {engine:?}");
         // The picture: a PNG at the window's size.
-        let path: PathBuf = lines[shot]["photo: Photo saved: ".len()..].rsplit_once(" (").unwrap().0.into();
+        let said = lines[shot]["photo: Photo saved: ".len()..].rsplit_once(" (").unwrap().0;
+        // The home folder is printed as ~ (B168).
+        let path = match said.strip_prefix("~/") {
+            Some(rest) => PathBuf::from(std::env::var_os("HOME").unwrap()).join(rest),
+            None => said.into(),
+        };
         assert_eq!(path.file_name().and_then(|n| n.to_str()), Some("photo-0001.png"), "{name}");
         assert_eq!(png_size(&path), want, "{name}: {}", path.display());
     }
