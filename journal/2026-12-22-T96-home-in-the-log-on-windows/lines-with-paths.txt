@@ -1,0 +1,45 @@
+== whole user folder in the logs:
+== end
+== 1-drop.txt 
+openmx v0.33.0 · 1e99273 on windows x86_64, AMD Ryzen 7 9800X3D 8-Core Processor, 4 threads
+front end: settings in %APPDATA%\openmx
+music: 13 songs from disc and folder and mod; your own .wav files go in %APPDATA%\openmx\music
+fame: made the Hall of Fame (seed 3030004) in %APPDATA%\openmx
+tricks: %APPDATA%\openmx\mods\tricks\broken: mod.json: unexpected text at byte 0
+fliers: %APPDATA%\openmx\mods\machines\broken: mod.json: unexpected text at byte 0
+gpu adapter: Microsoft Basic Render Driver, Cpu, Dx12, driver 6.2.26100.32230 
+== 2-double-click.txt 
+openmx v0.33.0 · 1e99273 on windows x86_64, AMD Ryzen 7 9800X3D 8-Core Processor, 4 threads
+front end: settings in %APPDATA%\openmx
+music: 13 songs from disc and folder and mod; your own .wav files go in %APPDATA%\openmx\music
+tricks: %APPDATA%\openmx\mods\tricks\broken: mod.json: unexpected text at byte 0
+fliers: %APPDATA%\openmx\mods\machines\broken: mod.json: unexpected text at byte 0
+gpu adapter: Microsoft Basic Render Driver, Cpu, Dx12, driver 6.2.26100.32230 
+== 2-previous.txt 
+openmx v0.33.0 · 1e99273 on windows x86_64, AMD Ryzen 7 9800X3D 8-Core Processor, 4 threads
+front end: settings in %APPDATA%\openmx
+music: 13 songs from disc and folder and mod; your own .wav files go in %APPDATA%\openmx\music
+fame: made the Hall of Fame (seed 3030004) in %APPDATA%\openmx
+tricks: %APPDATA%\openmx\mods\tricks\broken: mod.json: unexpected text at byte 0
+fliers: %APPDATA%\openmx\mods\machines\broken: mod.json: unexpected text at byte 0
+gpu adapter: Microsoft Basic Render Driver, Cpu, Dx12, driver 6.2.26100.32230 
+== 3-photo.txt 
+openmx v0.33.0 · 1e99273 on windows x86_64, AMD Ryzen 7 9800X3D 8-Core Processor, 4 threads
+front end: settings in %APPDATA%\openmx
+music: 13 songs from disc and folder and mod; your own .wav files go in %APPDATA%\openmx\music
+tricks: %APPDATA%\openmx\mods\tricks\broken: mod.json: unexpected text at byte 0
+fliers: %APPDATA%\openmx\mods\machines\broken: mod.json: unexpected text at byte 0
+gpu adapter: Microsoft Basic Render Driver, Cpu, Dx12, driver 10.0.26100.32230 
+thread 'main' (5756) panicked at /home/<builder>/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/wgpu-30.0.1/src/backend/wgpu_core.rs:3981:18:
+== 4-ride.txt 
+openmx v0.33.0 · 1e99273 on windows x86_64, AMD Ryzen 7 9800X3D 8-Core Processor, 4 threads
+== 5-no-tape.txt 
+openmx v0.33.0 · 1e99273 on windows x86_64, AMD Ryzen 7 9800X3D 8-Core Processor, 4 threads
+openmx: ~\t96\Games\no.tape: The system cannot find the file specified. (os error 2)
+== 6-no-disc.txt 
+openmx v0.33.0 · 1e99273 on windows x86_64, AMD Ryzen 7 9800X3D 8-Core Processor, 4 threads
+openmx: the disc on the command line won't open: ~/t96/Games/gone.iso: The system cannot find the file specified. (os error 2)
+== where
+disc: C:\Users\runner\t96\Games\MX.iso (from the command line)
+data: C:\Users\runner\AppData\Roaming\openmx
+settings: C:\Users\runner\AppData\Roaming\openmx\settings.txt
