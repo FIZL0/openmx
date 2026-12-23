@@ -54,6 +54,8 @@ pub struct Screen {
     inner: Inner,
     /// Whether the cursor is drawn over the window, as last asked (P167).
     cursor: bool,
+    /// The GPU was asked for and could not be had.
+    fell_back: bool,
 }
 
 impl Screen {
@@ -66,12 +68,14 @@ impl Screen {
         scale: usize,
         title: &str,
     ) -> Result<Screen, String> {
+        let mut fell_back = false;
         let inner = match backend {
             // VSync on until the loop says otherwise (P90): the settings' default.
             Backend::Gpu => match GpuWindow::open(size, scale, title, true) {
                 Ok(w) => Inner::Gpu(Box::new(w)),
                 Err(e) => {
                     println!("renderer: no GPU window ({e}); drawing in software");
+                    fell_back = true;
                     Inner::X(Window::open(display, size, scale, title)?)
                 }
             },
@@ -84,6 +88,7 @@ impl Screen {
             screen: (0, 0),
             inner,
             cursor: true,
+            fell_back,
         };
         s.sync();
         Ok(s)
@@ -239,6 +244,12 @@ impl Screen {
             Inner::X(w) => w.show_cursor(shown),
             Inner::Gpu(w) => w.show_cursor(shown),
         }
+    }
+
+    /// Whether the processor draws a picture the GPU was asked for (B167): no GPU to be had, or only
+    /// an adapter that is no graphics card. The ride tells the player, whose game is slow for it.
+    pub fn on_cpu(&self) -> bool {
+        self.fell_back || matches!(&self.inner, Inner::Gpu(w) if w.renderer.on_cpu)
     }
 
     /// The GPU window, where the GPU draws.

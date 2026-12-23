@@ -136,6 +136,18 @@ mod tests {
         assert!(shapes.iter().all(|&(at, n)| at % 4 == 0 && n % 4 == 0), "wgpu copies whole 4-byte words");
     }
 
+    /// B167: an adapter that is the processor is told by its type or its name; a graphics card is not.
+    #[test]
+    fn a_processor_adapter_is_told_from_a_graphics_card() {
+        use wgpu::DeviceType::{Cpu, DiscreteGpu, IntegratedGpu, Other};
+        for (kind, name) in [(Cpu, "Microsoft Basic Render Driver"), (Other, "Microsoft Basic Render Driver"), (Cpu, "llvmpipe (LLVM 21.1.8, 256 bits)"), (Other, "Google SwiftShader")] {
+            assert!(super::super::draws_on_cpu(kind, name), "{name}");
+        }
+        for (kind, name) in [(DiscreteGpu, "NVIDIA GeForce GTX 1050"), (IntegratedGpu, "Intel(R) UHD Graphics 620"), (IntegratedGpu, "AMD Radeon(TM) Graphics"), (Other, "Apple M1")] {
+            assert!(!super::super::draws_on_cpu(kind, name), "{name}");
+        }
+    }
+
     /// The warm copies are valid wgpu: a renderer made with them comes back, and its device has no
     /// error to report. Skips with no adapter.
     #[test]

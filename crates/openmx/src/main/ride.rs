@@ -4043,6 +4043,12 @@ async fn ride(mut args: Args, shell: Option<&mut Shell>) -> Result<Leave, String
     // Whether the ride says how to join it (P171): a seat free and a controller idle.
     let mut join_cue = false;
 
+    // The slow drawing notice (B167): whether the processor draws this window, and since when it says so.
+    // On a computer alone, whose driver its owner can update: a phone's or a browser's is not theirs to.
+    let on_a_computer = cfg!(not(any(target_arch = "wasm32", target_os = "ios", target_os = "android")));
+    let slow_drawing = on_a_computer && window.as_ref().is_some_and(|w| w.on_cpu());
+    let mut slow_since: Option<Instant> = None;
+
     let mut shot = args.shot.clone();
     let started = Instant::now();
     // The ride's clock: the wall's, or `--steady-clock`'s, which only the pictures move.
@@ -4095,6 +4101,8 @@ async fn ride(mut args: Args, shell: Option<&mut Shell>) -> Result<Leave, String
     // runs one tick the wall clock owes, or — owing none — draws, blended between the last two ticks.
     // `--online`'s `--frames` counts the session's ticks, below, and not the loop's frames (K10).
     let mut pacer = pace::Pacer::new(pace::TICK, started).most(args.frames.filter(|_| args.online.is_none() && args.lobby_start.is_none())).until(args.seconds);
+    // How many of the ticks owed run before a picture (B167): on a PC too slow for them, not all.
+    let mut catch_up = pace::CatchUp::default();
     // What the tick before the last one showed, for the picture to blend from: each seat's pose,
     // each view's camera and the plane.
     let mut before: Vec<Shown> = Vec::new();
@@ -4238,7 +4246,8 @@ async fn ride(mut args: Args, shell: Option<&mut Shell>) -> Result<Leave, String
         let lands = flight.as_ref().is_some_and(|f: &Ticking<_>| {
             !f.ahead || pacer.next_due(moment) || args.seconds.is_some_and(|limit| clock.elapsed().as_secs_f32() >= limit)
         });
-        if lands || (flight.is_none() && pacer.owed(moment)) {
+        if lands || (flight.is_none() && (clock.is_steady() || online.is_some() || catch_up.room()) && pacer.owed(moment)) {
+        let tick_at = Instant::now();
         let landing = flight.take();
         // Whether a player joined or left the ride this tick (P76), which keeps the tick off the sim
         // thread: its second half lays out the views' riders and cameras for the new count, and a
@@ -7029,6 +7038,7 @@ async fn ride(mut args: Args, shell: Option<&mut Shell>) -> Result<Leave, String
         }
 
         pacer.ran();
+        catch_up.ran(tick_at.elapsed());
         ticked = true;
         continue;
         }
@@ -7516,6 +7526,8 @@ async fn ride(mut args: Args, shell: Option<&mut Shell>) -> Result<Leave, String
             None => Vec::new(),
         };
         let join_buttons = front.as_deref().map(|f| f.menu.join_buttons()).unwrap_or_default();
+        // How long the slow drawing notice has been up, while it may be drawn (B167).
+        let slow_shown = (slow_drawing && !view_alone).then(|| slow_since.get_or_insert_with(Instant::now).elapsed().as_secs_f32());
         // P403: the way each view looks along the ground, for the arrow back to the track.
         let hud_looks: Vec<[f32; 2]> = cameras.iter().map(|c| [c.at.x - c.eye.x, c.at.z - c.eye.z]).collect();
         if gpu_on {
@@ -7547,6 +7559,10 @@ async fn ride(mut args: Args, shell: Option<&mut Shell>) -> Result<Leave, String
             if show_fps && !view_alone {
                 let whole = [0.0, 0.0, frame.width as f32, frame.height as f32];
                 ride_hud::fps_sprites(&mut gpu_sprites, hud_base, whole, f32::from(hud_scale) / 100.0, &fps_meter.text());
+            }
+            if let Some(shown) = slow_shown {
+                let whole = [0.0, 0.0, frame.width as f32, frame.height as f32];
+                ride_hud::notice_sprites(&mut gpu_sprites, hud_base, whole, f32::from(hud_scale) / 100.0, shown);
             }
             // Not over photo mode's picture (P385): the frame it is written from is the view alone.
             if let Some(front) = front.as_deref_mut().filter(|_| photo_shot.is_none()) {
@@ -8598,6 +8614,9 @@ async fn ride(mut args: Args, shell: Option<&mut Shell>) -> Result<Leave, String
         if show_fps && !gpu_on && !view_alone {
             ride_hud::fps_draw(&mut frame, f32::from(hud_scale) / 100.0, &fps_meter.text());
         }
+        if let Some(shown) = slow_shown.filter(|_| !gpu_on) {
+            ride_hud::notice_draw(&mut frame, f32::from(hud_scale) / 100.0, shown);
+        }
         fps_meter.frame(Instant::now());
         if let Some(front) = front.as_ref().filter(|_| !gpu_on && view_frames.is_empty() && photo_shot.is_none()) {
             perf.time(Stage::Draw, || front.art.draw(&front.menu, &mut frame));
@@ -8707,10 +8726,12 @@ async fn ride(mut args: Args, shell: Option<&mut Shell>) -> Result<Leave, String
         Ok(())
         });
         drawn?;
+        catch_up.drew(drawing_at.elapsed());
 
         if let Some(limit) = args.seconds {
-            // A tick still on the sim thread lands first, at the next pass.
-            if clock.elapsed().as_secs_f32() >= limit && flight.is_none() {
+            // A tick still on the sim thread lands first, at the next pass, and those the picture went
+            // ahead of (B167) run.
+            if clock.elapsed().as_secs_f32() >= limit && flight.is_none() && !pacer.owed(moment) {
                 break;
             }
         }
@@ -8724,8 +8745,8 @@ async fn ride(mut args: Args, shell: Option<&mut Shell>) -> Result<Leave, String
         perf.end(rects.len().min(world.seats.len()));
         // The picture's own rate (P52): as fast as the machine draws it — a window's present waits
         // for the display's refresh — or `--draw-fps`', which a headless ride, with no display to
-        // wait for, takes as 60. The ticks owed meanwhile all run before the next picture, so a slow
-        // picture is a jumpier one and never a slower game.
+        // wait for, takes as 60. The ticks owed meanwhile run before the next picture, so a slow picture
+        // is a jumpier one and not a slower game, unless the ticks are what is slow ([`pace::CatchUp`]).
         // VSync and the frame limit (P90), from the front end's settings as they are now, or the
         // file's for a ride without one; `--draw-fps` wins over both.
         // F84: a ride stood still under its pause (offline, every seat paused, no moving camera or

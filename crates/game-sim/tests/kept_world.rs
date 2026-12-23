@@ -223,6 +223,11 @@ fn the_kept_world_searches_as_the_fresh_one() {
                     flight_search::Scene::flown(Some(&props), trees, bikes(), field, &rays, &n, &mut s).rays(true)
                 };
                 let (once, twice) = (search(&kept), search(&kept));
+                // B167: what that search tried comes back as it was lent, its trunks too, which the next
+                // lend no longer writes over.
+                let lent = flight_search::lent(&props.props, trees, bikes().as_ref(), field, centre, radius, true);
+                let built = flight_search::world_flown(&props.props, trees, bikes().as_ref(), field, centre, radius);
+                assert!(lent == built.1, "tick {t}, field {field:?}: the collidables handed back");
                 flight_search::forget_worlds();
                 let theirs = search(&kept);
                 assert_eq!(once, theirs, "tick {t}, field {field:?}: the ray probe's hits");

@@ -1532,3 +1532,25 @@ fn off_the_track_the_hud_counts_down_and_points_back() {
     assert_eq!(d.off_count, None);
     assert_eq!(draw(None).1.arrow, None);
 }
+
+/// B167: the slow drawing notice is up over a ride's first seconds where the processor draws it,
+/// inside the frame at any shape and HUD size, and gone after.
+#[test]
+fn the_slow_drawing_notice_shows_then_goes() {
+    for (w, h) in [(640, 448), (1920, 1080), (1080, 1920)] {
+        for scale in [0.5, 1.0, 1.5] {
+            let black = Frame { width: w, height: h, color: vec![0; w * h * 3], depth: Vec::new() };
+            let mut frame = Frame { width: w, height: h, color: vec![0; w * h * 3], depth: Vec::new() };
+            let lines = ride_hud::notice_draw(&mut frame, scale, 1.0);
+            let said: Vec<&str> = lines.iter().map(|l| l.text.as_str()).collect();
+            assert_eq!(said, ride_hud::SLOW_DRAWING, "{w}x{h} at {scale}");
+            assert!(frame.color != black.color, "{w}x{h} at {scale}: nothing drawn");
+            for l in &lines {
+                let [left, top, right, bottom] = l.rect;
+                assert!(left >= 0.0 && top >= 0.0 && right <= w as f32 && bottom <= h as f32, "{w}x{h} at {scale}: {:?} out of the frame", l.rect);
+            }
+            let mut after = Frame { width: w, height: h, color: vec![0; w * h * 3], depth: Vec::new() };
+            assert!(ride_hud::notice_draw(&mut after, scale, 12.0).is_empty() && after.color == black.color, "{w}x{h} at {scale}: still up");
+        }
+    }
+}
