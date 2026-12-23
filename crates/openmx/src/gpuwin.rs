@@ -16,7 +16,6 @@ use winit::application::ApplicationHandler;
 use winit::event::{ElementState, WindowEvent};
 use winit::event_loop::{ActiveEventLoop, EventLoop};
 use winit::platform::pump_events::{EventLoopExtPumpEvents, PumpStatus};
-use winit::platform::scancode::PhysicalKeyExtScancode;
 use winit::window::{Window, WindowId};
 
 /// What the event handler keeps between pumps.
@@ -84,17 +83,17 @@ impl ApplicationHandler for State {
                 }
             }
             WindowEvent::KeyboardInput { event, .. } => {
-                // The X keycode, as `window::key` names them: Linux's scancode, eight on.
-                if let Some(code) = event.physical_key.to_scancode()
-                    && let Some(held) = self.keys.get_mut(code as usize + 8)
-                {
+                // The X keycode, as `window::key` names them, by winit's name of the key: its scancodes
+                // are each platform's own (B170).
+                if let Some(code) = crate::key_codes::x_keycode(event.physical_key) {
+                    let held = &mut self.keys[code as usize];
                     let down = event.state == ElementState::Pressed;
                     if down != *held {
-                        self.moments.push((crate::window::shell_us(), code as u8 + 8, down));
+                        self.moments.push((crate::window::shell_us(), code, down));
                     }
                     *held = down;
                     if *held && !event.repeat {
-                        self.tapped[code as usize + 8] = true;
+                        self.tapped[code as usize] = true;
                     }
                 }
             }
@@ -208,6 +207,12 @@ impl GpuWindow {
             return Err(e);
         }
         let window = state.window.clone().ok_or("the window never opened")?;
+        // B172: the disc picker is another process's window, and Windows gives the keyboard to the
+        // console when it closes, not to a window this process opens after it
+        #[cfg(windows)]
+        if crate::player::picked() {
+            window.focus_window();
+        }
         let refresh = window
             .current_monitor()
             .and_then(|m| m.refresh_rate_millihertz())
