@@ -86,7 +86,7 @@ linux() {
         $sdk sh -ec '
             [ -x /cache/cargo/bin/cargo ] || curl -sSf https://sh.rustup.rs | sh -s -- -y -q --profile minimal --no-modify-path
             /cache/cargo/bin/rustup update stable >/dev/null 2>&1
-            remap=$(tools/remap-paths.sh)  # B174: no builder folders in the binary
+            remap=$(tools/remap-paths.sh)  # B174: as the other builds (C files keep /cache, the containers home)
             RUSTFLAGS="$RUSTFLAGS $remap" /cache/cargo/bin/cargo build --locked --release -p openmx --bin openmx $FEATURES'
     rm -rf dist/linux && mkdir -p dist/linux  # the tarball is the whole folder: nothing stale in it
     strip -o dist/linux/openmx target/steamrt/release/openmx

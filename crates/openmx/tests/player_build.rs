@@ -152,6 +152,8 @@ fn the_player_builds_leave_out_the_builders_home_folder() {
         ("tools/web.sh", "RUSTFLAGS=\"${RUSTFLAGS:-} $remap\""),
         ("tools/macos-build.sh", "-C link-arg=--ld-path=$lld $remap\""),
         ("tools/ios-build.sh", "-C link-arg=--ld-path=$lld $remap\""),
+        // and on a Mac, where Xcode links it
+        ("tools/ios-build.sh", "RUSTFLAGS=\"${RUSTFLAGS:-} $remap\""),
     ] {
         let script = read(path);
         assert!(script.contains("remap-paths.sh") && script.contains(uses), "{path} keeps the builder's paths");
