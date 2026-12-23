@@ -21,7 +21,7 @@
 ## Measured before choosing
 
 - Fps in the first full second, then at the end of 18 s. 2 cores, side by side.
-- As main: 1.3, then 3.8. The part second the ride opened in read 0.3 (B171a: that is how the log counts it; not checked again). Both are below the 2 fps the task asks for. The check fails on main.
+- As main: 1.3, then 3.8. The part second the ride opened in read 0.3 (B171a: likely the loading time counted in; in every B171a log read the opening second is 0.1 and the next one normal). Both are below the 2 fps the task asks for. The check fails on main.
 - Render scale 0.5: 2.2, then about 4.
 - Low preset: 3.7, then 6.6.
 - Low at scale 0.4: 3.6, then 7.5.
