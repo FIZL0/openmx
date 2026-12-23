@@ -23,7 +23,7 @@
 ## Second run (the one that counts)
 
 - Pictures 2-13: loading.
-- Warm frame at 10.7 s.
+- The warm frame took 10.7 s.
 - First frame at 12.37 s after launch.
 - Notice on every picture 14 to 26: 13 pictures, 12.03 s from first to last.
 - Notice absent from picture 27 on.
@@ -33,7 +33,7 @@
 
 ## First run
 
-- Same timing: warm frame 9.9 s, notice visible on pictures 14 to 26, gone at 27.
+- Same timing: the warm frame took 9.9 s; only the notice's right edge could be seen, on pictures 14 to 26, gone at 27.
 - Windows' first-login Start menu covered the middle, so the run was repeated after closing it with Esc.
 
 ## Seen
