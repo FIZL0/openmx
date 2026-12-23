@@ -499,6 +499,13 @@ impl<S: Clone + 'static> Netplay<S> {
         out
     }
 
+    /// Before a [`frame`](Self::frame): how this machine keeps the ride's clock (B169). `backlog`: more
+    /// ticks are owed after this one; `forgot`: the ticks its clock dropped since the last, too far
+    /// behind to run them.
+    pub fn pace_kept(&mut self, backlog: bool, forgot: u32) {
+        self.rb.pace_kept(backlog, forgot);
+    }
+
     /// One tick of real time (`dt` seconds, `pace::TICK` on schedule: the shell calls it once per
     /// tick the ride's 30 Hz clock owes): ggrs' upkeep, the recovery's clocks, a state taken from the
     /// host, and then this call's ticks — none, one, or two to catch up — on `local`, this machine's

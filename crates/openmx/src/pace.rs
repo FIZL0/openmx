@@ -133,6 +133,8 @@ pub struct Pacer {
     /// Wall time forgotten by stalls past [`CATCH_UP`], which every later tick is due that much later
     /// for.
     lost: Duration,
+    /// As much of `lost` as [`Pacer::forgotten`] has not said yet.
+    unsaid: Duration,
     /// No tick at or past this one, from `--frames`.
     most: Option<u64>,
     /// No tick due at or after this, from `--seconds`.
@@ -141,7 +143,7 @@ pub struct Pacer {
 
 impl Pacer {
     pub fn new(step: Duration, start: Instant) -> Pacer {
-        Pacer { step, start, done: 0, lost: Duration::ZERO, most: None, until: None }
+        Pacer { step, start, done: 0, lost: Duration::ZERO, unsaid: Duration::ZERO, most: None, until: None }
     }
 
     /// Stop after `ticks` ticks.
@@ -180,8 +182,17 @@ impl Pacer {
         }
         if since - due > CATCH_UP {
             self.lost += since - due;
+            self.unsaid += since - due;
         }
         true
+    }
+
+    /// The whole ticks forgotten past [`CATCH_UP`] since this was last asked: the wall time an online
+    /// session's other machines had and this one did not (B169).
+    pub fn forgotten(&mut self) -> u32 {
+        let n = (self.unsaid.as_nanos() / self.step.as_nanos()) as u32;
+        self.unsaid -= self.step * n;
+        n
     }
 
     /// Wall time `d` the ride did not run in (P150: the warm frame behind the loading screen): the
@@ -241,9 +252,10 @@ impl Pacer {
 /// and a picture in turn would have been ten times that. Now the ticks before a picture stop once they
 /// have taken a tick's time, or as long as the last picture took to draw if that is longer, and what is
 /// still owed waits for the next. A PC that can keep up still does (ticks of up to half their time
-/// never lose any, however slow the picture); one that cannot rides a slower game, still drawn. The
-/// ride leaves it out on the steady clock, whose ride is the same on any machine, and online, where the
-/// session counts the ticks against its peers'.
+/// never lose any, however slow the picture); one that cannot rides a slower game, still drawn. Online
+/// too (B169), where the others wait for it and the session is told what it lost
+/// (`net::Netplay::pace_kept`). The ride leaves it out on the steady clock, whose ride is the same on any
+/// machine.
 #[derive(Default)]
 pub struct CatchUp {
     /// What the ticks since the last picture took; `None` before the first, which always runs.
