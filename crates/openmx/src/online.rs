@@ -1316,6 +1316,11 @@ impl Online {
         self.frame_seats(&[pad], place, body)
     }
 
+    /// Before a frame: how this machine keeps the ride's clock ([`Netplay::pace_kept`], B169).
+    pub fn pace_kept(&mut self, backlog: bool, forgot: u32) {
+        self.net.pace_kept(backlog, forgot);
+    }
+
     /// [`Online::frame`] with a pad for each of this machine's players (N20): `pads[k]` rides its
     /// `k`th seat in seat order, a seat with no pad here an idle one.
     pub fn frame_seats(&mut self, pads: &[Report], place: &mut dyn World, body: Option<&Body>) -> Result<(), String> {

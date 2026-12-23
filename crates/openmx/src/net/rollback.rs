@@ -23,6 +23,9 @@ pub const SPREAD: u32 = 20;
 pub const SHIFT: i32 = WINDOW as i32 / 2;
 /// The most ticks a machine catches up after a stall (B197).
 pub const OWE: i32 = WINDOW as i32;
+/// How many calls a machine whose clock forgot ticks stays late for, a second of them (B169): the
+/// forgetting clears its backlog, so for a tick or two it would look as if it kept up.
+const LATE: u32 = 30;
 /// The most inputs a peer may leave unacked before this machine holds (ggrs drops it past 128).
 const UNACKED: usize = 120;
 /// How long a stall goes before this machine's inputs go again (ggrs' own resend interval).
@@ -91,6 +94,10 @@ pub struct Rollback<S: Clone + 'static> {
     since: u32,
     owed: i32,
     shift: i32,
+    /// From [`super::Netplay::pace_kept`]: the calls this machine still counts as too slow for its
+    /// ticks, and the ticks its clock forgot since the last call.
+    late: u32,
+    forgot: u32,
     /// Ticks run again after a restore, ticks sat out (time sync), frames held (the window, or a peer's
     /// queue), in all.
     pub reruns: u64,
@@ -138,6 +145,8 @@ impl<S: Clone + 'static> Rollback<S> {
             since: 0,
             owed: 0,
             shift: 0,
+            late: 0,
+            forgot: 0,
             reruns: 0,
             skipped: 0,
             held: 0,
@@ -147,6 +156,12 @@ impl<S: Clone + 'static> Rollback<S> {
             ids: 0,
             pieces: link::Pieces::default(),
         })
+    }
+
+    /// How this machine keeps the ride's clock ([`super::Netplay::pace_kept`]).
+    pub(super) fn pace_kept(&mut self, backlog: bool, forgot: u32) {
+        self.forgot = forgot;
+        self.late = if forgot > 0 { LATE } else { self.late.max(backlog as u32) };
     }
 
     /// A peer's ggrs datagram (`round`: the session it was sent in).
@@ -297,6 +312,9 @@ pub(super) fn handle<S: Clone + 'static, G: Game<State = S>>(np: &mut Netplay<S>
 pub(super) fn gate<S: Clone + 'static, G: Game<State = S>>(np: &mut Netplay<S>, game: &mut G, local: &[Report]) {
     // B197: every call is a tick of real time; one that did not run (a stall, time sync) is run
     // later, a second tick in a call, so the ride keeps 30 ticks a second whatever the others do.
+    // B169: so is the time a machine too slow for its ticks forgot, or it would stay that far behind
+    // the others for the rest of the ride. But only once it keeps up again: while it is late, a second
+    // tick in a call would only hold its picture back.
     let want = {
         let rb = &mut np.rb;
         rb.since += 1;
@@ -307,8 +325,10 @@ pub(super) fn gate<S: Clone + 'static, G: Game<State = S>>(np: &mut Netplay<S>, 
                 (rb.shift, rb.since) = (s, 0);
             }
         }
-        rb.owed = (rb.owed + 1).min(OWE.max(rb.shift + 1));
-        (rb.owed - rb.shift).clamp(0, 2)
+        rb.owed = (rb.owed + 1 + std::mem::take(&mut rb.forgot).min(OWE as u32) as i32).min(OWE.max(rb.shift + 1));
+        let most = if rb.late > 0 { 1 } else { 2 };
+        rb.late = rb.late.saturating_sub(1);
+        (rb.owed - rb.shift).clamp(0, most)
     };
     if want == 0 {
         np.rb.skipped += 1;

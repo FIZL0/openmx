@@ -4246,9 +4246,11 @@ async fn ride(mut args: Args, shell: Option<&mut Shell>) -> Result<Leave, String
         let lands = flight.as_ref().is_some_and(|f: &Ticking<_>| {
             !f.ahead || pacer.next_due(moment) || args.seconds.is_some_and(|limit| clock.elapsed().as_secs_f32() >= limit)
         });
-        if lands || (flight.is_none() && (clock.is_steady() || online.is_some() || catch_up.room()) && pacer.owed(moment)) {
+        if lands || (flight.is_none() && (clock.is_steady() || catch_up.room()) && pacer.owed(moment)) {
         let tick_at = Instant::now();
         let landing = flight.take();
+        // Asked offline too, so a ride opened online midway starts with none (B169).
+        let forgot = pacer.forgotten();
         // Whether a player joined or left the ride this tick (P76), which keeps the tick off the sim
         // thread: its second half lays out the views' riders and cameras for the new count, and a
         // picture drawn beside it would draw the new views from the old tick's (P271).
@@ -5493,6 +5495,8 @@ async fn ride(mut args: Args, shell: Option<&mut Shell>) -> Result<Leave, String
                     pad
                 })
                 .collect();
+            // A PC too slow for its ticks says so, and the session paces them by it (B169).
+            on.pace_kept(pacer.backlog(moment), forgot);
             let ended = on.frame_seats(&pads, &mut world.place, rigs[0].body.as_ref());
             // The host tells the lobby the flier packs its seats fly now (P318), which a joiner must hold.
             on.say_in_use();
