@@ -223,6 +223,14 @@ pub struct Layer {
     sprites: sprite::Sprites,
 }
 
+/// Whether an adapter draws on the processor (B167): what a PC with no working graphics driver is
+/// given, Windows' Basic Render Driver or Mesa's llvmpipe, at a few pictures a second. By its type, or
+/// its name where the driver gives another type.
+pub fn draws_on_cpu(kind: wgpu::DeviceType, name: &str) -> bool {
+    let name = name.to_lowercase();
+    kind == wgpu::DeviceType::Cpu || ["swiftshader", "llvmpipe", "basic render", "software"].iter().any(|s| name.contains(s))
+}
+
 /// The renderer: a device, what is on it, and how to draw it.
 pub struct Renderer {
     pub device: wgpu::Device,
@@ -230,6 +238,8 @@ pub struct Renderer {
     pub format: wgpu::TextureFormat,
     /// The adapter's name and backend, for a line at start-up.
     pub adapter: String,
+    /// Whether that adapter is the processor ([`draws_on_cpu`]), not a graphics card.
+    pub on_cpu: bool,
     mesh_module: wgpu::ShaderModule,
     view_layout: wgpu::BindGroupLayout,
     material_layout: wgpu::BindGroupLayout,
@@ -669,6 +679,7 @@ impl Renderer {
             queue,
             format,
             adapter: adapter_name,
+            on_cpu: draws_on_cpu(info.device_type, &info.name),
             mesh_module,
             view_layout,
             material_layout,

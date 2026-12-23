@@ -67,7 +67,8 @@ pub fn after_load(engine: &mut Engine) {
 /// The most wall time the ride catches up in one go. Behind by more than this, the rest is
 /// forgotten and the world goes on from where it was rather than running a burst of ticks to make
 /// up a stall it would then have to make up again (a window dragged, the machine asleep). Half a
-/// second keeps the ride in real time down to 2 fps drawn. The original's own rule for a long frame
+/// second keeps the ride in real time down to 2 fps drawn. How many of them run before one picture is
+/// [`CatchUp`]'s. The original's own rule for a long frame
 /// is harsher (`DeltaTime::LONG_FRAME`: past 0.1 s the time is simply lost), but that is a rule about
 /// the PS2's own frame, which here never comes late: only the picture does.
 pub const CATCH_UP: Duration = Duration::from_millis(500);
@@ -231,6 +232,40 @@ impl Pacer {
         }
         let due = self.due(next);
         self.until.is_some_and(|until| due >= until) || now.saturating_duration_since(self.start) >= due
+    }
+}
+
+/// How long the loop may run owed ticks before it draws (B167). It used to run every tick owed first,
+/// so once a tick cost more than the time it stands for, each picture waited for [`CATCH_UP`]'s
+/// fifteen of them and left as many owed again: a race on a slow PC locked near 2 fps, where a tick
+/// and a picture in turn would have been ten times that. Now the ticks before a picture stop once they
+/// have taken a tick's time, or as long as the last picture took to draw if that is longer, and what is
+/// still owed waits for the next. A PC that can keep up still does (ticks of up to half their time
+/// never lose any, however slow the picture); one that cannot rides a slower game, still drawn. The
+/// ride leaves it out on the steady clock, whose ride is the same on any machine, and online, where the
+/// session counts the ticks against its peers'.
+#[derive(Default)]
+pub struct CatchUp {
+    /// What the ticks since the last picture took; `None` before the first, which always runs.
+    spent: Option<Duration>,
+    /// What the last picture took to draw, its pause to the frame's floor left out.
+    picture: Duration,
+}
+
+impl CatchUp {
+    /// Whether another owed tick runs before the picture.
+    pub fn room(&self) -> bool {
+        self.spent.is_none_or(|spent| spent < TICK.max(self.picture))
+    }
+
+    /// A tick has run, in `took`.
+    pub fn ran(&mut self, took: Duration) {
+        self.spent = Some(self.spent.unwrap_or_default() + took);
+    }
+
+    /// A picture has been drawn, in `took`.
+    pub fn drew(&mut self, took: Duration) {
+        (self.spent, self.picture) = (None, took);
     }
 }
 
@@ -583,6 +618,62 @@ mod tests {
 
     /// Every ring the original measured is thirty frames of this clock: the 34s fall exactly where
     /// a 19,219.2-count frame read in whole milliseconds puts them, 1001 ms every thirty frames.
+    /// The ride's loop over `secs` on a machine whose ticks take `tick` and pictures `draw`: the
+    /// pictures a second it draws, those at its slowest picture, and the game's speed against the
+    /// wall's.
+    fn rides(bound: bool, tick: Duration, draw: Duration, secs: u64) -> (f64, f64, f64) {
+        let start = Instant::now();
+        let mut pacer = Pacer::new(TICK, start);
+        let mut catch_up = CatchUp::default();
+        let (mut now, mut pictures, mut longest) = (start, 0, Duration::ZERO);
+        while now - start < Duration::from_secs(secs) {
+            let moment = now;
+            while (!bound || catch_up.room()) && pacer.owed(moment) {
+                now += tick;
+                catch_up.ran(tick);
+                pacer.ran();
+            }
+            // The least a picture takes, on a 60 Hz screen.
+            now = (now + draw).max(moment + Duration::from_millis(16));
+            catch_up.drew(draw);
+            pictures += 1;
+            longest = longest.max(now - moment);
+        }
+        let took = (now - start).as_secs_f64();
+        (f64::from(pictures) / took, 1.0 / longest.as_secs_f64(), pacer.ticks() as f64 * TICK.as_secs_f64() / took)
+    }
+
+    /// B167: ticks that cost more than their time locked the loop near 2 fps, each picture behind up
+    /// to half a second of them.
+    #[test]
+    fn ticks_too_slow_for_their_time_still_let_the_picture_through() {
+        let ms = Duration::from_millis;
+        for (tick, after) in [(ms(36), 20.0), (ms(40), 19.0), (ms(60), 14.0), (ms(100), 9.0)] {
+            let (average, locked, before) = rides(false, tick, ms(8), 60);
+            let (fps, slowest, speed) = rides(true, tick, ms(8), 60);
+            println!("ticks of {tick:?}: every one owed first {average:.1} fps, {locked:.1} at the slowest, {before:.2} of the speed; bound {fps:.1} fps, {slowest:.1} at the slowest, {speed:.2} of the speed");
+            assert!(locked < 2.5, "ticks of {tick:?}, every one owed run first: {locked:.1} fps at the slowest");
+            assert!(slowest > after, "ticks of {tick:?}: {slowest:.1} fps at the slowest");
+            // The game slows with the machine, and no further than a picture a tick costs it.
+            assert!(speed > 0.8 * TICK.as_secs_f64() / tick.as_secs_f64(), "ticks of {tick:?}: {speed:.2} of the speed");
+        }
+    }
+
+    /// And a machine whose ticks take up to half their time runs the game at the speed it did before the
+    /// bound, however slow its pictures: at full speed, until a picture alone nears [`CATCH_UP`].
+    #[test]
+    fn a_slow_picture_slows_no_game_the_ticks_can_keep_up() {
+        let ms = Duration::from_millis;
+        for draw in [5, 16, 30, 60, 120, 300] {
+            for tick in [1, 5, 10, 16] {
+                let (_, _, speed) = rides(true, ms(tick), ms(draw), 60);
+                let (_, _, before) = rides(false, ms(tick), ms(draw), 60);
+                let what = format!("ticks of {tick} ms, pictures of {draw} ms: {speed:.2} of the speed, {before:.2} before");
+                assert!(speed > before - 0.02 && (speed > 0.98 || draw == 300), "{what}");
+            }
+        }
+    }
+
     #[test]
     fn the_ps2_clock_is_the_originals() {
         let ours = deltas(ps2_clock);

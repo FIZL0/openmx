@@ -781,6 +781,7 @@ enum Corner {
     BottomLeft,
     BottomRight,
     Bottom,
+    Top,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -813,6 +814,7 @@ impl Pen<'_> {
             Corner::BottomLeft => [vx + x * s, vy + h - (lh - y) * s],
             Corner::BottomRight => [vx + w - (lw - x) * s, vy + h - (lh - y) * s],
             Corner::Bottom => [vx + w / 2.0 + (x - lw / 2.0) * s, vy + h - (lh - y) * s],
+            Corner::Top => [vx + w / 2.0 + (x - lw / 2.0) * s, vy + y * s],
         }
     }
 
@@ -2105,6 +2107,46 @@ pub fn fps_draw(frame: &mut Frame, scale: f32, text: &str) -> Line {
     let line = fps_sprites(&mut out, 0, view, scale, text);
     ink::raster(frame, &out, &images());
     line
+}
+
+/// What the slow drawing notice says (B167): what is wrong, then what to do about it.
+pub const SLOW_DRAWING: [&str; 2] = ["Running without your graphics card", "The game will be slow. Update your graphics driver, then restart."];
+/// How long the slow drawing notice stays from the ride's first picture, and the fade at its end.
+const NOTICE: f32 = 12.0;
+const NOTICE_FADE: f32 = 0.5;
+/// The slow drawing notice's middle and top.
+const NOTICE_AT: (f32, f32) = (320.0, 84.0);
+
+/// The slow drawing notice ([`SLOW_DRAWING`]) high in the middle of frame `view`, `shown` seconds
+/// since it came up, as sprites into `out`, as [`fps_sprites`] draws: once over the whole frame, after
+/// every view's HUD. Its lines, or none once it is over.
+pub fn notice_sprites(out: &mut Vec<Sprite>, base: usize, view: [f32; 4], scale: f32, shown: f32) -> Vec<Line> {
+    if shown >= NOTICE {
+        return Vec::new();
+    }
+    let s = scale_of(view[2], view[3], scale);
+    let alpha = ((NOTICE - shown) / NOTICE_FADE).clamp(0.0, 1.0);
+    let mut pen = Pen { out, view, s, base, corner: Corner::Top, alpha };
+    let sizes = [1.1 * EM, 0.85 * EM];
+    let widths = [0, 1].map(|i| Pen::measure(Face::Words, Weight::Heavy, SLOW_DRAWING[i], sizes[i]));
+    let (w, h) = (widths[0].max(widths[1]) + 2.0 * EM, 3.3 * EM);
+    let (middle, top) = NOTICE_AT;
+    pen.round([middle - w / 2.0, top, w, h], 0.6 * EM, shade(190), shade(190));
+    let mut lines = Vec::new();
+    for (i, (base_y, colour)) in [(1.45 * EM, ORANGE), (2.7 * EM, WHITE)].into_iter().enumerate() {
+        let rect = pen.text(Face::Words, Weight::Heavy, SLOW_DRAWING[i], (middle - widths[i] / 2.0, top + base_y), sizes[i], 0.0, colour);
+        lines.push(Line { text: SLOW_DRAWING[i].to_string(), rect, colour });
+    }
+    lines
+}
+
+/// [`notice_sprites`] drawn into `frame`, the whole window's picture, on the CPU.
+pub fn notice_draw(frame: &mut Frame, scale: f32, shown: f32) -> Vec<Line> {
+    let mut out = Vec::new();
+    let view = [0.0, 0.0, frame.width as f32, frame.height as f32];
+    let lines = notice_sprites(&mut out, 0, view, scale, shown);
+    ink::raster(frame, &out, &images());
+    lines
 }
 
 struct PanelOut {
