@@ -2287,6 +2287,16 @@ async fn ride(mut args: Args, shell: Option<&mut Shell>) -> Result<Leave, String
             (&mut own.0, &mut own.1, None)
         }
     };
+    // Whether the processor draws this window (B167). A ride with no front end, whose settings would
+    // say so, and no graphics flag then starts on the cheapest look (B171).
+    let slow_drawing = window.as_ref().is_some_and(|w| w.on_cpu());
+    if slow_drawing && front.is_none() && !args.video_asked {
+        let l = menu::video::cheapest(menu::video::Preset::High.look());
+        (args.graphics, args.filtering, args.detail) = (Some(l.draw), Some(l.filtering), Some(l.detail));
+        (args.shadows, args.shadow_quality) = (Some(l.shadows), Some(l.shadow_quality));
+        args.render_scale = l.scale.fraction();
+        println!("video: no graphics card, starting at {}", menu::video::name(l));
+    }
 
     // ---- the sound (P42) ----------------------------------------------------------------------
     // The front end's speakers, which play on after the ride; without one, this ride's own, set as
@@ -3128,6 +3138,10 @@ async fn ride(mut args: Args, shell: Option<&mut Shell>) -> Result<Leave, String
     // The render scale (V30): as asked, or picked from the frames' time against the display's refresh.
     let refresh = window.as_mut().and_then(|w| w.gpu()).and_then(|w| w.refresh).unwrap_or(60.0);
     let mut auto_scale = game_render::gpu::AutoScale::new(Duration::from_secs_f32(0.8 / refresh));
+    if slow_drawing {
+        // Not 30 frames at full size first, half a minute of a slow ride (B171).
+        auto_scale.start_low();
+    }
     // When the last window draw began and how long it waited on the surface: the frame since, less
     // that, is its CPU part, for where the GPU cannot time itself (V122).
     let mut scale_frame_at: Option<(Instant, Duration)> = None;
@@ -3144,10 +3158,14 @@ async fn ride(mut args: Args, shell: Option<&mut Shell>) -> Result<Leave, String
     let tuning = offscreen.is_none() && window.is_some() && !args.video_asked;
     // B141: the Auto preset's first pick on this device, whose scale the ladder may climb back to
     // over a stepped-down scale an earlier ride saved.
-    let auto_first = menu::video::pick(&menu::video::Device::here());
+    // Where the processor draws, the look it starts on (B171).
+    let auto_first = match slow_drawing {
+        true => menu::video::cheapest(menu::video::Preset::High.look()),
+        false => menu::video::pick(&menu::video::Device::here()),
+    };
     let mut tune_at: Option<Instant> = None;
     if let Some(r) = renderer_of(&mut offscreen, window) {
-        r.render_scale = render_scale.unwrap_or(1.0);
+        r.render_scale = render_scale.unwrap_or(auto_scale.scale);
         // The original's display: the frame shown twice at half weight, one PS2 pixel apart (B93b).
         r.display_blend = true;
         // The original's 16-bit frame, dithered (F114): the Settings' 16-Bit Colour, off by default.
@@ -4043,10 +4061,7 @@ async fn ride(mut args: Args, shell: Option<&mut Shell>) -> Result<Leave, String
     // Whether the ride says how to join it (P171): a seat free and a controller idle.
     let mut join_cue = false;
 
-    // The slow drawing notice (B167): whether the processor draws this window, and since when it says so.
-    // On a computer alone, whose driver its owner can update: a phone's or a browser's is not theirs to.
-    let on_a_computer = cfg!(not(any(target_arch = "wasm32", target_os = "ios", target_os = "android")));
-    let slow_drawing = on_a_computer && window.as_ref().is_some_and(|w| w.on_cpu());
+    // The slow drawing notice (B167): since when it says that the processor draws this window.
     let mut slow_notice = ride_hud::NoticeClock::default();
 
     let mut shot = args.shot.clone();

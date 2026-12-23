@@ -227,6 +227,10 @@ pub fn set_row(s: &mut Settings, i: usize) {
         None => {
             s.video_auto = true;
             pick(&Device::here()).apply(s);
+            // Where the processor draws, its cheapest again (B171).
+            if s.card_look.take().is_some() {
+                without_card(s);
+            }
         }
     }
 }
@@ -420,6 +424,48 @@ pub fn cheaper(l: Look) -> Option<Look> {
         c.limit = FrameLimit::Fps(60);
     }
     Some(c)
+}
+
+// ---------------------------------------------------------------- no graphics card
+
+/// `l` at the bottom of [`cheaper`]'s ladder: what a ride starts on where the processor draws (B171),
+/// Windows' Basic Render Driver or Mesa's llvmpipe, which are too slow for [`Tune`] to time and step
+/// down (it takes a frame over 0.25 s for a pause). Still the ladder's floor: Far fog and the
+/// original's shadow, or a look already below them as it is. The frame limit stays.
+pub fn cheapest(l: Look) -> Look {
+    let mut c = l;
+    while let Some(next) = cheaper(c) {
+        c = next;
+    }
+    Look { limit: l.limit, ..c }
+}
+
+/// The Auto preset where the processor draws (B171): the rows of `s` at their [`cheapest`], the ones
+/// they had kept in [`Settings::card_look`] for the file. Rows picked by hand are left.
+pub fn without_card(s: &mut Settings) {
+    if s.video_auto && s.card_look.is_none() {
+        let own = Look::of(s);
+        s.card_look = Some(own);
+        cheapest(own).apply(s);
+    }
+}
+
+/// The rows the settings file gets: `s`'s, or under Auto where the processor draws, the ones its
+/// graphics card had ([`without_card`]), so the ride looks as before once the driver works again. A
+/// row changed since is written as it is.
+pub fn saved(s: &Settings) -> Look {
+    let now = Look::of(s);
+    let Some(card) = s.card_look.filter(|_| s.video_auto) else { return now };
+    let cheap = cheapest(card);
+    Look {
+        draw: if now.draw == cheap.draw { card.draw } else { now.draw },
+        filtering: if now.filtering == cheap.filtering { card.filtering } else { now.filtering },
+        shadows: if now.shadows == cheap.shadows { card.shadows } else { now.shadows },
+        shadow_quality: if now.shadow_quality == cheap.shadow_quality { card.shadow_quality } else { now.shadow_quality },
+        detail: if now.detail == cheap.detail { card.detail } else { now.detail },
+        scale: if now.scale == cheap.scale { card.scale } else { now.scale },
+        limit: now.limit,
+    }
 }
 
 // ---------------------------------------------------------------- timing a ride

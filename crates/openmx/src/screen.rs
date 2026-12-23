@@ -248,8 +248,9 @@ impl Screen {
 
     /// Whether the processor draws a picture the GPU was asked for (B167): no GPU to be had, or only
     /// an adapter that is no graphics card. The ride tells the player, whose game is slow for it.
+    /// On a computer alone, whose driver its owner can update: a phone's or a browser's is not theirs to.
     pub fn on_cpu(&self) -> bool {
-        self.fell_back || matches!(&self.inner, Inner::Gpu(w) if w.renderer.on_cpu)
+        cfg!(not(any(target_arch = "wasm32", target_os = "ios", target_os = "android"))) && (self.fell_back || matches!(&self.inner, Inner::Gpu(w) if w.renderer.on_cpu))
     }
 
     /// The GPU window, where the GPU draws.

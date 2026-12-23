@@ -370,6 +370,9 @@ async fn front_end(args: Args) -> Result<(), String> {
     front.menu.lobby.pick.model = args.bike.clone();
     front.menu.lobby.lan = front.network.online().relay == openmx_net::Relay::Off;
     let window = Screen::open(args.renderer, &args.display, args.size, args.scale, "openmx")?;
+    if window.on_cpu() {
+        menu::video::without_card(&mut front.menu.settings);
+    }
     let seats = open_seats(&args, pad.as_deref(), front.wiring());
     // The Controls screen lists the keyboard under each layout (P54), as the bindings file has it.
     // And the original's on each of its controller presets (P79), in `menu::keyboard_at`'s order.

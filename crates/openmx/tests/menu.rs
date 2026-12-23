@@ -678,6 +678,7 @@ fn the_settings_file_reads_back_as_it_was_written() {
         shadow_quality: game_render::shadow::ShadowQuality::Low,
         // Rows set by hand and coarser models (P223).
         video_auto: false,
+        card_look: None,
         detail: menu::video::Detail::Reduced,
         // The mod store's rules agreed to once (P199).
         store_rules: true,
@@ -9895,6 +9896,47 @@ fn the_preset_row_sets_the_graphics_rows() {
     assert!(m.settings.video_auto);
     assert_eq!(row(&m).value, "Auto");
     assert_eq!(Look::of(&m.settings), menu::video::pick(&menu::video::Device::here()));
+}
+
+/// B171: where the processor draws, Auto starts a ride on the cheapest rows at once, the settings
+/// file keeps the graphics card's rows, and a preset or a row picked by hand is left as it is.
+#[test]
+fn auto_is_at_its_cheapest_without_a_graphics_card() {
+    use menu::video::{self, Look, Preset};
+    use game_render::shadow::ShadowQuality;
+    use game_render::world::Graphics;
+    use menu::{Filtering, RenderScale};
+    let fresh_settings = Settings::default();
+    let mut s = fresh_settings.clone();
+    video::without_card(&mut s);
+    let cheap = Look::of(&s);
+    assert_eq!((cheap.draw, cheap.filtering, cheap.scale), (Graphics::Far, Filtering::Off, RenderScale::Forty));
+    assert_eq!((cheap.shadow_quality, cheap.detail), (ShadowQuality::Original, video::Detail::Reduced));
+    assert_eq!(video::cheaper(cheap), None, "nothing cheaper on the ladder");
+    assert_eq!(cheap.limit, fresh_settings.frame_limit);
+    assert!(s.video_auto);
+    // The file is as before, so the look is back with the graphics card.
+    assert_eq!(s.text(), fresh_settings.text());
+    // Once more changes nothing.
+    video::without_card(&mut s);
+    assert_eq!((Look::of(&s), s.text()), (cheap, fresh_settings.text()));
+    // Picked by hand, it stays: High, as the player asked.
+    let mut high = fresh_settings.clone();
+    video::set_row(&mut high, 1);
+    let was = high.clone();
+    video::without_card(&mut high);
+    assert_eq!(high, was);
+    // A preset in the menu, then Auto again: the cheapest again.
+    video::set_row(&mut s, 1);
+    assert_eq!(Look::of(&s), Preset::High.look());
+    assert_eq!(Look::of(&Settings::parse(&s.text())), Preset::High.look());
+    video::set_row(&mut s, 0);
+    assert_eq!(Look::of(&s), cheap);
+    // The Original switch on, still under Auto: the file keeps the original's rows.
+    let mut m = Menu::new(s, Controls::default());
+    m.set_original(true);
+    let back = Settings::parse(&m.settings.text());
+    assert_eq!((back.graphics, back.filtering, back.shadow_quality), (Graphics::Original, Filtering::Off, ShadowQuality::Original));
 }
 
 /// P268: High keeps a far fog. A settings.txt that chose High before it (its whole-map rows,
