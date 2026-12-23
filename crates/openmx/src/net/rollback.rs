@@ -158,7 +158,8 @@ impl<S: Clone + 'static> Rollback<S> {
         })
     }
 
-    /// How this machine keeps the ride's clock ([`super::Netplay::pace_kept`]).
+    /// How this machine keeps the ride's clock ([`super::Netplay::pace_kept`]). Ticks forgotten in a call
+    /// that never reached the gate (a peer still loading, a restart) are dropped: the ride stood still then.
     pub(super) fn pace_kept(&mut self, backlog: bool, forgot: u32) {
         self.forgot = forgot;
         self.late = if forgot > 0 { LATE } else { self.late.max(backlog as u32) };
