@@ -126,6 +126,8 @@ pub struct Stages {
     /// (F125, [`Stages::slow_ride`]).
     rate: [Duration; STAGES.len()],
     rate_frames: u32,
+    /// The slow seconds in a row so far.
+    slow_for: u32,
 }
 
 /// The slowest frame's work — every stage but [`Stage::Pace`] and [`Stage::Away`] — and what it spent it on, and how many
@@ -178,6 +180,8 @@ pub const OVER: Duration = Duration::from_micros(16_667);
 
 /// The pictures a second under which a ride is slow (F125).
 pub const SLOW_FPS: f64 = 20.0;
+/// A ride that stays slow is said again every this many slow seconds.
+const SLOW_AGAIN: u32 = 10;
 
 impl Default for Stages {
     fn default() -> Self {
@@ -199,6 +203,7 @@ impl Stages {
             slow: None,
             rate: [Duration::ZERO; STAGES.len()],
             rate_frames: 0,
+            slow_for: 0,
         }
     }
 
@@ -245,7 +250,7 @@ impl Stages {
     /// Asked every frame, once a second of them: if their work alone held the ride under
     /// [`SLOW_FPS`], a line with the rate and the stages that took a millisecond a frame or more, the
     /// dearest first (F125). The waits that are no work (a frame limit, an app put away) make no
-    /// ride slow.
+    /// ride slow. Said as the rate falls, then every [`SLOW_AGAIN`]th second it stays there.
     pub fn slow_ride(&mut self) -> Option<String> {
         let all: Duration = self.rate.iter().sum();
         if all < Duration::from_secs(1) {
@@ -254,6 +259,11 @@ impl Stages {
         let spent = std::mem::replace(&mut self.rate, [Duration::ZERO; STAGES.len()]);
         let frames = f64::from(std::mem::take(&mut self.rate_frames).max(1));
         if frames / Worst::work(&spent).as_secs_f64() >= SLOW_FPS {
+            self.slow_for = 0;
+            return None;
+        }
+        self.slow_for += 1;
+        if self.slow_for % SLOW_AGAIN != 1 {
             return None;
         }
         let mut dear: Vec<(Stage, f64)> = STAGES.iter().zip(spent).map(|(s, d)| (*s, d.as_secs_f64() * 1000.0 / frames)).filter(|(_, ms)| *ms >= 1.0).collect();
@@ -427,8 +437,10 @@ mod tests {
         assert_eq!(ride(&mut s, 2, &[(Stage::Scene, 20), (Stage::Sim, 480)]), ["slow ride: 2.0 fps, ms a frame: sim 480.0, scene 20.0"]);
         assert!(ride(&mut s, 50, &[(Stage::Sim, 12), (Stage::Wait, 8)]).is_empty(), "50 fps");
         assert!(ride(&mut s, 10, &[(Stage::Sim, 10), (Stage::Pace, 90)]).is_empty(), "a 10 fps limit");
-        // And each slow second after is its own.
-        assert_eq!(ride(&mut s, 20, &[(Stage::Wait, 100)]).len(), 2);
+        // A ride that stays slow is said as it falls and every tenth second after, and a new fall at once.
+        assert_eq!(ride(&mut s, 10 * 21, &[(Stage::Wait, 100)]).len(), 3);
+        assert!(ride(&mut s, 50, &[(Stage::Sim, 20)]).is_empty());
+        assert_eq!(ride(&mut s, 10, &[(Stage::Wait, 100)]).len(), 1);
     }
 
     /// K79: the mark is the count the text showed plus the text's own length, even where a counter

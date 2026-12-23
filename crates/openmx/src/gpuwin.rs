@@ -226,6 +226,10 @@ impl GpuWindow {
             ..Default::default()
         }))
         .map_err(|e| format!("no GPU adapter for the window: {e}"))?;
+        // F125: what a player's log is read for: a CPU adapter, the wrong one of two, an old driver;
+        // before the renderer is made, which may fail on it
+        let info = adapter.get_info();
+        println!("gpu adapter: {}, {:?}, {:?}, driver {} {}", info.name, info.device_type, info.backend, info.driver, info.driver_info);
         let caps = surface.get_capabilities(&adapter);
         // A plain eight-bit format, as the frame's bytes are plain: the shaders write the rasteriser's
         // colours. A float surface is linear, and would wash them out.
@@ -251,9 +255,6 @@ impl GpuWindow {
         };
         surface.configure(&renderer.device, &config);
         println!("gpu: {} into a {format:?} surface, {present_mode:?}", renderer.adapter);
-        // F125: what a player's log is read for: a CPU adapter, the wrong one of two, an old driver
-        let info = adapter.get_info();
-        println!("gpu adapter: {}, {:?}, {:?}, driver {} {}", info.name, info.device_type, info.backend, info.driver, info.driver_info);
         let (width, height) = (state.size.0 as usize, state.size.1 as usize);
         Ok(GpuWindow {
             events,
