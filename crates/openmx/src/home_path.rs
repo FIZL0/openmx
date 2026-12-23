@@ -44,7 +44,7 @@ fn folders_in(env: impl Fn(&str) -> Option<String>) -> Vec<(String, &'static str
 }
 
 /// `text` with each of `folders` written short, where it stands as a whole folder: not `/home/pat` in `/home/patricia`
-/// or in `/mnt/home/pat`. `windows`: letters match in either case, and `\` as `/` or as a quoted `\\`.
+/// or in `/mnt/home/pat`. `/home/pat.old` is shortened all the same, to `~.old`: it says the name too. `windows`: letters match in either case, and `\` as `/` or as a quoted `\\`.
 fn shorten(text: &str, folders: &[(String, &str)], windows: bool) -> String {
     let part = |c: char| c.is_alphanumeric() || c == '_' || c == '-';
     let mut out = String::with_capacity(text.len());
@@ -101,6 +101,7 @@ mod tests {
             ("no mods in \"/home/pat\": /home/pat: gone", "no mods in \"~\": ~: gone"),
             ("file:///home/pat/é.iso", "file://~/é.iso"),
             ("/home/patricia/a /home/pat-2/a /mnt/home/pat/a", "/home/patricia/a /home/pat-2/a /mnt/home/pat/a"),
+            ("copied to /home/pat.old/a, from /home/pat.", "copied to ~.old/a, from ~."),
             ("125sx, 60 fps", "125sx, 60 fps"),
         ] {
             assert_eq!(shorten(text, &home, false), want);
