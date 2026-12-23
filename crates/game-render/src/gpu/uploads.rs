@@ -1,9 +1,9 @@
 //! The buffers written again each frame, sent the way the adapter takes them fastest (B171a).
 //!
-//! Windows' Basic Render Driver, what a PC with no working graphics driver draws with, reads a
-//! buffer copy's source out of uncached memory a few bytes at a time: about 7 MB a second, so the
+//! On Windows' Basic Render Driver, what a PC with no working graphics driver draws with, copying upload
+//! memory into a buffer was measured at about 7 MB a second (as if read uncached, a few bytes at a time), so the
 //! ground's indices alone cost a riding frame a quarter of a second, on one thread, outside the times
-//! [`super::timer`] reads. A texture's texels it reads whole, 16 bytes at a time. So there the bytes go
+//! [`super::timer`] reads. A copy to a texture of 16-byte texels is far faster. So there the bytes go
 //! into a texture of the widest texel and are copied from that into the buffer, about sixteen times as
 //! fast. Every other adapter is sent them by [`wgpu::Queue::write_buffer`], as ever.
 

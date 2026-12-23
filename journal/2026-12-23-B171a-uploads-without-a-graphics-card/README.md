@@ -55,12 +55,16 @@ Same job, same window, side by side:
 - B171's build: 1.6 to 3.2 fps.
 - With the fix: 3.4 to 4.2 fps, 253 ms a frame.
 - With no graphics flags (the game's own Auto), 45 s: 3.5 to 4.7 fps.
+- First full second: 3.9 to 4.2 fps with the fix, 2.7 with B171's build.
+- Split screen, side by side: 1.8 to 3.0 fps before, 4.1 to 4.9 after. Picture looked at.
+- From the menu (Race, National, Seneca Butte, 3 laps, 4 riders): 4 fps in four pictures, read off the screen. The rider stood at the gate. The menus, a free ride and the pause menu draw right.
 - Riding no longer slows it.
 - Picture checked in the VM: ground, trees, models and HUD all there.
 
 ## Tried and not used
 
-- Finer Windows timer, VSync off, no sun maps, no ground meshes, simpler stretch shaders: no gain.
+- VSync off, no sun maps, no ground meshes, simpler stretch shaders: no gain.
+- A finer Windows timer (1 ms): no gain in the small wgpu program. Not tried in a ride.
 - Mappable staging memory: same slow speed.
 - A mapped index buffer with no copy: would skip the copy. It needs an extra device feature, and drawing would then likely read the slow memory every frame. Not measured.
 
@@ -76,10 +80,13 @@ Same job, same window, side by side:
 
 ## Spec review
 
-- PENDING
+- Nothing missing in the code.
+- Fixed: the module's comment stated the likely reason as fact.
+- Fixed: added the first second's fps, and a race started from the menu.
+- Fixed: B171's journal gave two first-second figures with no word on why.
+- The upload path is not in the task's words. Kept: it is the fix the measurement led to.
 
 ## Not verified
 
 - A real PC with no graphics driver (only the VM).
-- Split screen and the front end's menus on this driver (not measured).
-- The race was started with `--track`, not from the menu.
+- The fps of the menu-started race while riding (only at the gate). The menus' own fps was not measured.
