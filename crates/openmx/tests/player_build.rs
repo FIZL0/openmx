@@ -125,3 +125,39 @@ fn the_gates_build_is_exact() {
     let native = gate.lines().filter(|l| !l.trim_start().starts_with('#') && l.contains("native")).collect::<Vec<_>>();
     assert_eq!(native, ["features = \"ps2-float/native\"", "target_dir = \"target/native\"", "filter = \"native_tolerance\""], "gate.toml builds native beyond F18's variant");
 }
+
+/// B174: a build names its source files (a panic prints them), and those of the dependencies sit in the builder's home
+/// folder: v0.33.0's openmx.exe had that user name 3,216 times. Every player build hands rustc tools/remap-paths.sh's flags.
+#[test]
+fn the_player_builds_leave_out_the_builders_home_folder() {
+    let flags = |home: &str| {
+        let out = Command::new(repo().join("tools/remap-paths.sh")).env("HOME", home).output().expect("tools/remap-paths.sh must be runnable");
+        assert!(out.status.success(), "tools/remap-paths.sh: {}", String::from_utf8_lossy(&out.stderr));
+        String::from_utf8_lossy(&out.stdout).trim().to_string()
+    };
+    let checkout = repo().canonicalize().unwrap();
+    let checkout = format!("--remap-path-prefix={}=openmx", checkout.display());
+    // the checkout last: rustc takes the last one that fits, and the checkout is mostly inside the home folder
+    assert_eq!(flags("/nowhere/pat"), format!("--remap-path-prefix=/nowhere/pat=~ {checkout}"));
+    // a container's HOME may be /, which every path starts with
+    assert_eq!(flags("/"), checkout);
+
+    // and each build passes them on, in the variable that build sets its rustc flags with (cargo reads only one: RUSTFLAGS hides a target's own)
+    let build = read("tools/build.sh");
+    let (linux, windows) = build.split_once("\nwindows() {").expect("build.sh has windows()");
+    assert!(linux.contains("remap=$(tools/remap-paths.sh)") && linux.contains("RUSTFLAGS=\"$RUSTFLAGS $remap\" /cache/cargo/bin/cargo build"), "the linux build keeps the paths");
+    assert!(windows.contains("RUSTFLAGS=\"-C target-feature=+crt-static $remap\""), "the windows build keeps the paths");
+    for (path, uses) in [
+        ("tools/apk.sh", "RUSTFLAGS=\"${RUSTFLAGS:-} $remap\""),
+        ("tools/web.sh", "RUSTFLAGS=\"${RUSTFLAGS:-} $remap\""),
+        ("tools/macos-build.sh", "-C link-arg=--ld-path=$lld $remap\""),
+        ("tools/ios-build.sh", "-C link-arg=--ld-path=$lld $remap\""),
+        // and on a Mac, where Xcode links it
+        ("tools/ios-build.sh", "RUSTFLAGS=\"${RUSTFLAGS:-} $remap\""),
+    ] {
+        let script = read(path);
+        assert!(script.contains("remap-paths.sh") && script.contains(uses), "{path} keeps the builder's paths");
+    }
+    // the apps go through those two
+    assert!(read("tools/macos-app.sh").contains("tools/macos-build.sh build --release") && read("tools/ios-ipa.sh").contains("tools/ios-build.sh build --release"));
+}

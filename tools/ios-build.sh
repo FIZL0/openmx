@@ -6,9 +6,10 @@
 # Usage: tools/ios-build.sh [cargo args…]   (default: build --release -p openmx --bin openmx)
 set -euo pipefail
 export PATH=$HOME/.cargo/bin:$PATH
+remap=$("$(dirname "$0")/remap-paths.sh")  # B174: the builder's home folder stays out of the app
 # On a Mac (P201) Xcode has the SDK and the linker: cargo needs nothing more than the target
 if [ "$(uname)" = Darwin ]; then
-    export IPHONEOS_DEPLOYMENT_TARGET=15.0 CARGO_TARGET_DIR=${CARGO_TARGET_DIR:-$PWD/target/ios}
+    export IPHONEOS_DEPLOYMENT_TARGET=15.0 CARGO_TARGET_DIR=${CARGO_TARGET_DIR:-$PWD/target/ios} RUSTFLAGS="${RUSTFLAGS:-} $remap"
     [ $# -gt 0 ] || set -- build --release -p openmx --bin openmx
     exec cargo "$1" --target aarch64-apple-ios "${@:2}"
 fi
@@ -23,6 +24,6 @@ export CC_aarch64_apple_ios=clang CXX_aarch64_apple_ios=clang++
 export CFLAGS_aarch64_apple_ios="-target arm64-apple-ios$min -isysroot $sdk"
 export CXXFLAGS_aarch64_apple_ios=$CFLAGS_aarch64_apple_ios
 export CARGO_TARGET_AARCH64_APPLE_IOS_LINKER=clang
-export CARGO_TARGET_AARCH64_APPLE_IOS_RUSTFLAGS="-C link-arg=-target -C link-arg=arm64-apple-ios$min -C link-arg=-isysroot -C link-arg=$sdk -C link-arg=-fuse-ld=lld -C link-arg=--ld-path=$lld"
+export CARGO_TARGET_AARCH64_APPLE_IOS_RUSTFLAGS="-C link-arg=-target -C link-arg=arm64-apple-ios$min -C link-arg=-isysroot -C link-arg=$sdk -C link-arg=-fuse-ld=lld -C link-arg=--ld-path=$lld $remap"
 [ $# -gt 0 ] || set -- build --release -p openmx --bin openmx
 exec cargo "$1" --target aarch64-apple-ios "${@:2}"

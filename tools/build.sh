@@ -86,7 +86,8 @@ linux() {
         $sdk sh -ec '
             [ -x /cache/cargo/bin/cargo ] || curl -sSf https://sh.rustup.rs | sh -s -- -y -q --profile minimal --no-modify-path
             /cache/cargo/bin/rustup update stable >/dev/null 2>&1
-            /cache/cargo/bin/cargo build --locked --release -p openmx --bin openmx $FEATURES'
+            remap=$(tools/remap-paths.sh)  # B174: as the other builds (C files keep /cache, the containers home)
+            RUSTFLAGS="$RUSTFLAGS $remap" /cache/cargo/bin/cargo build --locked --release -p openmx --bin openmx $FEATURES'
     rm -rf dist/linux && mkdir -p dist/linux  # the tarball is the whole folder: nothing stale in it
     strip -o dist/linux/openmx target/steamrt/release/openmx
     extras dist/linux
@@ -105,8 +106,10 @@ windows() {
         echo "windows build needs (once): sudo pacman -S mingw-w64-gcc; rustup target add $t" >&2
         exit 1
     fi
+    local remap
+    remap=$(tools/remap-paths.sh)  # B174: the builder's home folder stays out of the .exe
     # crt-static: no MinGW runtime DLLs to ship beside the .exe
-    CARGO_TARGET_X86_64_PC_WINDOWS_GNU_LINKER=x86_64-w64-mingw32-gcc RUSTFLAGS="-C target-feature=+crt-static" \
+    CARGO_TARGET_X86_64_PC_WINDOWS_GNU_LINKER=x86_64-w64-mingw32-gcc RUSTFLAGS="-C target-feature=+crt-static $remap" \
         cargo build --locked --release -p openmx --bin openmx --target $t $features
     rm -rf dist/windows && mkdir -p dist/windows
     x86_64-w64-mingw32-strip -o dist/windows/openmx.exe target/$t/release/openmx.exe

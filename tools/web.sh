@@ -102,7 +102,10 @@ out=${CARGO_TARGET_DIR:-$repo/target}/web
 # --check's module is the tests' (a release build only for speed): stamped "dev" as their own desktop builds are
 # (crates/openmx/build.rs, P189), so the two meet online and a commit does not rebuild it.
 [ "$check" = 0 ] || export OPENMX_COMMIT=${OPENMX_COMMIT:-dev}
-RUSTC=$RUSTC CARGO_TARGET_DIR=$out "$CARGO" build -q --manifest-path "$repo/Cargo.toml" \
+# B174: the builder's home folder stays out of the page players load; the tests' keeps its paths, and its cache
+remap=
+[ "$check" = 1 ] || remap=$("$repo/tools/remap-paths.sh")
+RUSTFLAGS="${RUSTFLAGS:-} $remap" RUSTC=$RUSTC CARGO_TARGET_DIR=$out "$CARGO" build -q --manifest-path "$repo/Cargo.toml" \
     -p openmx --lib --release --target "$target" $features
 wasm=$out/$target/release/openmx_web.wasm
 [ -f "$wasm" ] || { echo "web.sh: the build left no $wasm" >&2; exit 1; }
