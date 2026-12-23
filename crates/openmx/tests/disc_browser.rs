@@ -165,9 +165,9 @@ fn the_pad_walks_to_the_disc_and_the_shell_starts_from_it() {
             }
         }
     };
-    let home = dir.join("home");
     let browsing = until("browsing", &|l| l.starts_with("disc: none, browsing"), &mut child);
-    assert!(browsing.ends_with(&home.display().to_string()), "{browsing}");
+    // the home folder, as the shell prints it (B168)
+    assert!(browsing.ends_with(" from ~"), "{browsing}");
     // the page's first frames, and the pad read, before the first press
     std::thread::sleep(Duration::from_secs(1));
     // home lights Games (its first folder); Cross opens it, which lights its first image

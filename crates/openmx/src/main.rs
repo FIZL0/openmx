@@ -171,6 +171,10 @@
 // which edition 2024 marks unsafe.
 #![deny(unsafe_code)]
 
+// `println!` and `eprintln!` with the home folder shortened (B168): ahead of the modules, which all print with them.
+#[macro_use]
+pub(crate) mod home_path;
+
 // The shell's modules, crate-visible: the browser's build (P196, `web.rs`) mounts this file as a module of
 // its own and takes them up to its root, where their `crate::` paths look for them.
 macro_rules! modules {
@@ -2760,13 +2764,13 @@ pub(crate) async fn run() -> Result<(), String> {
         if args.where_only {
             let disc = Disc::configured_path()?;
             let dir = menu::store_dir(Some(&disc));
-            println!("disc: {} (from {})", disc.display(), start.from.word());
+            std::println!("disc: {} (from {})", disc.display(), start.from.word());
             match &start.data {
-                Some(data) => println!("data: {}", data.display()),
-                None => println!("data: none, a dev checkout's kit.toml"),
+                Some(data) => std::println!("data: {}", data.display()),
+                None => std::println!("data: none, a dev checkout's kit.toml"),
             }
-            println!("settings: {}", dir.join(menu::SETTINGS_FILE).display());
-            println!("rider: {}", menu::load(&dir).0.name);
+            std::println!("settings: {}", dir.join(menu::SETTINGS_FILE).display());
+            std::println!("rider: {}", menu::load(&dir).0.name);
             return Ok(());
         }
     }
