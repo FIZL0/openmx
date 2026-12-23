@@ -707,7 +707,7 @@ impl Renderer {
             });
         }
         if !sun.flat.is_empty() {
-            self.queue.write_buffer(&sun.instances, 0, bytemuck::cast_slice(&sun.flat));
+            self.uploads.write(&self.queue, &sun.instances, bytemuck::cast_slice(&sun.flat));
         }
     }
 

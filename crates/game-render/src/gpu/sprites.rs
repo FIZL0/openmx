@@ -136,7 +136,7 @@ impl Renderer {
         };
         s.count = sprites.len() as u32;
         if !sprites.is_empty() {
-            self.queue.write_buffer(&s.buffer, 0, bytemuck::cast_slice(sprites));
+            self.uploads.write(&self.queue, &s.buffer, bytemuck::cast_slice(sprites));
         }
     }
 

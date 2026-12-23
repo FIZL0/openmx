@@ -735,7 +735,7 @@ impl Renderer {
             });
         }
         if !self.flat.is_empty() {
-            self.queue.write_buffer(&self.instances, 0, bytemuck::cast_slice(&self.flat));
+            self.uploads.write(&self.queue, &self.instances, bytemuck::cast_slice(&self.flat));
         }
         self.write_overlay(target, frame.overlay);
 
@@ -745,7 +745,7 @@ impl Renderer {
             _pad: 0.0,
         };
         let bled = self.bled_sprites(target, frame.sprites);
-        let sprites = self.sprites.prepare(&self.device, &self.queue, place, target.size, bled.as_deref().unwrap_or(frame.sprites));
+        let sprites = self.sprites.prepare(&self.device, &self.queue, &mut self.uploads, place, target.size, bled.as_deref().unwrap_or(frame.sprites));
         let scale = scale::quantise(self.render_scale);
         let bleed = self.bleed();
         let picture = picture_rect(target, bleed);
@@ -754,6 +754,7 @@ impl Renderer {
         let timed = self.timer.as_mut().and_then(|t| t.begin(drawn_at));
         let mut scope = self.staged.then(|| self.watched("the sun maps"));
         let mut encoder = self.device.create_command_encoder(&Default::default());
+        self.uploads.flush(&self.device, &self.queue, &mut encoder);
         drawn.draws += self.draw_sun_maps(&mut encoder, passes.len(), timed);
         // The roads and ruts under each view, drawn sharp again round any that has moved (V67, V89).
         self.stage(&mut encoder, &mut scope, "the ground meshes");

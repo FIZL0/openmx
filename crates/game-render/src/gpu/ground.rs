@@ -1066,7 +1066,7 @@ impl Renderer {
                     });
                 }
                 if !indices.is_empty() {
-                    self.queue.write_buffer(&part.buffer, 0, bytemuck::cast_slice(indices));
+                    self.uploads.write(&self.queue, &part.buffer, bytemuck::cast_slice(indices));
                 }
                 part.count = indices.len() as u32;
                 part.key = Some(run.to_vec());

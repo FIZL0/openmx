@@ -169,7 +169,7 @@ impl Renderer {
         };
         s.runs = runs;
         if !vertices.is_empty() {
-            self.queue.write_buffer(&s.buffer, 0, bytemuck::cast_slice(&vertices));
+            self.uploads.write(&self.queue, &s.buffer, bytemuck::cast_slice(&vertices));
         }
     }
 

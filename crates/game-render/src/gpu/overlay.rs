@@ -143,9 +143,10 @@ impl Renderer {
             _pad: 0.0,
         };
         let bled = self.bled_sprites(target, sprites);
-        let any = self.sprites.prepare(&self.device, &self.queue, place, target.size, bled.as_deref().unwrap_or(sprites));
+        let any = self.sprites.prepare(&self.device, &self.queue, &mut self.uploads, place, target.size, bled.as_deref().unwrap_or(sprites));
         let depth = self.depth_for(target.size);
         let mut encoder = self.device.create_command_encoder(&Default::default());
+        self.uploads.flush(&self.device, &self.queue, &mut encoder);
         {
             let mut pass = begin_pass(&mut encoder, target.view, &depth, "sprites", None);
             let [x, y, w, h] = picture_rect(target, self.bleed());
@@ -179,11 +180,12 @@ impl Renderer {
             scale: target.scale.max(1) as f32,
             _pad: 0.0,
         };
-        if !layer.sprites.prepare(&self.device, &self.queue, place, target.size, sprites) {
+        if !layer.sprites.prepare(&self.device, &self.queue, &mut self.uploads, place, target.size, sprites) {
             return;
         }
         let depth = self.depth_for(target.size);
         let mut encoder = self.device.create_command_encoder(&Default::default());
+        self.uploads.flush(&self.device, &self.queue, &mut encoder);
         {
             let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                 label: Some("layer"),

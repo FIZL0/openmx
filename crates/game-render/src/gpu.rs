@@ -46,6 +46,7 @@ pub use wgpu;
 
 mod scale;
 mod timer;
+mod uploads;
 pub use timer::Misses as GpuMisses;
 mod parts;
 pub use parts::{CYCLE_FILE as PARTS_CYCLE_FILE, PartCount, PartCounts, PartsCycle, PartsOff};
@@ -326,6 +327,8 @@ pub struct Renderer {
     blit: Option<Blit>,
     sprites: sprite::Sprites,
     upscale: scale::Upscale,
+    /// How the buffers written again each frame are sent ([`uploads`]).
+    uploads: uploads::Uploads,
     /// The fraction of the frame's size the views are drawn at, [`MIN_SCALE`] to 1 (V30).
     pub render_scale: f32,
     /// The GPU's time for each frame's views, where the adapter can say (V122).
@@ -674,12 +677,14 @@ impl Renderer {
         let sprites = sprite::Sprites::new(&device, &queue, format, &clamp_sampler);
         let upscale = scale::Upscale::new(&device, format);
         let timer = timer::Timer::new(&device, &queue);
+        let on_cpu = draws_on_cpu(info.device_type, &info.name);
+        let uploads = uploads::Uploads::new(uploads::Uploads::slow_copies(on_cpu, info.backend));
         Ok(Renderer {
             device,
             queue,
             format,
             adapter: adapter_name,
-            on_cpu: draws_on_cpu(info.device_type, &info.name),
+            on_cpu,
             mesh_module,
             view_layout,
             material_layout,
@@ -740,6 +745,7 @@ impl Renderer {
             blit: None,
             sprites,
             upscale,
+            uploads,
             render_scale: 1.0,
             timer,
             parts_off: PartsOff::default(),
