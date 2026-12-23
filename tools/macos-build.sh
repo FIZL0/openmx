@@ -7,6 +7,7 @@
 # Usage: tools/macos-build.sh [cargo args…]   (default: build --release -p openmx --bin openmx)
 set -euo pipefail
 export PATH=$HOME/.cargo/bin:$PATH
+remap=$("$(dirname "$0")/remap-paths.sh")  # B174: the builder's home folder stays out of the app
 sdk=${OPENMX_MACOS_SDK:-$HOME/.local/share/hst-ios/MacOSX.sdk}
 [ -d "$sdk" ] || { echo "no SDK at $sdk: copy MacOSX.sdk from a Mac, or run tools/ios-sdk.py Xcode.xip" >&2; exit 1; }
 t=aarch64-apple-darwin
@@ -29,6 +30,6 @@ export OBJCFLAGS=$CFLAGS_aarch64_apple_darwin OBJCXXFLAGS=$CFLAGS_aarch64_apple_
 export PKG_CONFIG=false PKG_CONFIG_x86_64_unknown_linux_gnu=pkg-config
 # and CMake's own library search kept inside the SDK
 export CMAKE_TOOLCHAIN_FILE_aarch64_apple_darwin=$(realpath "$(dirname "$0")")/macos-toolchain.cmake
-export CARGO_TARGET_AARCH64_APPLE_DARWIN_RUSTFLAGS="-C link-arg=-target -C link-arg=arm64-apple-macos$min -C link-arg=-isysroot -C link-arg=$sdk -C link-arg=-fuse-ld=lld -C link-arg=--ld-path=$lld"
+export CARGO_TARGET_AARCH64_APPLE_DARWIN_RUSTFLAGS="-C link-arg=-target -C link-arg=arm64-apple-macos$min -C link-arg=-isysroot -C link-arg=$sdk -C link-arg=-fuse-ld=lld -C link-arg=--ld-path=$lld $remap"
 [ $# -gt 0 ] || set -- build --release -p openmx --bin openmx
 exec cargo "$1" --target $t "${@:2}"

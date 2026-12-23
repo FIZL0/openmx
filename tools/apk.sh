@@ -42,11 +42,12 @@ if [ -z "${OPENMX_COMMIT:-}" ]; then
 fi
 export OPENMX_COMMIT
 out=target/apk; rm -rf "$out/lib"; mkdir -p "$out" dist
+remap=$(tools/remap-paths.sh)  # B174: the builder's home folder stays out of the .so
 for abi in ${OPENMX_ABIS:-arm64-v8a}; do
     case $abi in arm64-v8a) t=aarch64-linux-android ;; x86_64) t=x86_64-linux-android ;; *) echo "unknown ABI $abi" >&2; exit 2 ;; esac
     T_=${t//-/_}; cc=$T/${t}26-clang
     # the .so out of its own target folder: the desktop's build keeps its cache
-    env "CARGO_TARGET_${T_^^}_LINKER=$cc" "CC_$T_=$cc" "CXX_$T_=$cc++" "AR_$T_=$T/llvm-ar" CARGO_TARGET_DIR=target/android \
+    env "CARGO_TARGET_${T_^^}_LINKER=$cc" "CC_$T_=$cc" "CXX_$T_=$cc++" "AR_$T_=$T/llvm-ar" CARGO_TARGET_DIR=target/android RUSTFLAGS="${RUSTFLAGS:-} $remap" \
         cargo build --locked --release -p openmx --example openmx $features --target $t
     mkdir -p "$out/lib/$abi"
     "$T/llvm-strip" -o "$out/lib/$abi/libopenmx.so" target/android/$t/release/examples/libopenmx.so
