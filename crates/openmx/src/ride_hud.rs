@@ -2117,6 +2117,23 @@ const NOTICE_FADE: f32 = 0.5;
 /// The slow drawing notice's middle and top.
 const NOTICE_AT: (f32, f32) = (320.0, 84.0);
 
+/// The slow drawing notice's clock (B173): it starts at the ride's first picture the player sees,
+/// not at the warm frame drawn behind the loading screen, which can take the whole notice's time.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct NoticeClock(Option<Instant>);
+
+impl NoticeClock {
+    /// How long the notice has been up at `now`, s, for the picture being drawn.
+    pub fn shown(&self, now: Instant) -> f32 {
+        self.0.map_or(0.0, |since| now.duration_since(since).as_secs_f32())
+    }
+
+    /// A picture with the notice on it went to the window at `now`.
+    pub fn seen(&mut self, now: Instant) {
+        self.0.get_or_insert(now);
+    }
+}
+
 /// The slow drawing notice ([`SLOW_DRAWING`]) high in the middle of frame `view`, `shown` seconds
 /// since it came up, as sprites into `out`, as [`fps_sprites`] draws: once over the whole frame, after
 /// every view's HUD. Its lines, or none once it is over.

@@ -4047,7 +4047,7 @@ async fn ride(mut args: Args, shell: Option<&mut Shell>) -> Result<Leave, String
     // On a computer alone, whose driver its owner can update: a phone's or a browser's is not theirs to.
     let on_a_computer = cfg!(not(any(target_arch = "wasm32", target_os = "ios", target_os = "android")));
     let slow_drawing = on_a_computer && window.as_ref().is_some_and(|w| w.on_cpu());
-    let mut slow_since: Option<Instant> = None;
+    let mut slow_notice = ride_hud::NoticeClock::default();
 
     let mut shot = args.shot.clone();
     let started = Instant::now();
@@ -7531,7 +7531,7 @@ async fn ride(mut args: Args, shell: Option<&mut Shell>) -> Result<Leave, String
         };
         let join_buttons = front.as_deref().map(|f| f.menu.join_buttons()).unwrap_or_default();
         // How long the slow drawing notice has been up, while it may be drawn (B167).
-        let slow_shown = (slow_drawing && !view_alone).then(|| slow_since.get_or_insert_with(Instant::now).elapsed().as_secs_f32());
+        let slow_shown = (slow_drawing && !view_alone).then(|| slow_notice.shown(Instant::now()));
         // P403: the way each view looks along the ground, for the arrow back to the track.
         let hud_looks: Vec<[f32; 2]> = cameras.iter().map(|c| [c.at.x - c.eye.x, c.at.z - c.eye.z]).collect();
         if gpu_on {
@@ -8641,6 +8641,10 @@ async fn ride(mut args: Args, shell: Option<&mut Shell>) -> Result<Leave, String
             let present_at = Instant::now();
             window.present(&frame.color, frame.width, frame.height)?;
             perf.add(Stage::Present, present_at.elapsed());
+        }
+        // The slow drawing notice's time runs from the first picture shown with it (B173).
+        if slow_shown.is_some() {
+            slow_notice.seen(Instant::now());
         }
         stages.mark(stages::Stage::Present);
 
