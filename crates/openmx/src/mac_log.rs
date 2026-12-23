@@ -15,11 +15,9 @@ pub fn unwatched_to(dir: &std::path::Path) {
         if libc::isatty(2) == 1 || kind == libc::S_IFIFO || kind == libc::S_IFREG {
             return;
         }
-        let _ = std::fs::create_dir_all(dir);
-        let path = dir.join("openmx-log.txt");
-        let _ = std::fs::rename(&path, dir.join("openmx-log-previous.txt"));
-        let Ok(f) = std::fs::File::create(&path) else { return };
+        let Some(f) = crate::win_log::turned(dir) else { return };
         libc::dup2(f.as_raw_fd(), 1);
         libc::dup2(f.as_raw_fd(), 2);
     }
+    println!("{}", crate::win_log::machine_line());
 }

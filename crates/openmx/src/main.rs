@@ -204,6 +204,9 @@ mod android;
 // The Mac app's log when it is opened from the Finder (P351).
 #[cfg(target_os = "macos")]
 mod mac_log;
+// The Windows build's, with the log file's turn and its first line, which the Mac app takes too (F125).
+#[cfg(any(windows, target_os = "macos", all(test, not(target_arch = "wasm32"))))]
+mod win_log;
 mod ground;
 mod hud;
 // What the CPU still draws over the GPU's picture (P44), as patches.
@@ -448,6 +451,9 @@ fn main() {
     // P351: openmx-log.txt beside settings.txt when nobody reads the output, as on the phones (`mac_log.rs`)
     #[cfg(target_os = "macos")]
     mac_log::unwatched_to(&player::data_dir());
+    // F125: and on Windows (`win_log.rs`)
+    #[cfg(windows)]
+    win_log::unwatched_to(&player::data_dir());
     // The iPhone runs UIKit on this thread and the shell on another (P200).
     #[cfg(target_os = "ios")]
     return ios::main();

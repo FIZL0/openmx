@@ -251,6 +251,9 @@ impl GpuWindow {
         };
         surface.configure(&renderer.device, &config);
         println!("gpu: {} into a {format:?} surface, {present_mode:?}", renderer.adapter);
+        // F125: what a player's log is read for: a CPU adapter, the wrong one of two, an old driver
+        let info = adapter.get_info();
+        println!("gpu adapter: {}, {:?}, {:?}, driver {} {}", info.name, info.device_type, info.backend, info.driver, info.driver_info);
         let (width, height) = (state.size.0 as usize, state.size.1 as usize);
         Ok(GpuWindow {
             events,

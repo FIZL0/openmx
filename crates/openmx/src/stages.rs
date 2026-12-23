@@ -122,6 +122,10 @@ pub struct Stages {
     /// The last frame, as a line, when its work went past [`OVER`] (MD28): which stages one slow
     /// frame spent it on, to say when it happened.
     slow: Option<String>,
+    /// What each stage has cost since the last look at the ride's rate, and over how many frames
+    /// (F125, [`Stages::slow_ride`]).
+    rate: [Duration; STAGES.len()],
+    rate_frames: u32,
 }
 
 /// The slowest frame's work — every stage but [`Stage::Pace`] and [`Stage::Away`] — and what it spent it on, and how many
@@ -172,6 +176,9 @@ impl Worst {
 /// A 60 Hz display's picture: a frame whose work takes longer misses one.
 pub const OVER: Duration = Duration::from_micros(16_667);
 
+/// The pictures a second under which a ride is slow (F125).
+pub const SLOW_FPS: f64 = 20.0;
+
 impl Default for Stages {
     fn default() -> Self {
         Stages::new()
@@ -190,6 +197,8 @@ impl Stages {
             worst: Worst::default(),
             total_worst: Worst::default(),
             slow: None,
+            rate: [Duration::ZERO; STAGES.len()],
+            rate_frames: 0,
         }
     }
 
@@ -226,7 +235,31 @@ impl Stages {
         self.worst.take(&self.this);
         self.total_worst.take(&self.this);
         self.slow = (Worst::work(&self.this) > OVER).then(|| Stages::format(&self.this, 1).replacen("ms a frame:", "slow frame, ms:", 1));
+        for (r, d) in self.rate.iter_mut().zip(self.this) {
+            *r += d;
+        }
+        self.rate_frames += 1;
         self.this = [Duration::ZERO; STAGES.len()];
+    }
+
+    /// Asked every frame, once a second of them: if their work alone held the ride under
+    /// [`SLOW_FPS`], a line with the rate and the stages that took a millisecond a frame or more, the
+    /// dearest first (F125). The waits that are no work (a frame limit, an app put away) make no
+    /// ride slow.
+    pub fn slow_ride(&mut self) -> Option<String> {
+        let all: Duration = self.rate.iter().sum();
+        if all < Duration::from_secs(1) {
+            return None;
+        }
+        let spent = std::mem::replace(&mut self.rate, [Duration::ZERO; STAGES.len()]);
+        let frames = f64::from(std::mem::take(&mut self.rate_frames).max(1));
+        if frames / Worst::work(&spent).as_secs_f64() >= SLOW_FPS {
+            return None;
+        }
+        let mut dear: Vec<(Stage, f64)> = STAGES.iter().zip(spent).map(|(s, d)| (*s, d.as_secs_f64() * 1000.0 / frames)).filter(|(_, ms)| *ms >= 1.0).collect();
+        dear.sort_by(|a, b| b.1.total_cmp(&a.1));
+        let parts: Vec<String> = dear.iter().map(|(s, ms)| format!("{} {ms:.1}", s.name())).collect();
+        Some(format!("slow ride: {:.1} fps, ms a frame: {}", frames / all.as_secs_f64(), parts.join(", ")))
     }
 
     /// The frame just ended, as a line, if its work went past [`OVER`].
@@ -373,6 +406,29 @@ mod tests {
         assert!(s.take_slow().is_none());
         let line = s.brief();
         assert!(line.starts_with("ms a frame: present 5.00 away 100.00, all 105.00; worst 5.00 ms (present 5.00, "), "{line}");
+    }
+
+    /// F125: a second of pictures under 20 a second is said once, with the stages that took the
+    /// time, the dearest first; a fast second, and one slow only by its frame limit, are not.
+    #[test]
+    fn a_slow_ride_names_the_stages_that_took_the_time() {
+        let mut s = Stages::new();
+        let ride = |s: &mut Stages, frames: u32, spent: &[(Stage, u64)]| -> Vec<String> {
+            let mut said = Vec::new();
+            for _ in 0..frames {
+                for &(stage, ms) in spent {
+                    s.this[STAGES.iter().position(|&x| x == stage).unwrap()] = Duration::from_millis(ms);
+                }
+                s.frame();
+                said.extend(s.slow_ride());
+            }
+            said
+        };
+        assert_eq!(ride(&mut s, 2, &[(Stage::Scene, 20), (Stage::Sim, 480)]), ["slow ride: 2.0 fps, ms a frame: sim 480.0, scene 20.0"]);
+        assert!(ride(&mut s, 50, &[(Stage::Sim, 12), (Stage::Wait, 8)]).is_empty(), "50 fps");
+        assert!(ride(&mut s, 10, &[(Stage::Sim, 10), (Stage::Pace, 90)]).is_empty(), "a 10 fps limit");
+        // And each slow second after is its own.
+        assert_eq!(ride(&mut s, 20, &[(Stage::Wait, 100)]).len(), 2);
     }
 
     /// K79: the mark is the count the text showed plus the text's own length, even where a counter

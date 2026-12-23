@@ -4151,6 +4151,19 @@ async fn ride(mut args: Args, shell: Option<&mut Shell>) -> Result<Leave, String
         (None, Some(_)) => menu::load(&menu::store_dir(Disc::configured_path().ok().as_deref())).0,
         _ => menu::Settings::default(),
     };
+    // F125: what a player's log is read for beside the lines above: where, how many ride, and what
+    // paces the picture.
+    {
+        let (vsync, limit) = args.pacing(front.as_ref().map_or(&ride_settings, |f| &f.menu.settings));
+        println!(
+            "riding: {}, riders {} (players {}, AI {ai_count}), drawing {width}x{height}, vsync {}, frame limit {}",
+            args.track,
+            world.seats.len() + ai_count,
+            world.seats.len(),
+            if vsync { "on" } else { "off" },
+            limit.word()
+        );
+    }
     // A world's shapes and the near sets around each rider cut now, behind the loading screen,
     // not in tick 1 (P150).
     let near_at = Instant::now();
@@ -8738,6 +8751,9 @@ async fn ride(mut args: Args, shell: Option<&mut Shell>) -> Result<Leave, String
         stages.frame();
         loaded.get_or_insert_with(|| (game_render::tally::Tally::now(), stages::bytes_read_mark()));
         if let Some(slow) = stages.take_slow().filter(|_| args.timings) {
+            timing(format!("     {slow} at tick {}", pacer.ticks()));
+        }
+        if let Some(slow) = stages.slow_ride() {
             timing(format!("     {slow} at tick {}", pacer.ticks()));
         }
         second.frame(Instant::now(), frame_waited, if gpu_on { gpu_sprites.len() } else { 0 });
