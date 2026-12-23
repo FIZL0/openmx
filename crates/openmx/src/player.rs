@@ -139,8 +139,21 @@ pub fn start(argv: &mut Vec<String>) -> Result<Start, String> {
     // game's window then stayed black, so start over as a fresh process, which finds the disc remembered
     if start.from == Source::Picked && start.data.is_some() {
         restart();
+        #[cfg(windows)]
+        PICKED.store(true, std::sync::atomic::Ordering::Relaxed);
     }
     Ok(start)
+}
+
+/// Whether a disc picker came and went in this process (Windows, where [`restart`] carries on).
+#[cfg(windows)]
+static PICKED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Whether this run's disc came from the picker (B172): the game's window then has to ask for the
+/// keyboard as it opens.
+#[cfg(windows)]
+pub fn picked() -> bool {
+    PICKED.load(std::sync::atomic::Ordering::Relaxed)
 }
 
 /// Runs openMX again in this process's place, with the same arguments (Unix); elsewhere carries on.

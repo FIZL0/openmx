@@ -199,6 +199,9 @@ mod dress;
 #[cfg_attr(target_os = "ios", path = "ios_gpu.rs")]
 #[cfg_attr(target_os = "android", path = "android_gpu.rs")]
 mod gpuwin;
+// winit's keys by the shell's numbers, on every desktop (B170).
+#[cfg(not(any(target_arch = "wasm32", target_os = "ios", target_os = "android")))]
+mod key_codes;
 // The iPhone app (P200).
 #[cfg(target_os = "ios")]
 mod ios;
