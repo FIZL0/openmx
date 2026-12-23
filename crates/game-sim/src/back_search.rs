@@ -22,20 +22,19 @@
 //! other probes by whether any object met them.
 //!
 //! The broad phase's world is the plane's ([`flight_search::world_flown`]: the path cars toys in its
-//! moving list, S171) with the bundle in the ray probe's slot; it is built only when the list is
-//! gathered. A race's static-only gather so never lists a car.
+//! moving list, S171) with the bundle in the ray probe's slot; it is the one kept
+//! between searches ([`flight_search::gather_back`], B167), looked up only when the list is gathered. A race's static-only gather so never lists a car.
 //!
 //! [`World::solid`]: crate::world::World::solid
 
 #![deny(clippy::float_arithmetic)]
 
-use crate::broad_phase::{self, Search};
+use crate::broad_phase::Search;
 use crate::collide::{self, Bundle, MeshRef, Probe, Record};
 use crate::eco::Trees;
 use crate::flight_search;
 use crate::math::Mat4;
 use crate::world::Prop;
-use crate::world_search::Collidable;
 use ps2_float::vu::{Dest, Field};
 use ps2_float::{Acc, F, Vf};
 
@@ -190,15 +189,8 @@ fn gather(scene: Scene<'_>, bundle: &Bundle, cache: &mut Cache, race: Race<'_>) 
         cache.list.nearby.found.clear();
         cache.world = world;
     }
-    let (mut broad, mut objects) =
-        flight_search::world_flown(scene.props, scene.trees, None, scene.field, bundle.centre, bundle.radius);
-    objects[flight_search::RAY] = Collidable {
-        flags: BUNDLE_FLAGS,
-        category: 0,
-        ..objects[flight_search::RAY].clone()
-    };
     let kind = if race.static_only { STATIC } else { BOTH };
-    broad_phase::gather(&mut objects, &mut broad, &mut cache.list, flight_search::RAY, kind);
+    flight_search::gather_back(scene.props, scene.trees, scene.field, bundle.centre, bundle.radius, &mut cache.list, BUNDLE_FLAGS, kind);
     cache.at = bundle.centre;
 }
 

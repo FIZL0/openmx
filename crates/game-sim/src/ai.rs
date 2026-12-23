@@ -6285,21 +6285,22 @@ impl Scene for WorldScene<'_, '_> {
             ([F(lo.x()), F(lo.z())], [F(hi.x()), F(hi.z())])
         });
         let props = props.map_or(&[][..], |p| &p.props[..]);
-        let (mut broad, _) = crate::flight_search::world_flown(props, trees, None, field, self.cofg, F(0.0));
         let c = self.cofg;
         let centre = [F(c.x()), F(c.y()), F(c.z()), F(c.w())];
         let half = [F(WALK_HALF), F(WALK_HALF), F(WALK_HALF), F(1.0)];
         let groups = FIRST + props.len();
         let mut things = Vec::new();
-        let mut q = crate::broad_phase::Query::begin(&mut broad, 0, 3, centre, half, None, true);
-        while let Some(o) = q.next(&mut broad, None) {
-            if (FIRST..groups).contains(&o) {
-                things.push(Thing::Solid { id: o as u32, collidable: true, ai_ignore: false });
-            } else if let Some(g) = trees.and_then(|t| t.groups().get(o.checked_sub(groups)?)) {
-                things.push(Thing::Group { x: g.cell[0], z: g.cell[2] });
+        crate::flight_search::with_flown(props, trees, field, c, |broad| {
+            let mut q = crate::broad_phase::Query::begin(broad, 0, 3, centre, half, None, true);
+            while let Some(o) = q.next(broad, None) {
+                if (FIRST..groups).contains(&o) {
+                    things.push(Thing::Solid { id: o as u32, collidable: true, ai_ignore: false });
+                } else if let Some(g) = trees.and_then(|t| t.groups().get(o.checked_sub(groups)?)) {
+                    things.push(Thing::Group { x: g.cell[0], z: g.cell[2] });
+                }
             }
-        }
-        q.end(&mut broad);
+            q.end(broad);
+        });
         things.extend((0..self.parked.len() as u32).map(|k| Thing::Solid { id: PARKED + k, collidable: true, ai_ignore: false }));
         things.extend((0..self.ridden.len() as u32).map(|k| Thing::Solid { id: MOVING + k, collidable: true, ai_ignore: true }));
         self.walked.clone_from(&things);

@@ -724,6 +724,14 @@ struct Kept {
     log: broad_build::Log,
 }
 
+/// How the world a search is handed was made, for the list it is lent ([`lend`]): its generation
+/// ([`Kept::generation`]), and where its plants (the placed groups and their trunks) start and end.
+#[derive(Clone, Copy)]
+struct Made {
+    generation: u64,
+    plants: (usize, usize),
+}
+
 /// How many built worlds each thread keeps: a tick's are the riding one (the bike's searches and the
 /// props'), the flown one (the plane's, the wreck bike's, the put-back's), and another square's set in
 /// a world of many tiles.
@@ -763,10 +771,10 @@ pub fn lent(
     radius: F,
     toys: bool,
 ) -> Vec<Collidable> {
-    kept_world(props, trees, bikes, &[], Knocks::default(), field, centre, radius, toys, |_, built, generation| {
-        let objects = lend(generation, built);
+    kept_world(props, trees, bikes, &[], Knocks::default(), field, centre, radius, toys, |_, built, made| {
+        let objects = lend(made, built);
         let copy = objects.clone();
-        give_back(generation, objects);
+        give_back(made, objects);
         copy
     })
 }
@@ -863,6 +871,12 @@ fn stamp_world(
         stamp.push(0);
         return at;
     };
+    // Built trees are never written, so the number they were made with stands for every bit of them
+    // (B167): a national's 15,200 trunks and 20,422 plants were read whole at every search.
+    if let Some(made) = trees.made() {
+        stamp.extend([2, made as u32, (made >> 32) as u32]);
+        return at;
+    }
     stamp.push(1);
     stamp.push(trees.cell().0.to_bits());
     stamp.push(trees.groups().len() as u32);
@@ -1068,7 +1082,9 @@ impl Kept {
     fn place_knocks(&mut self, knocks: Knocks<'_>) {
         let Structure::Tree(tree) = &mut self.broad.structures[0] else { unreachable!("the table's first structure is its tree") };
         let mut first = None;
-        for (k, (o, key, _)) in self.filed.iter_mut().enumerate() {
+        // The knocks were filed last ([`Kept::build`]), so the plants ahead of them are passed over.
+        let ahead = self.filed.len() - knocks.knocks.len();
+        for (k, (o, key, _)) in self.filed.iter_mut().enumerate().skip(ahead) {
             let Some(n) = o.checked_sub(self.knocked).and_then(|j| knocks.knocks.get(j)) else { continue };
             self.objects[*o].radius = n.radius;
             self.broad.places[*o].centre = four(n.centre);
@@ -1115,7 +1131,7 @@ impl Kept {
 /// [`wooded_of`]'s world, kept from an earlier search ([`Kept`]) — the same, or brought up to the
 /// props that moved since — or built and kept now, with the probes at `centre`, `radius` and the bikes
 /// where they are: `f` is handed its broad phase, which it may query, its collidables as built, and
-/// its generation.
+/// how it was made.
 #[allow(clippy::too_many_arguments)]
 fn kept_world<R>(
     props: &[Prop],
@@ -1127,7 +1143,7 @@ fn kept_world<R>(
     centre: Vf,
     radius: F,
     toys: bool,
-    f: impl FnOnce(&mut Broad, &[Collidable], u64) -> R,
+    f: impl FnOnce(&mut Broad, &[Collidable], Made) -> R,
 ) -> R {
     let count = bikes.map_or(0, |b| b.bikes.len());
     KEPT.with(|kept| {
@@ -1170,7 +1186,8 @@ fn kept_world<R>(
         let w = &mut kept[0];
         w.place(bikes, planes, knocks, centre, radius);
         w.rewind();
-        f(&mut w.broad, &w.objects, w.generation)
+        let made = Made { generation: w.generation, plants: (w.planes + planes.len(), w.knocked) };
+        f(&mut w.broad, &w.objects, made)
     })
 }
 
@@ -1180,7 +1197,11 @@ fn kept_world<R>(
 /// was last searched in, a probe's reach — so only those are put back; any other is copied whole, the
 /// oldest handed back when as many are kept as worlds, else a new one: each kept world searched in
 /// turn keeps a list of its own rather than taking another's (N23b).
-fn lend(generation: u64, built: &[Collidable]) -> Vec<Collidable> {
+///
+/// The plants are left out of that (B167): a gather writes on no placed group and never reaches a
+/// trunk, which is in no structure, and [`Lent`] puts back the few trunks its search was handed.
+fn lend(made: Made, built: &[Collidable]) -> Vec<Collidable> {
+    let Made { generation, plants: (groups, after) } = made;
     let (had, mut objects) = SPARE
         .with(|s| {
             let mut s = s.borrow_mut();
@@ -1189,8 +1210,10 @@ fn lend(generation: u64, built: &[Collidable]) -> Vec<Collidable> {
         })
         .unwrap_or_default();
     if had == generation && objects.len() == built.len() {
-        for (o, b) in objects.iter_mut().zip(built) {
-            (o.flags, o.group, o.radius) = (b.flags, b.group, b.radius);
+        for part in [0..groups, after..built.len()] {
+            for (o, b) in objects[part.clone()].iter_mut().zip(&built[part]) {
+                (o.flags, o.group, o.radius) = (b.flags, b.group, b.radius);
+            }
         }
     } else {
         WHOLE.set(WHOLE.get() + 1);
@@ -1204,10 +1227,10 @@ fn lend(generation: u64, built: &[Collidable]) -> Vec<Collidable> {
 
 /// Keep `objects` for the next search of `generation` ([`lend`]), newest last, the oldest let go past
 /// one for each world kept.
-fn give_back(generation: u64, objects: Vec<Collidable>) {
+fn give_back(made: Made, objects: Vec<Collidable>) {
     SPARE.with(|s| {
         let mut s = s.borrow_mut();
-        s.push((generation, objects));
+        s.push((made.generation, objects));
         if s.len() > WORLDS_KEPT {
             s.remove(0);
         }
@@ -1445,10 +1468,10 @@ fn refresh_of(
 ) {
     let props = props.map_or(&[][..], |p| &p.props[..]);
     let (centre, radius) = reach(rays, &matrix(node));
-    kept_world(props, trees, bikes, planes, Knocks::default(), field, centre, radius, toys, |broad, built, generation| {
-        let mut objects = lend(generation, built);
+    kept_world(props, trees, bikes, planes, Knocks::default(), field, centre, radius, toys, |broad, built, made| {
+        let mut objects = lend(made, built);
         refill(&mut objects, broad, search);
-        give_back(generation, objects);
+        give_back(made, objects);
     });
 }
 
@@ -1468,12 +1491,12 @@ pub fn knocks_walked(
 ) -> Vec<usize> {
     let props = props.map_or(&[][..], |p| &p.props[..]);
     let mut search = search();
-    kept_world(props, trees, None, &[], knocks, field, centre, radius, true, |broad, built, generation| {
-        let mut objects = lend(generation, built);
+    kept_world(props, trees, None, &[], knocks, field, centre, radius, true, |broad, built, made| {
+        let mut objects = lend(made, built);
         let own = std::mem::replace(&mut objects[RAY].categories, Categories { mode: 1, list: Vec::new() });
         broad_phase::gather(&mut objects, broad, &mut search, RAY, 3);
         objects[RAY].categories = own;
-        give_back(generation, objects);
+        give_back(made, objects);
         let at = built.len() - knocks.knocks.len();
         search.nearby.found.iter().filter_map(|c| c.object.checked_sub(at)).collect()
     })
@@ -1534,13 +1557,52 @@ pub fn gather_knocked(
     ignore: &[u32],
 ) {
     let props = props.map_or(&[][..], |p| &p.props[..]);
-    kept_world(props, trees, None, &[], knocks, field, centre, radius, true, |broad, built, generation| {
-        let mut objects = lend(generation, built);
+    kept_world(props, trees, None, &[], knocks, field, centre, radius, true, |broad, built, made| {
+        let mut objects = lend(made, built);
         let own = std::mem::replace(&mut objects[RAY].categories, Categories { mode: 1, list: ignore.to_vec() });
         refill(&mut objects, broad, search);
         objects[RAY].categories = own;
-        give_back(generation, objects);
+        give_back(made, objects);
     });
+}
+
+/// **The put-back query's gather** ([`crate::back_search`]) in the world kept between searches
+/// ([`kept_world`], B167), as a fresh [`world_flown`] gives it: `search` filled round `centre`,
+/// `radius` from the structures `kind` names, the bundle in the ray probe's slot under `flags` and no
+/// category. The category comes off the lent list again before it is handed back; [`lend`] puts the
+/// flags back.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn gather_back(
+    props: &[Prop],
+    trees: Option<&Trees>,
+    field: Option<([F; 2], [F; 2])>,
+    centre: Vf,
+    radius: F,
+    search: &mut broad_phase::Search,
+    flags: u8,
+    kind: u32,
+) {
+    kept_world(props, trees, None, &[], Knocks::default(), field, centre, radius, true, |broad, built, made| {
+        let mut objects = lend(made, built);
+        objects[RAY].flags = flags;
+        let own = std::mem::replace(&mut objects[RAY].category, 0);
+        broad_phase::gather(&mut objects, broad, search, RAY, kind);
+        objects[RAY].category = own;
+        give_back(made, objects);
+    });
+}
+
+/// `f` over the broad phase of [`world_flown`]'s world with no bikes in it, kept between searches
+/// ([`kept_world`], B167): what an AI rider's walk of the scene queries ([`crate::ai::WorldScene`]).
+/// `f` must not search the world itself: the kept worlds are lent out while it runs.
+pub(crate) fn with_flown<R>(
+    props: &[Prop],
+    trees: Option<&Trees>,
+    field: Option<([F; 2], [F; 2])>,
+    centre: Vf,
+    f: impl FnOnce(&mut Broad) -> R,
+) -> R {
+    kept_world(props, trees, None, &[], Knocks::default(), field, centre, F::ZERO, true, |broad, _, _| f(broad))
 }
 
 /// **The world the plane's search takes at `node`** (V96): [`World::wooded_near`] around the ray
@@ -1819,8 +1881,8 @@ impl<'a> Scene<'a> {
         let transform = matrix(node);
         let (centre, radius) = reach(rays, &transform);
         let hulls_at = FIRST + props.len() + bikes.map_or(0, |b| b.bikes.len());
-        let objects = kept_world(props, trees, bikes.as_ref(), planes, knocks, field, centre, radius, toys, |broad, built, generation| {
-            let mut objects = lend(generation, built);
+        let objects = kept_world(props, trees, bikes.as_ref(), planes, knocks, field, centre, radius, toys, |broad, built, made| {
+            let mut objects = lend(made, built);
             let mut hulls = 0..0;
             if let Some(probe) = probe {
                 objects[RAY].categories = probe.categories.clone();
@@ -1844,7 +1906,7 @@ impl<'a> Scene<'a> {
                 }
             }
             let own = objects.len();
-            Lent { generation, objects, own, hulls }
+            Lent { made, objects, own, hulls, trunks: Vec::new() }
         });
         let ray = ray_probe::Record {
             listed: true,
@@ -2070,12 +2132,14 @@ impl<'a> Scene<'a> {
 /// A scene's collidables, handed back when it is done for the next search to copy its world into
 /// ([`lend`]), with the generation of the world they were copied from.
 struct Lent {
-    generation: u64,
+    made: Made,
     objects: Vec<Collidable>,
     /// How many are the world's: the knockable props' after them ([`Scene::knocking`]) go.
     own: usize,
     /// The hulls a prop's search gave the wreck bike's category ([`Probe::hull`]).
     hulls: std::ops::Range<usize>,
+    /// The trunks its searches were handed ([`Narrow::part`]), the only plants a search writes on.
+    trunks: Vec<usize>,
 }
 
 impl Drop for Lent {
@@ -2092,8 +2156,14 @@ impl Drop for Lent {
         for o in self.objects.get_mut(self.hulls.clone()).unwrap_or_default() {
             (o.category, o.collides_with) = (crate::flight::COLLIDABLE, crate::flight::COLLIDES_WITH);
         }
+        // The trunks as [`wooded_unfiled`] makes them.
+        for &p in &self.trunks {
+            if let Some(o) = self.objects.get_mut(p) {
+                (o.flags, o.group) = (TREE_FLAGS, None);
+            }
+        }
         self.objects.truncate(self.own);
-        give_back(self.generation, std::mem::take(&mut self.objects));
+        give_back(self.made, std::mem::take(&mut self.objects));
     }
 }
 
@@ -2370,7 +2440,9 @@ impl Narrow for Scene<'_> {
     /// nothing the port reads off a search is the hit bit alone, so a sphere is no part here.
     fn part(&mut self, _objects: &mut [Collidable], group: usize, i: usize) -> Option<usize> {
         let trees = self.trees.expect("a placed group in a world without trees");
-        trees.groups()[group - self.groups].parts[i].map(|j| self.trunks + j)
+        let trunk = trees.groups()[group - self.groups].parts[i].map(|j| self.trunks + j)?;
+        self.objects.trunks.push(trunk);
+        Some(trunk)
     }
 
     /// The ray probe's listeners. The plane's two are not here: the hit listener's wake is a no-op on

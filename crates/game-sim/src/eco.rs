@@ -567,9 +567,21 @@ pub struct Trees {
     groups: Vec<Group>,
     cell: F,
     models: Vec<Model>,
+    /// Which [`Trees::new`] of this process made them, from 1; 0 for none ([`Trees::made`]).
+    made: u64,
 }
 
+/// The last number [`Trees::made`] hands out.
+static MADE: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
 impl Trees {
+    /// A number no other trees of this process have (B167), so a search can tell a track's plants from
+    /// another's without reading them all: they are never written once built. `None` for the empty
+    /// default. The port's own, and in no hash.
+    pub fn made(&self) -> Option<u64> {
+        (self.made != 0).then_some(self.made)
+    }
+
     /// The trunks of `eco` with plants on a grid of `cell` feet, their cylinders laid out off `curve`.
     /// The second half is a line per solid this module does not build (kinds other than 1 and 2).
     pub fn new(eco: &Ecosystem, cell: F, curve: &CurveTable) -> (Trees, Vec<String>) {
@@ -603,7 +615,8 @@ impl Trees {
             .iter()
             .map(|s| s.as_ref().map_or(Model::default(), |s| Model { near: s.width[0], far: s.width[2] }))
             .collect();
-        let mut trees = Trees { props: Props::default(), groups: Vec::with_capacity(eco.plants.len()), cell, models };
+        let made = 1 + MADE.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        let mut trees = Trees { props: Props::default(), groups: Vec::with_capacity(eco.plants.len()), cell, models, made };
         for p in &eco.plants {
             let slot = usize::from(p.species);
             let sp = eco.species[slot].as_ref();
