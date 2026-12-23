@@ -616,8 +616,6 @@ mod tests {
             .collect()
     }
 
-    /// Every ring the original measured is thirty frames of this clock: the 34s fall exactly where
-    /// a 19,219.2-count frame read in whole milliseconds puts them, 1001 ms every thirty frames.
     /// The ride's loop over `secs` on a machine whose ticks take `tick` and pictures `draw`: the
     /// pictures a second it draws, those at its slowest picture, and the game's speed against the
     /// wall's.
@@ -674,6 +672,8 @@ mod tests {
         }
     }
 
+    /// Every ring the original measured is thirty frames of this clock: the 34s fall exactly where
+    /// a 19,219.2-count frame read in whole milliseconds puts them, 1001 ms every thirty frames.
     #[test]
     fn the_ps2_clock_is_the_originals() {
         let ours = deltas(ps2_clock);
