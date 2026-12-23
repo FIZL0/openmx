@@ -7,6 +7,7 @@
 //! shapes' edges are smoothed by their distance in pixels, which is what the CPU's four samples a
 //! pixel approximate. The pictures are uploaded once ([`super::Renderer::set_images`]).
 
+use super::uploads::Uploads;
 use super::{PlaceUniform, depth_state, sampler_entry, texture_entry, uniform_entry, upload_texture};
 use crate::pst::Texture;
 use bytemuck::{Pod, Zeroable};
@@ -252,7 +253,7 @@ impl Sprites {
     }
 
     /// Lay this frame's sprites out for [`Sprites::draw`]; `false` when there are none to draw.
-    pub(super) fn prepare(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, place: PlaceUniform, size: (u32, u32), sprites: &[super::Sprite]) -> bool {
+    pub(super) fn prepare(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, uploads: &mut Uploads, place: PlaceUniform, size: (u32, u32), sprites: &[super::Sprite]) -> bool {
         self.vertices.clear();
         self.runs.clear();
         for s in sprites {
@@ -291,7 +292,7 @@ impl Sprites {
             self.capacity = (self.vertices.len() as u64).next_power_of_two();
             self.buffer = vertex_buffer(device, self.capacity);
         }
-        queue.write_buffer(&self.buffer, 0, bytemuck::cast_slice(&self.vertices));
+        uploads.write(queue, &self.buffer, bytemuck::cast_slice(&self.vertices));
         let place = SpritePlace {
             size: [size.0.max(1) as f32, size.1.max(1) as f32],
             origin: place.origin,
