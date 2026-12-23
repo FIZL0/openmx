@@ -93,8 +93,10 @@ fn the_original_switch_rides_the_originals_fog_layout_plants_and_picture() {
     assert_eq!(line(&said, "picture shape:"), "picture shape: 4:3");
     assert_eq!(line(&said, "controls:"), "controls: original");
     assert_eq!(line(&said, "biplane controls:"), "biplane controls: original");
-    // And off, every enhancement.
-    let off = Menu::new(Settings::default(), Controls::default());
+    // And off, every enhancement: High picked by hand, as Auto starts at its cheapest where the
+    // processor draws (B171).
+    let mut off = Menu::new(Settings::default(), Controls::default());
+    menu::video::set_row(&mut off.settings, 1);
     let dir_off = store("off", &off).unwrap();
     let said = ride(&dir_off);
     assert!(line(&said, "graphics:").starts_with("graphics: farther (fog"), "{said}");

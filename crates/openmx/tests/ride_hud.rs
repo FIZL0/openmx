@@ -1554,3 +1554,26 @@ fn the_slow_drawing_notice_shows_then_goes() {
         }
     }
 }
+
+/// B173: the notice's time runs from the first picture the player sees: a warm frame behind the
+/// loading screen that takes longer than the whole notice leaves it all its 12 s.
+#[test]
+fn the_slow_drawing_notice_waits_for_the_first_picture() {
+    let at = |s: f32| Duration::from_secs_f32(s);
+    let up = |shown: f32| {
+        let mut frame = Frame::new(1280, 800, [0, 0, 0]);
+        !ride_hud::notice_draw(&mut frame, 1.0, shown).is_empty()
+    };
+    let begun = Instant::now();
+    let mut clock = ride_hud::NoticeClock::default();
+    // The first picture is laid out, then its warm frame takes 13 s, then it is shown.
+    assert!(up(clock.shown(begun)));
+    let first = begun + at(13.0);
+    clock.seen(first);
+    // A picture a second: up for 12 s from the first, then gone.
+    for s in 1..20 {
+        let now = first + at(s as f32);
+        assert_eq!(up(clock.shown(now)), s < 12, "{s} s after the first picture");
+        clock.seen(now);
+    }
+}

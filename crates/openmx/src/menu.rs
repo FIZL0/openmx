@@ -694,6 +694,9 @@ pub struct Settings {
     /// stepped down by the first seconds of each ride until its frames hold. Any row changed by hand
     /// turns it off. On unless turned off.
     pub video_auto: bool,
+    /// The graphics rows as they were before the processor drew this window (B171,
+    /// [`video::without_card`]), which the file keeps; `None` with a graphics card.
+    pub card_look: Option<video::Look>,
 
     /// How detailed the models are drawn (P223, [`video::Detail`]).
     pub detail: video::Detail,
@@ -1056,6 +1059,15 @@ impl Menu {
             Departure::Markers => s.markers = [!original; SEATS_MAX],
             Departure::Textures => s.textures = !original,
             Departure::Shadows => s.shadow_quality = if original { ShadowQuality::Original } else { ShadowQuality::High },
+        }
+        // Under Auto where the processor draws, the file keeps this choice too (B171).
+        if let Some(l) = &mut s.card_look {
+            match d {
+                Departure::Fog => l.draw = s.graphics,
+                Departure::Filtering => l.filtering = s.filtering,
+                Departure::Shadows => l.shadow_quality = s.shadow_quality,
+                _ => {}
+            }
         }
     }
 
@@ -1705,6 +1717,7 @@ impl Default for Settings {
             dual_sticks: [false; SEATS_MAX],
             updates: Updates::default(),
             video_auto: true,
+            card_look: None,
 
             detail: video::Detail::default(),
             store_rules: false,
@@ -2124,6 +2137,12 @@ impl Settings {
     }
 
     pub fn text(&self) -> String {
+        // Where the processor draws, the rows of its graphics card (B171), not the ride's cheap ones.
+        if self.card_look.is_some() {
+            let mut own = Settings { card_look: None, ..self.clone() };
+            video::saved(self).apply(&mut own);
+            return own.text();
+        }
         format!(
             "# openmx's front end (P36)\nname = {}\noverlay = {}\nspeedometer = {}\nwrecks = {}\ntrack = {}\nsplit_screen = {}\nmusic = {}\nmusic_volume = {}\neffects_volume = {}\nfolder_volume = {}\ncrowd_volume = {}\nengine_volume = {}\nmenu_volume = {}\nmix = {}\ncustom = {}\ngraphics = {}\nrender_scale = {}\n",
             self.name,

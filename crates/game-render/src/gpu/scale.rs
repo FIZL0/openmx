@@ -55,6 +55,8 @@ pub struct AutoScale {
     frames: u32,
     /// The last untimed frame's CPU part overran: the next is left out too.
     late: bool,
+    /// The most it starts at, whenever it starts over ([`AutoScale::start_low`]).
+    start: f32,
 }
 
 /// How many frames make one judgement.
@@ -65,7 +67,14 @@ const CLIMB: f32 = 0.85;
 impl AutoScale {
     /// A scale that aims to keep the GPU's part of a frame under `budget` (a refresh, say).
     pub fn new(budget: Duration) -> AutoScale {
-        AutoScale { scale: 1.0, top: 1.0, budget, sum: Duration::ZERO, frames: 0, late: false }
+        AutoScale { scale: 1.0, top: 1.0, budget, sum: Duration::ZERO, frames: 0, late: false, start: 1.0 }
+    }
+
+    /// Start at the smallest scale it picks, now and each time it starts over (B171): for an adapter
+    /// that is the processor, whose first window at full size would take half a minute.
+    pub fn start_low(&mut self) {
+        self.start = AUTO_MIN;
+        self.scale = self.scale.min(AUTO_MIN);
     }
 
     /// The scale it climbs back to, at most (P399): whole when the scale is Auto, the preset's when
@@ -74,7 +83,7 @@ impl AutoScale {
         let top = quantise(top);
         if top != self.top {
             // Running already: no higher than where it is, so a lower top on a hot GPU is no jump up.
-            let scale = if self.top.is_nan() { top } else { self.scale.min(top) };
+            let scale = if self.top.is_nan() { top.min(self.start) } else { self.scale.min(top) };
             (self.top, self.scale, self.sum, self.frames, self.late) = (top, scale, Duration::ZERO, 0, false);
         }
     }
@@ -445,6 +454,18 @@ mod tests {
         assert_eq!(quantise(f32::NAN), 1.0);
         assert_eq!(scaled((3840, 2160), 0.5), (1920, 1080));
         assert_eq!(scaled((3, 1), 0.5), (2, 1));
+    }
+
+    /// B171: on an adapter that is the processor, the scale is at its floor from the first frame, also
+    /// once the ride has given it its top.
+    #[test]
+    fn the_auto_scale_starts_low_where_the_processor_draws() {
+        let mut auto = AutoScale::new(Duration::from_micros(6_944));
+        auto.start_low();
+        assert_eq!(auto.scale, AUTO_MIN);
+        auto.stop();
+        auto.under(1.0);
+        assert_eq!(auto.scale, AUTO_MIN);
     }
 
     #[test]
