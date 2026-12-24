@@ -21,11 +21,19 @@
   - A check that looks for a release workflow run, or a release after the merge, finds none.
   - That check is in the runner, not in this repo.
 
+## Rechecked 2026-12-24
+
+- `gh release view v0.30.0`: still published, not a draft, 11 assets, published 2026-12-11T16:32:25Z. Its tag is an ancestor of this branch.
+- Newer releases have been published since: 0.31.0, 0.32.0 and 0.33.0 (Latest), all 2026-12-22 UTC. Cargo.toml says 0.33.0.
+- Only `ci.yml` and `pages.yml` exist: still no release workflow.
+- The runner's run.log has V167 finished at 2026-12-11T12:37:44 local time ("Released openMX 0.30.0"), merged and pushed seconds later. It gives no reason for filing this follow-up.
+
 ## Result
 
 - The bug did not reproduce. Nothing to fix in openmx.
-- Blocked: asking the person to close it.
+- The question went unanswered for 3 days, so the runner took the recommended answer, "Close it" (not a person's answer; undo with `./run plan plan undo-taken B159`). Closed with no product change.
 
 ## Not verified
 
-- How the runner decided "no release appeared". Its check lives outside this repo, and I could not see its log line.
+- The releases page on a person's own device. From this machine, `gh` lists 0.30.0 with its 11 files, and 0.33.0 as Latest. `done` asks for a check by hand when a bug did not reproduce; this is the only one left, and it is optional.
+- Why the runner filed "no release appeared". Its run.log was searched for V167 and B159 and does not say. The likely cause above (publish came before the merge) is a guess.
