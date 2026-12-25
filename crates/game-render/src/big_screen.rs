@@ -2,7 +2,8 @@
 //!
 //! Its texture is no file but `RenderTarget`, a 256 x 128 picture that the material it depends on,
 //! `JumboTronSetup.psm`, copies from the frame. So no camera of its own films it: the screen shows
-//! the player's own view, squeezed into 2:1, without the HUD, and the mesh repeats it side by side.
+//! the player's own view, squeezed into 2:1, without the HUD, and the mesh repeats it side by side
+//! (matched on six shots of the original: journal 2026-12-25-T103-big-screen-camera).
 //!
 //! Both renderers keep the original's size and shrink a view the same way, [`TAPS`] x [`TAPS`]
 //! reads a texel. The GPU ([`crate::gpu`]) shows the view as it was a frame ago, as each is copied
