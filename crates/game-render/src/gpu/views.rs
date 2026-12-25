@@ -765,7 +765,11 @@ impl Renderer {
         // The frame's timestamps go on its first and last passes (P346: Metal writes none from an
         // empty pass, so the iPhone timed no frame).
         let timestamps = timer::writes;
-        if (scale < 1.0 || self.display_blend || self.frame16) && pw > 0 && ph > 0 && !over {
+        // The big screens (F126) read the views back too, for the next frame's picture.
+        if !over {
+            self.show_big_screens(views.len());
+        }
+        if (scale < 1.0 || self.display_blend || self.frame16 || self.big_screens.any()) && pw > 0 && ph > 0 && !over {
             // The views into the low texture, each view's edges scaled and rounded so they still meet;
             // then the low texture stretched over the picture (the frame and its bleed), and the
             // overlay over that at full size. The display blend (B93b) goes this way at scale 1 too,
@@ -773,17 +777,22 @@ impl Renderer {
             let size = scale::scaled((pw, ph), scale);
             self.stage(&mut encoder, &mut scope, "the views");
             let (low, low_depth) = self.upscale.low(&self.device, self.format, &self.clamp_sampler, size);
+            let (kx, ky) = (size.0 as f32 / pw as f32, size.1 as f32 / ph as f32);
+            let rect = |r: [u32; 4]| {
+                let [x, y, w, h] = view_rect(target, bleed, r);
+                let (x, y) = (x - px, y - py);
+                let (x0, y0) = ((x as f32 * kx).round() as u32, (y as f32 * ky).round() as u32);
+                let (x1, y1) = (((x + w) as f32 * kx).round() as u32, ((y + h) as f32 * ky).round() as u32);
+                [x0, y0, x1.saturating_sub(x0), y1.saturating_sub(y0)]
+            };
             {
                 let mut pass = begin_pass(&mut encoder, &low, &low_depth, "views", timestamps(&self.timer, timed, true, false));
-                let (kx, ky) = (size.0 as f32 / pw as f32, size.1 as f32 / ph as f32);
-                let rect = |r: [u32; 4]| {
-                    let [x, y, w, h] = view_rect(target, bleed, r);
-                    let (x, y) = (x - px, y - py);
-                    let (x0, y0) = ((x as f32 * kx).round() as u32, (y as f32 * ky).round() as u32);
-                    let (x1, y1) = (((x + w) as f32 * kx).round() as u32, ((y + h) as f32 * ky).round() as u32);
-                    [x0, y0, x1.saturating_sub(x0), y1.saturating_sub(y0)]
-                };
                 self.draw_views(&mut pass, views, &passes, &ground_counts, rect, size, &mut drawn);
+            }
+            if self.big_screens.any() {
+                self.stage(&mut encoder, &mut scope, "the big screens");
+                let rects: Vec<[u32; 4]> = views.iter().map(|v| rect(v.rect)).collect();
+                self.film_big_screens(&mut encoder, &low, size, &rects);
             }
             self.stage(&mut encoder, &mut scope, "the picture and overlay");
             let depth = self.depth_for(target.size);
@@ -981,7 +990,7 @@ impl Renderer {
                             self.note_drawn(material.pipeline.bit(), || material.pipeline.name(), drawn);
                         }
                         if bound != Some(r.material) {
-                            pass.set_bind_group(1, &material.bind, &[]);
+                            pass.set_bind_group(1, self.big_screens.bind(r.material, v).unwrap_or(&material.bind), &[]);
                             bound = Some(r.material);
                         }
                         pass.draw(r.start..r.start + r.count, 0..batch.count);
@@ -1026,7 +1035,7 @@ impl Renderer {
                         self.note_drawn(key.bit(), || key.name(), drawn);
                     }
                     if bound != Some(r.material) {
-                        pass.set_bind_group(1, &material.bind, &[]);
+                        pass.set_bind_group(1, self.big_screens.bind(r.material, v).unwrap_or(&material.bind), &[]);
                         bound = Some(r.material);
                     }
                     pass.draw(r.start..r.start + r.count, 0..batch.count);

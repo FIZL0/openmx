@@ -26,6 +26,7 @@
 //!   wrap.rs      a world that wraps round, drawn again one width off across each seam
 //!   rider.rs     the rider: its `.sub`, the `.mcf` it names, its skeleton and how it bolts on
 //!   chassis.rs   where the renderer put the bike, measured against where the solver put it
+//!   big_screen.rs  a stadium's big screen: the player's own view, shrunk into its picture
 //!   gpu.rs       the same world through wgpu: uploaded once, skinned and batched on the GPU
 //!   raster.rs    a depth-buffered, perspective-correct, textured triangle rasteriser
 //!   png.rs       a PNG writer, so a frame can be looked at
@@ -40,6 +41,7 @@
 
 pub mod anim;
 pub mod animated_toy;
+pub mod big_screen;
 pub mod biplane;
 pub mod car;
 pub mod chassis;

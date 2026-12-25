@@ -64,6 +64,8 @@ pub struct Surface {
     /// The level of its texture the original reads at a depth (B101a): the GPU path's models read
     /// no sharper than it.
     pub lod: TextureLod,
+    /// Shows the view it is seen in rather than a texture ([`crate::big_screen`], F126).
+    pub big_screen: bool,
 }
 
 impl Default for Surface {
@@ -80,6 +82,7 @@ impl Default for Surface {
             clamp: [false; 2],
             keep_coverage: false,
             lod: TextureLod::default(),
+            big_screen: false,
         }
     }
 }
@@ -120,6 +123,8 @@ impl Surface {
             true => (0, pass),
             false => (pass, 0),
         };
+        // The big screen's picture has no holes to test for.
+        let (cutoff, depth_cutoff) = if m.big_screen { (0, 0) } else { (cutoff, depth_cutoff) };
         Surface {
             shading: m.shading(),
             cutoff: cutoff.min(255) as u8,
@@ -131,6 +136,7 @@ impl Surface {
             clamp: m.clamp,
             keep_coverage: false,
             lod: m.lod,
+            big_screen: m.big_screen,
         }
     }
 }
@@ -511,6 +517,10 @@ impl Assets {
         };
         let m = Material::parse(&crate::ini::text_of(&psm));
         let surface = Surface::of(&m);
+        // Its picture is the view's (F126), whatever file's name ends as its material's does.
+        if surface.big_screen {
+            return (None, surface);
+        }
         if let Some(&i) = self.by_name.get(&asked_key) {
             return (Some(i), surface);
         }
@@ -1156,6 +1166,8 @@ fn texel_of(assets: &Assets) -> impl Fn(u32, f32, f32) -> [u8; 4] + Sync + '_ {
     let chains = assets.soft_levels.lock().unwrap_or_else(|e| e.into_inner()).chains.clone();
     move |tag, u, v| match tag & !(CLAMP_U | CLAMP_V) {
         0 => [255, 255, 255, 255],
+        // Drawn with no picture of the view, the big screen is off.
+        BIG_SCREEN => [0, 0, 0, 255],
         t if t & KEEP != 0 => {
             let chain = &chains[(t & INDEX) as usize - 1];
             let level = &chain[(((t >> LEVEL_SHIFT) & 15) as usize).min(chain.len() - 1)];
@@ -1212,6 +1224,8 @@ const SMOOTH: u32 = 1 << 29;
 const LEVEL_SHIFT: u32 = 24;
 /// The tag's index bits.
 const INDEX: u32 = (1 << LEVEL_SHIFT) - 1;
+/// The tag of a big screen's triangle ([`crate::big_screen`], F126), which has no texture's index.
+const BIG_SCREEN: u32 = INDEX;
 
 /// A [`KEEP`] tag for a triangle of a cut-out that keeps its coverage (`Surface::keep_coverage`,
 /// B157): the level of `chain` its size on screen asks for, from its texture coordinates `uv`, its
@@ -1230,6 +1244,9 @@ fn keep_tag(chain: (usize, usize), uv: [[f32; 2]; 3], clip: [[f32; 4]; 3], size:
 
 /// The tag [`texel_of`] reads: the texture's index plus one (0 for none), with the clamp bits.
 fn tag_of(texture: Option<usize>, surface: &Surface) -> u32 {
+    if surface.big_screen {
+        return BIG_SCREEN;
+    }
     let Some(i) = texture else { return 0 };
     let mut tag = i as u32 + 1;
     if surface.clamp[0] {
@@ -1479,6 +1496,16 @@ pub fn draw_scene(
         }
         drawn
     };
+    // The big screen (F126) shows the frame as it stands without it, and is drawn into it then.
+    if jobs.iter().any(|(loaded, _, _)| loaded.surfaces.iter().any(|s| s.big_screen)) {
+        let screens = batch.take(BIG_SCREEN);
+        if !screens.is_empty() {
+            frame.draw(&batch, &texel_of(assets), light.fog_color);
+            batch = Batch::new(frame.width, frame.height);
+            let picture = crate::big_screen::picture(frame);
+            frame.draw(&screens, &|_, u, v| picture.sample_smooth(u, v), light.fog_color);
+        }
+    }
     // The see-through surfaces that write no depth, over everything else, in the scene's order.
     let drawn = drawn
         + jobs

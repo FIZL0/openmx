@@ -74,6 +74,7 @@ pub(super) fn known_scene() -> (Scene, Assets, Camera) {
         clamp: [false; 2],
         keep_coverage: false,
         lod: Default::default(),
+        big_screen: false,
     };
     assets.models.insert(
         "board".into(),

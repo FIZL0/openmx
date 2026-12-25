@@ -308,6 +308,9 @@ pub struct Material {
     pub clamp: [bool; 2],
     /// How the original picks which level of the texture to read ([`TextureLod`]).
     pub lod: TextureLod,
+    /// It shows the player's own view, not a texture file: a stadium's big screen
+    /// ([`crate::big_screen::shows`], F126).
+    pub big_screen: bool,
 }
 
 /// How the GS picks the level of a material's texture it reads (B101a): `MipMap_1`, the levels it has
@@ -411,6 +414,7 @@ impl Material {
                 .filter(|v| v.len() >= 4)
                 .map(|v| [v[0], v[1], v[2], v[3]]),
             animation: get("TextureAnimation").map(|t| t.to_string()),
+            big_screen: crate::big_screen::shows(get("TextureMap_1"), get("dependentMaterial_1")),
             clamp: [number("wrapModeHorizontal") == Some(1.0), number("wrapModeVertical") == Some(1.0)],
             lod: {
                 let plain = |k: &str| get(k).and_then(|v| v.parse::<f32>().ok());
