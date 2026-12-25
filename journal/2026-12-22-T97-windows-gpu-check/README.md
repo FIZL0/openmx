@@ -1,6 +1,22 @@
 # T97: the Windows graphics-card check (nat01, 4 riders)
 
-Outcome: not run. Blocked until the next release (V172).
+Outcome: still not run. 0.34.0 is out, so it now waits on a person with a physical Windows PC with a graphics card.
+
+## 2026-12-25: 0.34.0 is out
+
+- v0.34.0 contains F125 (checked with git tag --contains).
+- The released openmx-windows-x86_64.zip was downloaded.
+  - Its checksum matches SHA256SUMS.
+  - Its openmx.exe holds the log's texts: openmx-log.txt, gpu adapter, riding:, slow ride.
+  - It was not run.
+- The release notes list fixes for the arrow keys and for keyboard focus after the disc pick. These are the Windows bugs T93 met in the menu.
+- The private network was checked again.
+  - The only Windows machine, the work laptop, is offline. It was last seen 2 days ago.
+  - SSH was not tried again this time.
+- On screen, National01 is called "Seneca Butte" (Race, National). The ask uses that name. The log still says nat01.
+- Each start makes a new log. The last one is kept as openmx-log-previous.txt. The ask says to copy it before reopening the game.
+- The steps were read from the menu code. They were not walked through on Windows.
+- The steps for the person are in the task's ask file.
 
 ## The PC
 
@@ -16,6 +32,7 @@ Outcome: not run. Blocked until the next release (V172).
 
 ## Why it waits for the release
 
+- Done: 0.34.0 is out and has F125.
 - The latest release, v0.33.0, does not have F125 (checked with git merge-base).
   - Without F125 it writes no openmx-log.txt on Windows.
   - F125 is on main, so the next release made from main will have it.
@@ -25,6 +42,7 @@ Outcome: not run. Blocked until the next release (V172).
 
 ## When the release is out: what to ask the person
 
+- Replaced: the ask file now holds these steps.
 - Try the PC over SSH first, in case one is reachable by then.
 - Steps:
   1. On a Windows PC with a graphics card, download the new release's Windows build.
@@ -40,5 +58,5 @@ Outcome: not run. Blocked until the next release (V172).
 
 ## Not verified
 
-- The whole check: no reachable physical Windows PC with a graphics card, and no released build with the log.
+- The whole check: no reachable physical Windows PC with a graphics card.
 - No code changed.
