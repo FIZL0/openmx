@@ -1,0 +1,24 @@
+mask before 844 before (1, 1) 69,59,38 85,70,42 1.20
+mask before 844 before (1, 2) 69,59,38 85,70,42 1.20
+mask before 844 after (1, 1) 69,59,38 70,59,38 1.00
+mask before 844 after (1, 2) 69,59,38 70,59,38 1.01
+mask before 844 after gpu again (1, 1) 69,59,38 70,59,38 1.00
+mask before 844 after gpu again (1, 2) 69,59,38 70,59,38 1.01
+mask before 844 after software (1, 1) 69,59,38 73,62,40 1.05
+mask before 844 after software (1, 2) 69,59,38 73,62,40 1.05
+mask after 1371 before (1, 1) 76,63,41 91,74,45 1.17
+mask after 1371 before (1, 2) 75,63,41 91,74,45 1.19
+mask after 1371 after (1, 1) 76,63,41 76,63,41 1.00
+mask after 1371 after (1, 2) 75,63,41 76,63,41 1.01
+mask after 1371 after gpu again (1, 1) 76,63,41 76,63,41 1.00
+mask after 1371 after gpu again (1, 2) 75,63,41 76,63,41 1.01
+mask after 1371 after software (1, 1) 76,63,41 77,65,42 1.02
+mask after 1371 after software (1, 2) 75,63,41 77,65,42 1.03
+either 1514 before (1, 1) 75,63,41 90,74,45 1.18
+either 1514 before (1, 2) 74,63,41 90,74,45 1.19
+either 1514 after (1, 1) 75,63,41 75,63,41 1.00
+either 1514 after (1, 2) 74,63,41 75,63,41 1.01
+either 1514 after gpu again (1, 1) 75,63,41 75,63,41 1.00
+either 1514 after gpu again (1, 2) 74,63,41 75,63,41 1.01
+either 1514 after software (1, 1) 75,63,41 77,65,42 1.03
+either 1514 after software (1, 2) 74,63,41 77,65,42 1.04

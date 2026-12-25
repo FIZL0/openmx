@@ -192,8 +192,8 @@ pub fn vertex_light(shading: Shading, light: &Lighting, normal: V3, color: [u8; 
             Shading::Diffuse => (light.ambient[c] + light.sun_color[c] * lambert) * paint,
             Shading::Prelit => paint,
             Shading::Constant(rgba) => rgba[c] / 128.0,
-            Shading::Plant { ambient, diffuse } => {
-                plant_light(light.ambient, ambient, diffuse, plant_lambert(light.sun, normal))[c] * paint
+            Shading::Plant { ambient, diffuse, top } => {
+                plant_light(light.ambient, ambient, diffuse, top, plant_lambert(light.sun, normal))[c] * paint
             }
         };
     }
@@ -213,10 +213,10 @@ pub fn plant_lambert(sun: V3, normal: V3) -> f32 {
 
 /// An MX vs. ATV plant's light before its vertex colour (B149, read in R93): the ambient light's
 /// colour times the scene's `EcoAmbientScale`, plus the same colour times `EcoDiffuseScale` and
-/// `lambert`, each colour clamped at [`PLANT_LIGHT_TOP`]. The sun's own colour takes no part.
-pub fn plant_light(ambient: [f32; 3], ambient_scale: [f32; 3], diffuse_scale: [f32; 3], lambert: f32) -> [f32; 3] {
+/// `lambert`, each colour clamped at `top`. The sun's own colour takes no part.
+pub fn plant_light(ambient: [f32; 3], ambient_scale: [f32; 3], diffuse_scale: [f32; 3], top: f32, lambert: f32) -> [f32; 3] {
     std::array::from_fn(|c| {
-        (ambient[c] * ambient_scale[c] + ambient[c] * diffuse_scale[c] * lambert).clamp(0.0, PLANT_LIGHT_TOP)
+        (ambient[c] * ambient_scale[c] + ambient[c] * diffuse_scale[c] * lambert).clamp(0.0, top)
     })
 }
 
@@ -224,6 +224,11 @@ pub fn plant_light(ambient: [f32; 3], ambient_scale: [f32; 3], diffuse_scale: [f
 /// 255 of 128). T58's GS dump of the original at Glamis shows plant colours up to twice the
 /// ambient (137,141,171 of 128), so there is no clamp at 1 (128), as R93 had read.
 pub const PLANT_LIGHT_TOP: f32 = 2.0;
+
+/// The most light an MX vs. ATV plant's picture takes (B179): 1. The original clamps its colours at
+/// 128 as it works them out (0x00473620), and four GS dumps of Glamis show pictures at 128,128,128
+/// on the side the sun is on, never over.
+pub const PICTURE_LIGHT_TOP: f32 = 1.0;
 
 /// The member `file` names, from the first archive that has it by its whole name, and failing that
 /// from the first with a member merely ending in it; the first `map` archives are tried last
@@ -1675,7 +1680,7 @@ mod tests {
             ambient: [137.0 / 255.0, 141.0 / 255.0, 170.0 / 255.0],
             ..light()
         };
-        let plant = Shading::Plant { ambient: [1.0; 3], diffuse: [1.0; 3] };
+        let plant = Shading::Plant { ambient: [1.0; 3], diffuse: [1.0; 3], top: PLANT_LIGHT_TOP };
         let paint = [128, 128, 128, 128];
         // Facing away across the ground, at 60 degrees, and against it.
         let (s, c) = (60f32.to_radians().sin(), 60f32.to_radians().cos());
@@ -1698,7 +1703,7 @@ mod tests {
         let bright = Lighting { ambient: [0.8, 0.9, 1.2], ..nat03 };
         assert_eq!(vertex_light(plant, &bright, v3(-1.0, 0.0, 0.0), paint), [1.6, 1.8, 2.0]);
         // The scene's scales weigh each term.
-        let scaled = Shading::Plant { ambient: [0.5; 3], diffuse: [0.0; 3] };
+        let scaled = Shading::Plant { ambient: [0.5; 3], diffuse: [0.0; 3], top: PLANT_LIGHT_TOP };
         let got = vertex_light(scaled, &nat03, v3(-1.0, 0.0, 0.0), paint);
         assert!((got[0] - 0.5 * 137.0 / 255.0).abs() < 1e-5, "{got:?}");
     }

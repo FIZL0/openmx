@@ -365,10 +365,12 @@ pub enum Shading {
     /// `Vu1StripConstantColor*`: one colour, `ShaderRGBA`, over the whole mesh.
     Constant([f32; 4]),
     /// An MX vs. ATV plant (B149): its light is the ambient's colour twice, once scaled by
-    /// `ambient` and once by `diffuse` and the sun's horizontal lambert, each colour clamped at 1,
-    /// times the vertex colour ([`crate::world::plant_light`]). The scales are the scene's
-    /// `EcoAmbientScale` and `EcoDiffuseScale` ([`Scene::eco_scale`]).
-    Plant { ambient: [f32; 3], diffuse: [f32; 3] },
+    /// `ambient` and once by `diffuse` and the sun's horizontal lambert, each colour clamped at
+    /// `top`, times the vertex colour ([`crate::world::plant_light`]). The scales are the scene's
+    /// `EcoAmbientScale` and `EcoDiffuseScale` ([`Scene::eco_scale`]); `top` is
+    /// [`crate::world::PLANT_LIGHT_TOP`] for a model and [`crate::world::PICTURE_LIGHT_TOP`] for its
+    /// picture (B179).
+    Plant { ambient: [f32; 3], diffuse: [f32; 3], top: f32 },
 }
 
 impl Material {

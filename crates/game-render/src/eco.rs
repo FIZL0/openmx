@@ -40,7 +40,7 @@ use crate::disc::Res;
 use crate::mat::{M4, V3, v3};
 use crate::psg::{Mesh, Model, Node, Strip, Vertex};
 use crate::scene::Shading;
-use crate::world::{Assets, Camera, Lighting, Loaded, Surface};
+use crate::world::{Assets, Camera, Lighting, Loaded, PICTURE_LIGHT_TOP, PLANT_LIGHT_TOP, Surface};
 use std::sync::Mutex;
 
 /// The `[Environment]` distances when a scene leaves them out, as the original's reader has them.
@@ -247,6 +247,27 @@ impl Species {
     /// seen along +z, painted from the atlas with `material`.
     pub fn billboard_model(&self, material: &str) -> Model {
         self.billboard_painted(material, [0x80; 3], &self.billboard_name())
+    }
+
+    /// The billboard as MX vs. ATV draws it (B179, 0x00473620 in SLUS-21104's game overlay): the same
+    /// picture in three columns, its left edge, its trunk and its right edge, each with a normal of
+    /// its own that turns with the camera. The trunk's faces the camera; the edges' face the screen's
+    /// left and right, tilted a tenth away from it. A picture is so lit on the side the sun is on.
+    pub fn billboard_columns(&self, material: &str) -> Model {
+        let mut model = self.billboard_model(material);
+        let (left, right) = self.billboard_span();
+        let [u0, u1, v_bottom, v_top] = self.uv;
+        let h = self.height[0];
+        // In the picture's own space: +x the screen's right, +z along the view.
+        let columns = [
+            (-left, u0, v3(-1.0, 0.0, 0.1).norm()),
+            (0.0, self.trunk_u, v3(0.0, 0.0, -1.0)),
+            (right, u1, v3(1.0, 0.0, 0.1).norm()),
+        ];
+        let vert = |x: f32, y: f32, uv: [f32; 2], normal: V3| Vertex { pos: v3(x, y, 0.0), normal, uv, color: [0x80; 4], node: 0, adc: false };
+        let verts = columns.iter().flat_map(|&(x, u, n)| [vert(x, h, [u, v_top], n), vert(x, 0.0, [u, v_bottom], n)]).collect();
+        model.meshes[0].strips = vec![Strip { verts }];
+        model
     }
 
     /// The billboard's texture's name less its `.tga`, as a material: `springtime2billboard.psm`.
@@ -777,9 +798,12 @@ impl Grove {
         if let Some([ambient, diffuse]) = scene.eco_scale {
             grove.test_as_plants(assets);
             grove.fades_models = true;
-            grove.light_as_plants(Shading::Plant { ambient, diffuse }, assets);
+            grove.light_as_plants(Shading::Plant { ambient, diffuse, top: PLANT_LIGHT_TOP }, assets);
         }
         grove.match_billboards(Some(&Lighting::of(scene)), archives, assets);
+        if let Some([ambient, diffuse]) = scene.eco_scale {
+            grove.light_pictures_as_plants(Shading::Plant { ambient, diffuse, top: PICTURE_LIGHT_TOP }, assets);
+        }
         Ok(Some(grove))
     }
 
@@ -800,13 +824,30 @@ impl Grove {
     }
 
     /// Light the species' models, and their [`cut_out`] copies, as MX vs. ATV lights its plants
-    /// (B149, [`Shading::Plant`]): every material lit by the sun becomes `plant`. The billboards
-    /// keep their light; the matched ones are painted after this to look like the models under it.
+    /// (B149, [`Shading::Plant`]): every material lit by the sun becomes `plant`. The matched
+    /// billboards are painted after this to look like the models under it; the original's own are lit
+    /// by [`Grove::light_pictures_as_plants`].
     pub fn light_as_plants(&self, plant: Shading, assets: &mut Assets) {
         for name in self.models.iter().flat_map(|n| [n.clone(), cut_name(n)]) {
             if let Some(loaded) = assets.models.get_mut(&name) {
                 for s in loaded.surfaces.iter_mut().filter(|s| s.shading == Shading::Diffuse) {
                     s.shading = plant;
+                }
+            }
+        }
+    }
+
+    /// Light the species' own billboards ([`Lod::Original`]'s) as MX vs. ATV lights its plants'
+    /// pictures (B179): in the three columns of [`Species::billboard_columns`], every material lit by
+    /// the sun becoming `picture`. Call it after [`Grove::match_billboards`], whose paint for the
+    /// matched ones ([`Lod::Smooth`]'s, which keep the even light) is over the plain picture.
+    pub fn light_pictures_as_plants(&self, picture: Shading, assets: &mut Assets) {
+        for (sp, name) in self.ecosystem.species.iter().zip(&self.billboards) {
+            if let Some(loaded) = assets.models.get_mut(name) {
+                loaded.model = sp.billboard_columns(&sp.material());
+                loaded.tris = loaded.model.triangles(0);
+                for s in loaded.surfaces.iter_mut().filter(|s| s.shading == Shading::Diffuse) {
+                    s.shading = picture;
                 }
             }
         }
@@ -879,7 +920,8 @@ impl Grove {
         M4([
             [right.x * sw, right.y * sw, right.z * sw, 0.0],
             [0.0, sh, 0.0, 0.0],
-            [flat.x, flat.y, flat.z, 0.0],
+            // As wide as x, so that a normal keeps its slant (B179); the picture itself has no depth.
+            [flat.x * sw, flat.y * sw, flat.z * sw, 0.0],
             [p.x, p.y, p.z, 1.0],
         ])
     }
