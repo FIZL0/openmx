@@ -528,6 +528,12 @@ pub const HOLD_SHARE: f32 = 0.1;
 /// Over how much of the reach the farthest pictures dissolve in, at the least.
 pub const EDGE_SHARE: f32 = 0.06;
 
+/// How much of [`Grove::match_billboards`]' paint a picture lit by the side the sun is on takes, as a
+/// power of it (B180, by eye and by measure at Glamis). The original's has none, and all of it draws
+/// far bushes up to 1.15 of the original's brightness; none of it lets a bush change by a quarter as
+/// its model hands over to its picture. Half keeps the brightness within a tenth of the original's.
+pub const SIDED_PAINT_SHARE: f32 = 0.5;
+
 /// A plant's own number in -1..1, the same on every frame and every machine: where in the band it
 /// changes, so two plants at one distance do not change together.
 pub fn jitter(plant: usize) -> f32 {
@@ -800,10 +806,10 @@ impl Grove {
             grove.fades_models = true;
             grove.light_as_plants(Shading::Plant { ambient, diffuse, top: PLANT_LIGHT_TOP }, assets);
         }
-        grove.match_billboards(Some(&Lighting::of(scene)), archives, assets);
         if let Some([ambient, diffuse]) = scene.eco_scale {
             grove.light_pictures_as_plants(Shading::Plant { ambient, diffuse, top: PICTURE_LIGHT_TOP }, assets);
         }
+        grove.match_billboards(Some(&Lighting::of(scene)), archives, assets);
         Ok(Some(grove))
     }
 
@@ -839,8 +845,8 @@ impl Grove {
 
     /// Light the species' own billboards ([`Lod::Original`]'s) as MX vs. ATV lights its plants'
     /// pictures (B179): in the three columns of [`Species::billboard_columns`], every material lit by
-    /// the sun becoming `picture`. Call it after [`Grove::match_billboards`], whose paint for the
-    /// matched ones ([`Lod::Smooth`]'s, which keep the even light) is over the plain picture.
+    /// the sun becoming `picture`. Call it before [`Grove::match_billboards`], which makes the matched
+    /// ones ([`Lod::Smooth`]'s) from these, so they are lit the same way (B180).
     pub fn light_pictures_as_plants(&self, picture: Shading, assets: &mut Assets) {
         for (sp, name) in self.ecosystem.species.iter().zip(&self.billboards) {
             if let Some(loaded) = assets.models.get_mut(name) {
@@ -883,15 +889,30 @@ impl Grove {
     /// upright leaves do (V55). The paint is the model's mean drawn colour over the picture's under
     /// `light` (the scene's, every way the model may be turned), or under their vertex colours
     /// alone with none. Presentation only, and by eye: a picture cannot have its model's shading.
+    ///
+    /// The matched billboard is the plain one as it stands, its columns and light included: one lit
+    /// by [`Grove::light_pictures_as_plants`] takes [`SIDED_PAINT_SHARE`] of the paint (B180).
     pub fn match_billboards(&mut self, light: Option<&Lighting>, archives: &[Res], assets: &mut Assets) {
-        for (s, sp) in self.ecosystem.species.iter().enumerate() {
+        for s in 0..self.ecosystem.species.len() {
             let (Some(model), Some(board)) = (assets.models.get(&self.models[s]), assets.models.get(&self.billboards[s])) else {
                 continue;
             };
             let (want, got) = (appearance(model, assets, light), appearance(board, assets, light));
-            let paint = std::array::from_fn(|k| (128.0 * want[k] / got[k].max(1.0)).clamp(32.0, 255.0).round() as u8);
+            let sided = board.surfaces.iter().any(|s| matches!(s.shading, Shading::Plant { .. }));
+            let share = if sided { SIDED_PAINT_SHARE } else { 1.0 };
+            let paint: [u8; 3] = std::array::from_fn(|k| (128.0 * (want[k] / got[k].max(1.0)).powf(share)).clamp(32.0, 255.0).round() as u8);
+            let (mut picture, surfaces) = (board.model.clone(), board.surfaces.clone());
+            for v in picture.meshes.iter_mut().flat_map(|m| &mut m.strips).flat_map(|s| &mut s.verts) {
+                v.color = [paint[0], paint[1], paint[2], 0x80];
+            }
+            for node in &mut picture.nodes {
+                node.name = self.matched[s].clone();
+            }
             assets.models.remove(&self.matched[s]);
-            assets.load_model(archives, &self.matched[s], sp.billboard_painted(&sp.material(), paint, &self.matched[s]));
+            assets.load_model(archives, &self.matched[s], picture);
+            if let Some(matched) = assets.models.get_mut(&self.matched[s]) {
+                matched.surfaces = surfaces;
+            }
             load_cut(assets, &self.matched[s]);
         }
     }
