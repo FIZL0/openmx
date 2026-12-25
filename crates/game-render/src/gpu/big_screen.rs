@@ -1,9 +1,16 @@
 //! The big screen's picture on the GPU (F126, [`crate::big_screen`]): once the views are drawn, each
 //! is shrunk into a small texture of its own, which the screen's material shows in that view the
-//! next frame. Black before the first. Nothing is made or drawn where no material is a big screen.
+//! next frame. Black before the first. The screen itself is a plain dark grey in it, near the
+//! original's empty one (F127): its material writes alpha 0 and all else leaves 1, so the shrink can tell, and the
+//! views' pass is not split to copy them before the screen. Nothing is made or drawn where no
+//! material is a big screen.
 
 use super::*;
 use crate::big_screen::{SIZE, TAPS};
+
+/// What a big screen is in its own picture, 0 to 1. The original shows the board behind the screen
+/// there, about 29 of 255 on FS01 and 90 on SX01; this is between the two.
+const EMPTY: f32 = 48.0 / 255.0;
 
 /// A view's part of the texture the views are drawn into: its top left and size, 0 to 1.
 #[repr(C)]
@@ -122,7 +129,7 @@ fn shrink_pipeline(device: &wgpu::Device, format: wgpu::TextureFormat) -> (wgpu:
             uniform_entry(2, wgpu::ShaderStages::FRAGMENT),
         ],
     });
-    let source = format!("const SIZE = vec2f({}.0, {}.0);\nconst TAPS = {}u;\n{SHRINK_WGSL}", SIZE.0, SIZE.1, TAPS);
+    let source = format!("const SIZE = vec2f({}.0, {}.0);\nconst TAPS = {}u;\nconst EMPTY = vec3f({EMPTY:?});\n{SHRINK_WGSL}", SIZE.0, SIZE.1, TAPS);
     let module = device.create_shader_module(wgpu::ShaderModuleDescriptor { label: Some("big screen"), source: wgpu::ShaderSource::Wgsl(source.into()) });
     let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
         label: Some("big screen"),
@@ -148,7 +155,8 @@ fn shrink_pipeline(device: &wgpu::Device, format: wgpu::TextureFormat) -> (wgpu:
     (pipeline, layout)
 }
 
-/// A triangle over the picture, each texel the mean of its reads across the view's part.
+/// A triangle over the picture, each texel the mean of its reads across the view's part, [`EMPTY`]
+/// where they are of a big screen (alpha 0).
 const SHRINK_WGSL: &str = r#"
 struct Part {
   origin: vec2f,
@@ -167,7 +175,8 @@ struct Part {
   for (var i = 0u; i < TAPS * TAPS; i++) {
     let read = (vec2f(f32(i % TAPS), f32(i / TAPS)) + 0.5) / f32(TAPS);
     let uv = (floor(pos.xy) + read) / SIZE;
-    sum += textureSampleLevel(views, samp, part.origin + uv * part.size, 0.0).rgb;
+    let c = textureSampleLevel(views, samp, part.origin + uv * part.size, 0.0);
+    sum += mix(EMPTY, c.rgb, c.a);
   }
   return vec4f(sum / f32(TAPS * TAPS), 1.0);
 }
