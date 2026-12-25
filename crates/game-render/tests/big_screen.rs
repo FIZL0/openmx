@@ -222,7 +222,7 @@ fn the_gpus_picture_leaves_out_the_screen_itself() {
     let at = |(x, y): (usize, usize)| -> [u8; 3] { rgb[(y * W + x) * 3..][..3].try_into().unwrap() };
     // The middle of each half of the screen, and the post's, in the view and then in its picture.
     let halves = on_screen(&camera, (W, H), 0.5, 0.5);
-    for (what, p, want) in [("left half", halves[0], [0; 3]), ("right half", halves[1], [0; 3]), ("post", (W / 2, H / 2), at((W / 2, H / 2)))] {
+    for (what, p, want) in [("left half", halves[0], [48; 3]), ("right half", halves[1], [48; 3]), ("post", (W / 2, H / 2), at((W / 2, H / 2)))] {
         for q in on_screen(&camera, (W, H), (p.0 as f32 + 0.5) / W as f32, (p.1 as f32 + 0.5) / H as f32) {
             assert_eq!(at(q), want, "the picture's {what}, at {q:?}");
         }

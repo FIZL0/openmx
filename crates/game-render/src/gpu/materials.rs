@@ -7,7 +7,7 @@ pub(super) const ADDITIVE: u32 = 2;
 /// Its bit for a material that is not blended, whose texels' alpha is no part of the picture: it
 /// writes 1, so that only a big screen ([`BIG_SCREEN`]) leaves less in the views' alpha.
 pub(super) const SOLID: u32 = 4;
-/// Its bit for a big screen's material, which writes alpha 0: the next picture leaves it out (F127).
+/// Its bit for a big screen's material, not blended either, which writes alpha 0: the next picture leaves it out (F127).
 pub(super) const BIG_SCREEN: u32 = 8;
 
 #[repr(C)]
@@ -331,8 +331,8 @@ impl Renderer {
             shading: key.shading.0 as u32,
             coverage: key.keep_coverage as u32
                 | match key.pipeline.blend {
-                    _ if key.big_screen => BIG_SCREEN,
                     Blend::Add => ADDITIVE,
+                    Blend::Opaque if key.big_screen => BIG_SCREEN,
                     Blend::Opaque => SOLID,
                     Blend::Alpha => 0,
                 },

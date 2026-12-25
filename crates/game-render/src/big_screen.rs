@@ -7,7 +7,8 @@
 //!
 //! Both renderers keep the original's size and shrink a view the same way, [`TAPS`] x [`TAPS`]
 //! reads a texel. The GPU ([`crate::gpu`]) shows the view as it was a frame ago, as each is copied
-//! once drawn, with the screen itself black in it; the software renderer copies the frame before it draws the screen itself.
+//! once drawn, with the screen itself a plain grey in it; the software renderer copies the frame
+//! before it draws the screen itself.
 
 use crate::pst::Texture;
 use crate::raster::Frame;
