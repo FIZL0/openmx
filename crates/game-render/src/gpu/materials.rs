@@ -93,6 +93,7 @@ pub(super) struct MaterialKey {
     pub(super) clamp: [bool; 2],
     pub(super) keep_coverage: bool,
     pub(super) lod: crate::scene::TextureLod,
+    pub(super) big_screen: bool,
 }
 
 impl MaterialKey {
@@ -121,6 +122,7 @@ impl MaterialKey {
             clamp: s.clamp,
             keep_coverage: s.keep_coverage,
             lod: s.lod,
+            big_screen: s.big_screen,
         }
     }
 }

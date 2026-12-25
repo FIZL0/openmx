@@ -434,6 +434,13 @@ impl Batch {
     pub fn append(&mut self, mut later: Batch) {
         self.tris.append(&mut later.tris);
     }
+
+    /// Take the triangles queued under `tag` out into a batch of their own, each part in its order.
+    pub fn take(&mut self, tag: u32) -> Batch {
+        let (taken, left) = std::mem::take(&mut self.tris).into_iter().partition(|q| q.tag == tag);
+        self.tris = left;
+        Batch { width: self.width, height: self.height, tris: taken }
+    }
 }
 
 /// The near-plane clip of [`Frame::triangle_with`]: the one or two triangles that are left.

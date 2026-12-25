@@ -79,6 +79,7 @@ pub use sprites::Sprite as Particle;
 mod glows;
 mod shadows;
 mod texture_frames;
+mod big_screen;
 
 // The renderer by area (C49).
 mod setup;
@@ -286,6 +287,8 @@ pub struct Renderer {
     material_ids: HashMap<MaterialKey, usize>,
     /// The materials whose texture is animated (B87, [`texture_frames`]).
     animated: Vec<texture_frames::Animated>,
+    /// The big screens' pictures (F126).
+    big_screens: big_screen::BigScreens,
     models: Vec<GpuModel>,
     model_ids: HashMap<String, Option<usize>>,
     /// The bind poses, as uploaded, one matrix after another; entry 0 is the identity.
@@ -714,6 +717,7 @@ impl Renderer {
             materials: Vec::new(),
             material_ids: HashMap::new(),
             animated: Vec::new(),
+            big_screens: Default::default(),
             models: Vec::new(),
             model_ids: HashMap::new(),
             // Entry 0 is the identity: what places a vertex whose node a pose does not reach, as

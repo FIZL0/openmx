@@ -76,3 +76,9 @@ _Avoid_: PSMCT16S mode
 **flash group**:
 One of the numbered sets of crowd camera flashes in an MX vs. ATV stadium (CameraFlash01, 02, 03); each set pops its own few flashes at a time and bursts at a finish or a trick.
 _In code_: camera_flashes::FlashGroups
+
+**Big screen**:
+The video board above a stadium's stands in MX vs. ATV and Untamed, showing the player's own view
+_Said_: the big screen above the stands
+_In code_: big_screen, BigScreens
+_Avoid_: jumbotron, video wall
