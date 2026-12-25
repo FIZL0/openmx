@@ -14,6 +14,8 @@
   - F119a (win a race in the original).
   - V169 x2 (Mac app; iPhone and Android apps).
   - B171a (a real Windows PC with no graphics driver).
+- No duplicates among the 10: the phone checks each look at a different thing (near ground detail, 16-Bit Colour, render scale, big screens, the apps starting). None is stale.
+- F119a was not tried here. Its own journal says why it needs a person: it takes a top-3 finish in a whole SX04 race, and blind pad presses did not even score a stunt.
 - Filed B179: the three far bushes on the dune at the lm-bleacher_long pose are 1.20 times as bright in the port as in the original, and paler by eye.
 
 ## How the plants were measured
@@ -27,6 +29,11 @@
 - 17 are within 10 percent of the original's brightness (0.93 to 1.09) and within .015 red share.
 - The one that is not: the three far bushes on the dune at lm-bleacher_long, 1.20, and paler by eye. Filed as B179.
 - Also looked at by eye as side-by-side crops at 3x. Near bushes match, though the port's leaves are crisper.
+
+- How far to trust it:
+  - centre-w's near bush reads 1.08, but the rest of its crop reads 0.68. The original's crop has the compass and its white N in it, which the port's shot lacks. The crop needed no shift.
+  - The shift is picked to make the original look most like the port, which leans towards a match. No crop moved more than 2 px.
+  - Only start had the sun glare problem. In the other six poses the rest of each crop reads 0.92 to 1.13, centre-w's near crop aside.
 
 ## Tried first
 - Start and live were read against T42's originals (nat03-2026-12-10) first. They read 1.12 to 1.67, bushes and background alike, because those originals show no sun glare.
@@ -58,7 +65,7 @@ The table in numbers.md is the output of step 3.
 ## Not verified
 - The 10 kept checks; none was run.
 - The plants on the software renderer.
-- Maps other than Glamis.
+- Plants on maps other than Glamis. B149a's fix was made and measured on Glamis only.
 - The mask counts plant shadows as plant.
 - The run page's card: hidden until T104 lands. Counted from the file: 10.
 - The list is exactly at the limit, so the next check added files another triage.
