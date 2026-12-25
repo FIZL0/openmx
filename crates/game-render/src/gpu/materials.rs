@@ -4,6 +4,11 @@ use super::*;
 
 /// [`MaterialUniform::coverage`]'s bit for an additive material.
 pub(super) const ADDITIVE: u32 = 2;
+/// Its bit for a material that is not blended, whose texels' alpha is no part of the picture: it
+/// writes 1, so that only a big screen ([`BIG_SCREEN`]) leaves less in the views' alpha.
+pub(super) const SOLID: u32 = 4;
+/// Its bit for a big screen's material, which writes alpha 0: the next picture leaves it out (F127).
+pub(super) const BIG_SCREEN: u32 = 8;
 
 #[repr(C)]
 #[derive(Clone, Copy, Pod, Zeroable)]
@@ -324,7 +329,13 @@ impl Renderer {
             constant,
             cutoff: if keep > SOLID_MIPS { KEEP_EDGE as f32 } else { cutoff as f32 },
             shading: key.shading.0 as u32,
-            coverage: key.keep_coverage as u32 | if key.pipeline.blend == Blend::Add { ADDITIVE } else { 0 },
+            coverage: key.keep_coverage as u32
+                | match key.pipeline.blend {
+                    _ if key.big_screen => BIG_SCREEN,
+                    Blend::Add => ADDITIVE,
+                    Blend::Opaque => SOLID,
+                    Blend::Alpha => 0,
+                },
             below,
             lod: lod_uniform(surface, over, texture.map_or(0, |t| assets.upscaled(t))),
             diffuse,

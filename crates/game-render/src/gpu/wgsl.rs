@@ -236,6 +236,10 @@ fn node_matrix(i: u32) -> mat4x4f {
   if ((material.coverage & 2u) != 0u) {
     return vec4f(out / 255.0 * (t.a / 255.0), t.a / 255.0);
   }
+  // Unblended, the alpha only says what a big screen's picture keeps (F127): all but the screen.
+  if ((material.coverage & 12u) != 0u) {
+    return vec4f(out / 255.0, select(1.0, 0.0, (material.coverage & 8u) != 0u));
+  }
   return vec4f(out / 255.0, t.a / 255.0);
 }
 

@@ -1,6 +1,9 @@
 //! The big screen's picture on the GPU (F126, [`crate::big_screen`]): once the views are drawn, each
 //! is shrunk into a small texture of its own, which the screen's material shows in that view the
-//! next frame. Black before the first. Nothing is made or drawn where no material is a big screen.
+//! next frame. Black before the first. The screen itself is left black in it, as the original's is
+//! empty (F127): its material writes alpha 0 and all else leaves 1, so the shrink can tell, and the
+//! views' pass is not split to copy them before the screen. Nothing is made or drawn where no
+//! material is a big screen.
 
 use super::*;
 use crate::big_screen::{SIZE, TAPS};
@@ -148,7 +151,8 @@ fn shrink_pipeline(device: &wgpu::Device, format: wgpu::TextureFormat) -> (wgpu:
     (pipeline, layout)
 }
 
-/// A triangle over the picture, each texel the mean of its reads across the view's part.
+/// A triangle over the picture, each texel the mean of its reads across the view's part, black where
+/// they are of a big screen (alpha 0).
 const SHRINK_WGSL: &str = r#"
 struct Part {
   origin: vec2f,
@@ -167,7 +171,8 @@ struct Part {
   for (var i = 0u; i < TAPS * TAPS; i++) {
     let read = (vec2f(f32(i % TAPS), f32(i / TAPS)) + 0.5) / f32(TAPS);
     let uv = (floor(pos.xy) + read) / SIZE;
-    sum += textureSampleLevel(views, samp, part.origin + uv * part.size, 0.0).rgb;
+    let c = textureSampleLevel(views, samp, part.origin + uv * part.size, 0.0);
+    sum += c.rgb * c.a;
   }
   return vec4f(sum / f32(TAPS * TAPS), 1.0);
 }

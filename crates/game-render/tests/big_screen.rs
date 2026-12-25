@@ -180,3 +180,52 @@ fn the_gpu_shows_each_view_on_its_own_screen_from_the_second_frame() {
     shows_itself("GPU, player 1", &split, 0, (W / 2, H), &cameras[0]);
     shows_itself("GPU, player 2", &split, W / 2, (W / 2, H), &cameras[1]);
 }
+
+/// F127: the screen is empty in its own picture, as the original's is, and only it is: a post before it,
+/// not blended, whose texels have an alpha of 0 (a gloss mask, as the machines' have), is there.
+#[cfg(feature = "gpu")]
+#[test]
+fn the_gpus_picture_leaves_out_the_screen_itself() {
+    use game_render::gpu::{Renderer, Scene3, Target, View};
+    use game_render::world::Lighting;
+    let mut gpu = match Renderer::headless() {
+        Ok(r) => r,
+        Err(e) => {
+            println!("SKIPPED: {e}");
+            return;
+        }
+    };
+    let (mut scene, mut assets) = stadium();
+    assets.textures.push(Texture { width: 8, height: 8, rgba: [250, 250, 250, 0].repeat(64) });
+    let model = board([0.4, 0.4], 1.0);
+    let tris = model.triangles(0);
+    let surface = Surface { shading: Shading::Prelit, cutoff: 0, depth_cutoff: 0, ..Surface::default() };
+    assets.models.insert("post".into(), Loaded { model, tris, textures: vec![Some(1)], surfaces: vec![surface], radius: 1.0 });
+    scene.models.push(Placement { model: "post".into(), pos: v3(0.0, 0.0, 14.9), look: v3(0.0, 0.0, 1.0), up: v3(0.0, 1.0, 0.0) });
+    gpu.set_scene(&scene);
+    gpu.set_sky(None);
+    let light = Lighting::of(&scene);
+    let (w, h) = (W as u32, H as u32);
+    let texture = gpu.offscreen(w, h);
+    let target = texture.create_view(&Default::default());
+    let camera = camera(1.0);
+    let views = [View { rect: [0, 0, w, h], camera: &camera, actors: &[] }];
+    // Long enough for a screen in the screen in the screen.
+    for _ in 0..4 {
+        gpu.render(
+            &Target { view: &target, size: (w, h), frame: [0, 0, w, h], scale: 1 },
+            &assets,
+            &Scene3 { views: &views, poses: &[], overlay: &[], sprites: &[], light: &light },
+        );
+    }
+    let rgb = gpu.read(&texture);
+    let at = |(x, y): (usize, usize)| -> [u8; 3] { rgb[(y * W + x) * 3..][..3].try_into().unwrap() };
+    // The middle of each half of the screen, and the post's, in the view and then in its picture.
+    let halves = on_screen(&camera, (W, H), 0.5, 0.5);
+    for (what, p, want) in [("left half", halves[0], [0; 3]), ("right half", halves[1], [0; 3]), ("post", (W / 2, H / 2), at((W / 2, H / 2)))] {
+        for q in on_screen(&camera, (W, H), (p.0 as f32 + 0.5) / W as f32, (p.1 as f32 + 0.5) / H as f32) {
+            assert_eq!(at(q), want, "the picture's {what}, at {q:?}");
+        }
+    }
+    assert!(at((W / 2, H / 2)).iter().all(|&c| c > 200), "the post is in the view");
+}
