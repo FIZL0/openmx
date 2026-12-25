@@ -28,7 +28,7 @@ pub(super) struct MaterialUniform {
     /// reads no sharper than (B101a).
     pub(super) lod: [f32; 4],
     /// A plant's ([`Shading::Plant`], shading 3): the scene's `EcoDiffuseScale` in `rgb`, its
-    /// `EcoAmbientScale` going in `constant`'s (B149).
+    /// `EcoAmbientScale` going in `constant`'s (B149) and its clamp in `constant`'s alpha (B179).
     pub(super) diffuse: [f32; 4],
 }
 
@@ -90,7 +90,7 @@ impl PipelineKey {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub(super) struct MaterialKey {
     pub(super) texture: Option<usize>,
-    pub(super) shading: (u8, [u32; 6]),
+    pub(super) shading: (u8, [u32; 7]),
     pub(super) cutoff: u8,
     pub(super) depth_cutoff: u8,
     pub(super) pipeline: PipelineKey,
@@ -104,10 +104,10 @@ pub(super) struct MaterialKey {
 impl MaterialKey {
     pub(super) fn of(texture: Option<usize>, s: &Surface) -> MaterialKey {
         let shading = match s.shading {
-            Shading::Diffuse => (0, [0; 6]),
-            Shading::Prelit => (1, [0; 6]),
-            Shading::Constant(c) => (2, [c[0], c[1], c[2], c[3], 0.0, 0.0].map(f32::to_bits)),
-            Shading::Plant { ambient: a, diffuse: d } => (3, [a[0], a[1], a[2], d[0], d[1], d[2]].map(f32::to_bits)),
+            Shading::Diffuse => (0, [0; 7]),
+            Shading::Prelit => (1, [0; 7]),
+            Shading::Constant(c) => (2, [c[0], c[1], c[2], c[3], 0.0, 0.0, 0.0].map(f32::to_bits)),
+            Shading::Plant { ambient: a, diffuse: d, top } => (3, [a[0], a[1], a[2], d[0], d[1], d[2], top].map(f32::to_bits)),
         };
         let blend = match (s.blend, s.additive) {
             (false, _) => Blend::Opaque,
@@ -319,7 +319,7 @@ impl Renderer {
         };
         let (constant, diffuse) = match surface.shading {
             Shading::Constant(c) => (c, [0.0; 4]),
-            Shading::Plant { ambient: a, diffuse: d } => ([a[0], a[1], a[2], 1.0], [d[0], d[1], d[2], 1.0]),
+            Shading::Plant { ambient: a, diffuse: d, top } => ([a[0], a[1], a[2], top], [d[0], d[1], d[2], 1.0]),
             _ => ([128.0; 4], [0.0; 4]),
         };
         let split = surface.depth_write && surface.depth_cutoff > surface.cutoff;
