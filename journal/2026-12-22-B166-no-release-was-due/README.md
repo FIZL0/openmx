@@ -32,6 +32,28 @@ The runner filed B166 because no release appeared after V171 (auto release, idle
 - The runner treats a release task that ends with "no release" as a failed release. It then files a fix task.
 - That behaviour is in agent-runner, not in this repo.
 
+## Second session (2026-12-25)
+
+- The person did not answer the DECIDE. After 3 days the runner took the recommended answer: "No, keep 0.33.0 until something changes".
+- Checked on main, before any fix:
+  - `gh release list`: v0.33.0 (2026-12-22 04:18 UTC) is still latest. So "no release appeared after V171" still reproduces as reported.
+  - That is not a failure. V171 made no release on purpose.
+  - `gh run list`: no failed run in the last 10. Only pages runs, which succeeded or were cancelled.
+- Something has changed. `git log v0.33.0..main` now has player-facing work, landed 12-22 and 12-23:
+  - F125: Windows writes openmx-log.txt.
+  - B167, B171 and B171a: races on slow PCs and with no graphics card.
+  - B173: the no-graphics-card notice stays 12 s.
+  - B169: online races on a slow PC.
+  - B170: arrow keys work on Windows.
+  - B172: the game window takes the keyboard after the disc picker.
+  - B168 and B174: the user name is kept out of the log and of the builds.
+- So a release is due under the answer's own condition.
+- V172 is that release. It is queued and waits only on B166. It reopens when B166 lands.
+- B166 does not publish itself, so two tasks do not make the same release.
+- RELEASE_NOTES.md still has no bullets. None of those tasks added one.
+- V172 has to write them, as V170 did for 0.33.0. Without bullets, tools/release.sh falls back to commit subjects.
+- No code changed in B166.
+
 ## Not verified
 
 - none
