@@ -1,6 +1,6 @@
 # R106: bushes.py output, sets 2 and 3
 
-Set 1 (smooth, `--foliage original`) is in README.md. Set 2 and set 3 are below, as bushes.py printed them.
+Set 1 (smooth, `--foliage original`) is in README.md. Sets 2, 3 and 4 are below, as bushes.py printed them.
 
 ## Set 2: default smooth plants, cut-out leaves (what players see)
 
@@ -27,7 +27,7 @@ Set 1 (smooth, `--foliage original`) is in README.md. Set 2 and set 3 are below,
 
 - near: 8 bushes. Brightness mean 1.04, 0.88 to 1.20. Red share within -0.016 to +0.002.
 - far: 10 bushes. Brightness mean 1.02, 0.95 to 1.15. Red share within -0.012 to +0.002.
-- Far rows against 0.90 to 1.10: 9 in, 1 out (lm-bleacher_long dune, right, 1.15).
+- Far rows against 0.90 to 1.10: 9 in, 1 out (lm-bleacher_long, on the dune, right, 1.15).
 - The near rows out of range are cut-out models, not the pictures' light: centre-w near (1.20) and ridge near (0.88). centre-w near's crop has the original's compass in it (T104 said so).
 
 ## Set 3: sided light on the matched pictures (trial, reverted; `--foliage original`)
@@ -56,3 +56,30 @@ Set 1 (smooth, `--foliage original`) is in README.md. Set 2 and set 3 are below,
 - near: 8 bushes. Brightness mean 1.02, 0.93 to 1.09. Same as set 1 to within .01.
 - far: 10 bushes. Brightness mean 1.02, 0.95 to 1.09. All 10 in 0.90 to 1.10.
 - The dune row's mask grows from 895 px (set 1) to 1360 px (set 3). See the mask check in README.md.
+
+## Set 4: sided light, default cut-out leaves (trial, reverted; what players see)
+
+| Pose | Bush | | Plant px | Moved | Original | Port | Brightness, port/original | Red share, original | Red share, port | Brightness of the rest |
+|---|---|---|---|---|---|---|---|---|---|---|
+| centre-s | near, bottom | near | 10280 | 1,1 | 81,70,49 | 91,79,56 | 1.13 | 0.406 | 0.403 | 0.93 |
+| centre-s | on the ridge | far | 643 | 1,1 | 92,78,50 | 91,78,50 | 1.00 | 0.418 | 0.415 | 1.00 |
+| centre-s | right of the board | far | 79 | 1,0 | 92,79,51 | 95,81,52 | 1.03 | 0.415 | 0.417 | 1.03 |
+| centre-w | near, bottom | near | 5410 | 0,0 | 68,58,42 | 80,70,51 | 1.20 | 0.404 | 0.400 | 0.68 |
+| centre-w | on the skyline | far | 1029 | -1,-1 | 98,84,60 | 102,87,62 | 1.04 | 0.404 | 0.406 | 1.06 |
+| ridge | right, near | near | 3036 | -2,0 | 84,75,57 | 75,67,49 | 0.88 | 0.390 | 0.392 | 1.14 |
+| ridge | row in the dip | far | 1456 | 0,0 | 88,75,53 | 91,78,55 | 1.04 | 0.407 | 0.406 | 1.01 |
+| ridge | left of the dip | far | 579 | 0,0 | 77,66,48 | 83,71,51 | 1.08 | 0.403 | 0.403 | 0.94 |
+| lm-billboard_fullbore_05 | big one, right | near | 11377 | 1,0 | 80,70,52 | 86,75,57 | 1.08 | 0.399 | 0.395 | 0.98 |
+| lm-billboard_fullbore_05 | in front of the fence | near | 2429 | 1,0 | 67,62,48 | 71,67,51 | 1.07 | 0.376 | 0.373 | 1.10 |
+| lm-bleacher_small | left of the stand | far | 886 | 0,0 | 94,80,51 | 96,82,51 | 1.02 | 0.418 | 0.420 | 0.94 |
+| lm-bleacher_small | dune, upper | far | 181 | 1,1 | 113,91,60 | 111,90,59 | 0.99 | 0.429 | 0.428 | 1.01 |
+| lm-bleacher_small | dune, right | far | 826 | 1,1 | 106,86,56 | 106,87,56 | 1.00 | 0.426 | 0.426 | 0.98 |
+| lm-bleacher_long | on the dune, right | far | 1434 | 1,2 | 75,63,41 | 73,62,40 | 0.98 | 0.419 | 0.417 | 0.95 |
+| lm-bleacher_long | behind the stand | far | 982 | 1,1 | 86,71,50 | 80,67,45 | 0.94 | 0.415 | 0.415 | 0.94 |
+| start | big one | near | 9866 | 1,1 | 126,105,64 | 121,102,64 | 0.97 | 0.427 | 0.422 | 1.01 |
+| start | left | near | 2103 | 0,0 | 96,76,50 | 88,73,51 | 0.96 | 0.432 | 0.416 | 1.08 |
+| start | middle | near | 2264 | 1,0 | 105,81,50 | 102,81,52 | 1.00 | 0.445 | 0.434 | 1.02 |
+
+- near: 8 bushes. Brightness mean 1.04, 0.88 to 1.20. Same as set 2.
+- far: 10 bushes. Brightness mean 1.01, 0.94 to 1.08. All 10 in 0.90 to 1.10.
+- The dune row (lm-bleacher_long, on the dune, right) is 0.98 here, against 1.15 in set 2.

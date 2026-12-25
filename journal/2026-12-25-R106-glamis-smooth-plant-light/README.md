@@ -37,12 +37,18 @@ Yes. The smooth setting's matched pictures should take the sided light B179 gave
 
 - Near: 8 bushes. Brightness mean 1.02, 0.93 to 1.09.
 - Far: 10 bushes. Brightness mean 1.02, 0.95 to 1.16.
-- Far rows against 0.90 to 1.10: 9 in, 1 out. The out one is the lm-bleacher_long dune, right (1.16). That is the dune B179 was about.
+- Far rows against 0.90 to 1.10: 9 in, 1 out. The out one is lm-bleacher_long, on the dune, right (1.16). That is the dune B179 was about.
 
-## Sets 2 and 3
+## Sets 2, 3 and 4
 - Full tables are in numbers.md beside this file.
 - Set 2 (default cut-out leaves, what players see): far 0.95 to 1.15, 9 in, 1 out (the same dune row at 1.15). Near 0.88 to 1.20 (see numbers.md).
 - Set 3 (the sided light, trial only): all 10 far rows in 0.95 to 1.09. The dune row is 1.01.
+- Set 4 (the sided light, default cut-out leaves, trial only): all 10 far rows 0.94 to 1.08, mean 1.01. The dune row (lm-bleacher_long, on the dune, right) is 0.98, down from 1.15 today. Near rows equal set 2.
+
+## Not every row improved
+- With `--foliage original`, sided light moves three far rows up: centre-s right of the board 1.02 to 1.05, ridge row in the dip 1.03 to 1.05, ridge left of the dip 1.06 to 1.09 (close to the 1.10 limit).
+- lm-bleacher_long, behind the stand goes 1.06 to 0.95 (cut-out leaves: 1.05 to 0.94).
+- The far mean stays about 1.01 to 1.02. The gain is in the one out row.
 
 ## Mask check
 - fixed_mask.py on the lm-bleacher_long shots: the dune mask grows from 895 to 1360 px.
@@ -66,6 +72,7 @@ Run from the worktree root. `./kit display` is needed for shoot.sh. The mods fol
    - `python3 -B journal/2026-12-25-T104-triage-by-hand-list/bushes.py /home/rycs/repos/openmx-mods/out/accuracy/nat03-2026-12-10 /home/rycs/repos/openmx-mods/out/accuracy/nat03-r92-sw target/r106/with target/r106/without SHEET_DIR`
 2. Set 2, default cut-out leaves: the same shoot.sh without `--foliage original`, into target/r106/cut-with and target/r106/cut-without, then the same bushes.py call with those two folders.
 3. Set 3, trial: the sided-light edit of Grove::light_pictures_as_plants in crates/game-render/src/eco.rs (not committed: its loop over `billboards` also takes `matched` and their `cut_name` copies; rebuild), then shoot.sh with `--foliage original` into target/r106/sided, then bushes.py with target/r106/sided and target/r106/without.
+4. Set 4, trial with default cut-out leaves: the same build, shoot.sh with no extra args into target/r106/cut-sided, then bushes.py with target/r106/cut-sided and target/r106/cut-without.
 
 SHEET_DIR is an empty folder for the side-by-side crops.
 
