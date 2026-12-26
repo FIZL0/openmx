@@ -50,6 +50,9 @@ const NEAR_TURN: f32 = 0.25;
 /// The mean over every settled part and tick, in feet (steady riding sits near 0.002 ft).
 const MEAN_AT: f32 = 0.01;
 
+/// The speed, in ft/s along any axis, over which two ticks of a ride cannot leave the bike's node alike.
+const MOVING: f32 = 1.0;
+
 /// One tick of an S74 bones capture: each region the recorder read, by name, as its bytes.
 struct Row {
     frame: u32,
@@ -147,7 +150,30 @@ fn capture_in(task: &str, name: &str) -> Option<Vec<Row>> {
         }
     }
     rows.retain(|r| r.fields.contains_key(&format!("node{}", JOINTS - 1)));
+    read_on_time(&format!("{task}/{name}"), &rows);
     Some(rows)
+}
+
+/// **Every row holds its own tick** (S509). A slow watcher can file tick f+1's data under f and again
+/// under f+1, with its own torn count at 0: the port, carried on those rows, is then handed two ticks'
+/// move in one step and throws the body feet off the original's. A row with the bike's node and the
+/// joints of the row before it while the bike moves gives that away.
+fn read_on_time(name: &str, rows: &[Row]) {
+    let late: Vec<u32> = rows
+        .windows(2)
+        .filter(|w| {
+            let v = w[1].quad("req", 0x90);
+            w[1].frame == w[0].frame + 1
+                && v.x().abs().max(v.y().abs()).max(v.z().abs()) > MOVING
+                && ["bike.node", "joints"].iter().all(|k| w[0].bytes(k) == w[1].bytes(k))
+        })
+        .map(|w| w[0].frame)
+        .collect();
+    assert!(
+        late.is_empty(),
+        "context/{name}.txt: rows {late:?} were read a tick late. Play the tape again and merge the plays \
+         (research/journal/2026-12-26-s509-late-rows/capture/merge_plays.py)"
+    );
 }
 
 /// The ride kit off the disc as the shell builds it, and which skeleton node each part is.
