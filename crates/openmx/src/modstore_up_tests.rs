@@ -1,7 +1,7 @@
 //! The upload side's tests (P199): the token read from a paste and kept owner-only, the player's own
 //! mods found (a disc-made one among them), a mod folder packed into a zip Install's checks take, the
-//! re-upload plan, and a fake Hugging Face on localhost that takes commits (preupload, LFS in one PUT
-//! and in parts, the commit's NDJSON, a PR's status): an upload opens a PR another player's Browse
+//! re-upload plan, and a fake Hugging Face on localhost that takes commits (preupload, B181's xet
+//! uploads, the commit's NDJSON, a PR's status): an upload opens a PR another player's Browse
 //! lists and installs, a re-upload and a second mod go onto that PR, the same zip is skipped, My
 //! public mods lists them, and take-down takes one out of the PR and then closes it.
 
@@ -40,18 +40,19 @@ struct Pr {
     head: u32,
 }
 
-/// The fake Hub's repo: `main`'s files, the PRs, LFS objects (and parts on their way), and every
-/// commit as (where, summary).
+/// The fake Hub's repo: `main`'s files, the PRs, the xorbs sent (each one's chunks), the files their
+/// shards made (by sha256), and every commit as (where, summary).
 #[derive(Default)]
 struct Hub {
     main: BTreeMap<String, Vec<u8>>,
     prs: BTreeMap<u32, Pr>,
     lfs: HashMap<String, Vec<u8>>,
-    parts: HashMap<String, BTreeMap<u32, Vec<u8>>>,
+    xorbs: HashMap<String, Vec<Vec<u8>>>,
     commits: Vec<(String, String)>,
-    multipart: usize,
-    /// P241: this many part PUTs are refused (503), as a cut or a busy store.
-    fail_parts: usize,
+    /// P241: this many xorbs are refused (503), as a cut or a busy store.
+    fail_xorbs: usize,
+    /// This many xorbs are refused as sent with a key that has run out (401).
+    stale_keys: usize,
     /// Every request, as `METHOD path`.
     asked: Vec<String>,
 }
@@ -98,6 +99,7 @@ impl Fake {
                     let who = match header("authorization").as_deref() {
                         Some(a) if a == format!("Bearer {TOKEN_OK}") => Some("tester"),
                         Some(a) if a == format!("Bearer {TOKEN_READ}") => Some("reader"),
+                        Some("Bearer xet_key") => Some("xet"),
                         _ => None,
                     };
                     let (status, out) = Fake::route(&mut h.lock().unwrap(), &b, &method, &path, &body, who);
@@ -147,7 +149,7 @@ impl Fake {
                 let Some((rev, file)) = rest.split_once('/') else { return missing };
                 Fake::files(hub, rev).and_then(|f| f.get(file).cloned()).map_or(missing, |b| (200, b))
             }
-            _ if who.is_none() && !path.starts_with("/lfs-") => refused,
+            _ if who.is_none() => refused,
             "POST" if path.starts_with(&format!("{api}/preupload/")) => {
                 let ask: Value = serde_json::from_slice(body).unwrap();
                 let files: Vec<Value> = ask["files"].as_array().unwrap().iter().map(|f| {
@@ -156,54 +158,38 @@ impl Fake {
                 }).collect();
                 ok(json!({ "files": files }))
             }
-            "POST" if path == format!("/datasets/{REPO}.git/info/lfs/objects/batch") => {
-                let ask: Value = serde_json::from_slice(body).unwrap();
-                let (oid, size) = (ask["objects"][0]["oid"].as_str().unwrap().to_string(), ask["objects"][0]["size"].as_u64().unwrap());
-                if hub.lfs.contains_key(&oid) {
-                    return ok(json!({ "objects": [{ "oid": oid, "size": size }] }));
+            // as Hugging Face answers the git-lfs way since December 2026
+            "POST" if path == format!("/datasets/{REPO}.git/info/lfs/objects/batch") => (400, b"{\"message\":\"Pull request LFS uploads without write access require the xet transfer adapter.\"}".to_vec()),
+            "GET" if path.starts_with(&format!("{api}/xet-write-token/")) => {
+                let rev = &path[api.len() + 17..];
+                if rev != "main?create_pr=1" && Fake::files(hub, rev).is_none() {
+                    return missing;
                 }
-                let verify = json!({ "href": format!("{base}/lfs-verify") });
-                // a big object in parts of 256 bytes, as S3 multipart; a small one in one PUT
-                if size > 600 {
-                    let mut header = serde_json::Map::new();
-                    header.insert("chunk_size".into(), json!("256"));
-                    for i in 0..size.div_ceil(256) {
-                        header.insert((i + 1).to_string(), json!(format!("{base}/lfs-part/{oid}/{}", i + 1)));
-                    }
-                    ok(json!({ "objects": [{ "oid": oid, "size": size, "actions": { "upload": { "href": format!("{base}/lfs-done/{oid}"), "header": header }, "verify": verify } }] }))
-                } else {
-                    ok(json!({ "objects": [{ "oid": oid, "size": size, "actions": { "upload": { "href": format!("{base}/lfs-put/{oid}") }, "verify": verify } }] }))
-                }
+                ok(json!({ "casUrl": format!("{base}/cas"), "accessToken": "xet_key", "exp": 1 }))
             }
-            "PUT" if path.starts_with("/lfs-put/") => {
-                hub.lfs.insert(path["/lfs-put/".len()..].to_string(), body.to_vec());
-                (200, Vec::new())
+            _ if path.starts_with("/cas/") && who != Some("xet") => refused,
+            "POST" if path.starts_with("/cas/v1/xorbs/default/") && hub.stale_keys > 0 => {
+                hub.stale_keys -= 1;
+                refused
             }
-            "PUT" if path.starts_with("/lfs-part/") && hub.fail_parts > 0 => {
-                hub.fail_parts -= 1;
+            "POST" if path.starts_with("/cas/v1/xorbs/default/") && hub.fail_xorbs > 0 => {
+                hub.fail_xorbs -= 1;
                 (503, b"{\"error\":\"slow down\"}".to_vec())
             }
-            "PUT" if path.starts_with("/lfs-part/") => {
-                let (oid, n) = path["/lfs-part/".len()..].split_once('/').unwrap();
-                hub.parts.entry(oid.to_string()).or_default().insert(n.parse().unwrap(), body.to_vec());
-                (200, Vec::new())
-            }
-            "POST" if path.starts_with("/lfs-done/") => {
-                let oid = path["/lfs-done/".len()..].to_string();
-                let done: Value = serde_json::from_slice(body).unwrap();
-                assert_eq!(done["parts"].as_array().unwrap().len(), hub.parts[&oid].len(), "every part's ETag back");
-                let whole: Vec<u8> = hub.parts.remove(&oid).unwrap().into_values().flatten().collect();
-                if hex(&Sha256::digest(&whole)) != oid {
-                    return (400, b"{\"error\":\"parts don't make the object\"}".to_vec());
+            "POST" if path.starts_with("/cas/v1/xorbs/default/") => match xorb_in(body) {
+                Some((name, chunks)) if path.ends_with(&format!("/{name}")) => {
+                    hub.xorbs.insert(name, chunks);
+                    ok(json!({ "was_inserted": true }))
                 }
-                hub.multipart += 1;
-                hub.lfs.insert(oid, whole);
-                ok(json!({}))
-            }
-            "POST" if path == "/lfs-verify" => {
-                let v: Value = serde_json::from_slice(body).unwrap();
-                if hub.lfs.get(v["oid"].as_str().unwrap()).map(|b| b.len() as u64) == v["size"].as_u64() { ok(json!({})) } else { (404, b"{\"error\":\"no such object\"}".to_vec()) }
-            }
+                _ => (400, b"{\"error\":\"not that xorb\"}".to_vec()),
+            },
+            "POST" if path == "/cas/v1/shards" => match file_in(body, &hub.xorbs) {
+                Some(file) => {
+                    hub.lfs.insert(hex(&Sha256::digest(&file)), file);
+                    ok(json!({ "result": 1 }))
+                }
+                None => (400, b"{\"error\":\"a shard that does not check\"}".to_vec()),
+            },
             "POST" if path.starts_with(&format!("{api}/commit/")) => {
                 let rev = &path[api.len() + 8..];
                 let lines: Vec<Value> = body.split(|&c| c == b'\n').filter(|l| !l.is_empty()).map(|l| serde_json::from_slice(l).unwrap()).collect();
@@ -273,6 +259,39 @@ impl Fake {
             _ => missing,
         }
     }
+}
+
+/// A sent xorb's name and chunks, if it reads: a header (version 0, not packed) and its bytes, each.
+fn xorb_in(mut b: &[u8]) -> Option<(String, Vec<Vec<u8>>)> {
+    let mut chunks = Vec::new();
+    while !b.is_empty() {
+        let n = u32::from_le_bytes([*b.get(1)?, *b.get(2)?, *b.get(3)?, 0]) as usize;
+        if b.get(..8)? != [0, b[1], b[2], b[3], 0, b[1], b[2], b[3]] {
+            return None;
+        }
+        chunks.push(b.get(8..8 + n)?.to_vec());
+        b = &b[8 + n..];
+    }
+    let leaves: Vec<_> = chunks.iter().map(|c| (xet::chunk_hash(c), c.len() as u64)).collect();
+    Some((xet::name_of(&xet::root(&leaves)), chunks))
+}
+
+/// The file a sent shard makes of the `xorbs` the store has, if its rows and its sha256 check.
+fn file_in(b: &[u8], xorbs: &HashMap<String, Vec<Vec<u8>>>) -> Option<Vec<u8>> {
+    let rows: Vec<(xet::Hash, [u32; 4])> = b.chunks(48).map(|r| Some((r.get(..32)?.try_into().ok()?, std::array::from_fn(|i| u32::from_le_bytes(r[32 + 4 * i..][..4].try_into().unwrap()))))).collect::<Option<_>>()?;
+    let terms = rows[1].1[1] as usize;
+    let mut file = Vec::new();
+    for (hash, [_, bytes, from, to]) in &rows[2..2 + terms] {
+        let part = xorbs.get(&xet::name_of(hash))?.get(*from as usize..*to as usize)?.concat();
+        if part.len() != *bytes as usize {
+            return None;
+        }
+        file.extend(part);
+    }
+    let end = [0xff; 32];
+    let sha = xet::name_of(&rows[2 + 2 * terms].0);
+    let ends = rows[3 + 2 * terms].0 == end && rows.last()?.0 == end;
+    (rows[0].1 == [2, 0, 0, 0] && rows[1].1[0] == 0xc000_0000 && ends && sha == hex(&Sha256::digest(&file))).then_some(file)
 }
 
 /// A scratch settings folder and mods folder.
@@ -480,7 +499,7 @@ fn an_upload_is_listed_installed_re_uploaded_and_taken_down() {
     assert_eq!(upload(&s, &a), Up::Failed("Sign in first".into()));
     assert_eq!(sign_in(&s, TOKEN_OK), Ok("tester".into()));
 
-    // the first upload opens a pull request, its zip in parts; the kept listing goes stale, and the
+    // the first upload opens a pull request, its zip by xet; the kept listing goes stale, and the
     // line says others see it once their Browse reads the store again (it keeps its listing an hour)
     s.list(true);
     until(&s, |e| matches!(e, Event::Listing(_)));
@@ -494,7 +513,8 @@ fn an_upload_is_listed_installed_re_uploaded_and_taken_down() {
         let pr = &hub.prs[&1];
         assert_eq!((pr.author.as_str(), pr.open), ("tester", true));
         assert_eq!(pr.files.keys().collect::<Vec<_>>(), ["mods/a_music/meta.json", "mods/a_music/mod.zip"]);
-        assert_eq!(hub.multipart, 1);
+        assert_eq!(hub.xorbs.len(), 1);
+        assert!(hub.asked.iter().any(|a| a.ends_with("/xet-write-token/main?create_pr=1")), "the new PR's own door");
         assert!(!mods.join(".upload-a_music.zip").exists(), "the upload's zip is gone");
     }
 
@@ -602,30 +622,39 @@ fn the_maintainers_index_and_card_go_on_main() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// P221: a file under the multipart cutoff goes up in one PUT streamed from disk (its Content-Length
-/// set, the fake reads only that many bytes), and the store holds exactly its bytes; a file that is
-/// not the size its Blob says is refused before anything is sent.
+/// B181: a file bigger than a xorb goes up by xet from the disk in several, a key that ran out on the way
+/// got again, and the store holds exactly its bytes; a file that is not what was packed never reaches a
+/// shard, and a store that stays busy ends the upload with a plain line.
 #[test]
-fn a_small_zip_goes_up_in_one_put_from_the_file() {
+fn a_big_zip_goes_up_by_xet_from_the_file() {
     let fake = Fake::start();
-    let (dir, mods) = scratch("one_put");
+    let (dir, mods) = scratch("xet");
     let s = Store::new(&fake.base, &dir, &mods);
-    let bytes: Vec<u8> = (0..500u32).map(|i| (i * 7 + i / 3) as u8).collect();
-    let path = dir.join("small.zip");
+    let bytes = xet::tests::noise(40 << 20);
+    let path = dir.join("big.zip");
     std::fs::write(&path, &bytes).unwrap();
     let oid = hex(&Sha256::digest(&bytes));
     let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
-    let none = |_: String| {};
+    let said = Mutex::new(Vec::new());
+    let tell = |l: String| said.lock().unwrap().push(l);
     let b = Blob::File(path.clone(), bytes.len() as u64, oid.clone());
-    rt.block_on(s.lfs_put(TOKEN_OK, &oid, &b, "x/small.zip", &none)).unwrap();
+    fake.hub.lock().unwrap().stale_keys = 1;
+    rt.block_on(s.xet_put(TOKEN_OK, "main", &oid, &b, "x/big.zip", &tell)).unwrap();
     {
         let hub = fake.hub.lock().unwrap();
-        assert_eq!(hub.lfs[&oid], bytes);
-        assert_eq!(hub.multipart, 0, "under the cutoff: one PUT");
+        assert!(hub.lfs[&oid] == bytes, "the same bytes");
+        assert_eq!(hub.xorbs.len(), 3);
+        assert_eq!(hub.asked.iter().filter(|a| a.contains("/xet-write-token/")).count(), 2, "a key, and a new one when it ran out");
     }
-    let short = Blob::File(path, 600, "f".repeat(64));
-    let e = rt.block_on(s.lfs_put(TOKEN_OK, &"f".repeat(64), &short, "x/small.zip", &none)).unwrap_err();
-    assert!(e.contains("changed"), "{e}");
+    assert!(said.lock().unwrap().iter().any(|l| l.starts_with("Uploading big.zip: 1") && l.ends_with(" / 40 MB")), "{said:?}");
+
+    let other = Blob::File(path, 600, "f".repeat(64));
+    let e = rt.block_on(s.xet_put(TOKEN_OK, "main", &"f".repeat(64), &other, "x/big.zip", &tell)).unwrap_err();
+    assert!(e.contains("changed while uploading"), "{e}");
+    assert_eq!(fake.hub.lock().unwrap().lfs.len(), 1);
+    fake.hub.lock().unwrap().fail_xorbs = 99;
+    let e = rt.block_on(s.xet_put(TOKEN_OK, "main", &oid, &b, "x/big.zip", &tell)).unwrap_err();
+    assert!(e.contains("slow down") && e.contains("Upload again to retry"), "{e}");
     let _ = std::fs::remove_dir_all(&dir);
 }
 
@@ -738,7 +767,7 @@ fn world(mods: &Path, id: &str, tile: &str) -> Local {
     local_of(&dir, "tracks").expect("the world is one of the player's mods")
 }
 
-/// P241: a small made world packs, goes up in LFS parts (one part cut once and sent again), is in the
+/// P241: a small made world packs, goes up by xet (its first xorb refused once and sent again), is in the
 /// maintainer's index as a world, and another player's Browse lists it as a world with its size and
 /// installs it into `mods/tracks/<id>`, where the shell's world reader reads it and Free Ride lists it
 /// — beside an installed track of the same id as one of its tiles, each read from its own folder.
@@ -752,7 +781,7 @@ fn a_made_world_goes_up_and_comes_back_a_world() {
     assert_eq!((l.kind, l.name.as_str(), l.category.as_str()), (Kind::World, "World my_world", "World"));
     assert_eq!(locals(&mods).iter().map(|l| l.id.as_str()).collect::<Vec<_>>(), ["my_world"], "a world's tiles are not mods of their own");
 
-    fake.hub.lock().unwrap().fail_parts = 1;
+    fake.hub.lock().unwrap().fail_xorbs = 1;
     s.upload(vec![l.clone()]);
     let got = until(&s, |e| matches!(e, Event::Upload(id, up) if id == "my_world" && up.over()));
     let up = got.iter().rev().find_map(|e| if let Event::Upload(_, up) = e { Some(up.clone()) } else { None }).unwrap();
@@ -761,12 +790,11 @@ fn a_made_world_goes_up_and_comes_back_a_world() {
     assert!(lines.iter().any(|l| l.contains("cut short, sending it again")), "{lines:?}");
     let zip = {
         let hub = fake.hub.lock().unwrap();
-        assert_eq!((hub.multipart, hub.fail_parts), (1, 0), "in parts, the refused one sent again");
+        assert_eq!((hub.xorbs.len(), hub.fail_xorbs), (1, 0), "the refused one sent again");
         let meta: Meta = serde_json::from_slice(&hub.prs[&1].files["mods/my_world/meta.json"]).unwrap();
         assert_eq!((meta.kind, meta.category.as_str()), (Kind::World, "World"));
         hub.prs[&1].files["mods/my_world/mod.zip"].clone()
     };
-    assert!(zip.len() > 600, "big enough to go in parts");
 
     // the maintainer's index lists it as a world
     let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
