@@ -46,17 +46,17 @@ The worst misses sit on the late rows:
 
 All of riding_spring, rider_anim and motion pass on the merged captures, with S74's own counts: 2695 ticks, 7 chord and 2 clock put-backs, 3 wreck entries, 18 held ticks.
 
-
 - free09-ride worst miss: 0.0039 ft (was 2.65).
 - ride3 entries: 0.0024 ft.
 - ride3 settled: 0.0034 ft.
 - free06-ride: 0.0037 ft (was 2.40).
 - free06-downchord: 0.0139 ft.
-- free06-down and free09-down: 0.0073 and 0.0054 ft, but 0.142 and 0.130 ft in the first ticks after the wreck clock's put-back (3076, 2682). That is inside the old 0.2 ft bound, and it is on clean rows: a small real difference, not looked into.
+- free06-down and free09-down: 0.0073 and 0.0054 ft, but 0.142 and 0.130 ft in the first ticks after the wreck clock's put-back (3076, 2682). That is inside the old 0.2 ft bound, and it is on clean rows: a small real difference, filed as R107.
 - The give: 11 put-backs and 14 jolts pass.
 
 ## How to remake
 
+- The plays and the merged captures are in the shared context: `s509/`, `s74/`, `s201/`.
 - The headers of `capture/play_all.sh` and `capture/merge_all.sh` give the commands.
 - Installed PCSX2 v2.9.192 refuses the tapes' savestates ("Failed to load state for input recording, unsupported version?"). They were made with 2.9.127.
 - Used the cached 2.9.127 package, unpacked at the shared context's `pcsx2-2.9.127/`, through a kit.toml copy named by `KIT_CONFIG`.
