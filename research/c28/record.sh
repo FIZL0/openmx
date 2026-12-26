@@ -18,7 +18,7 @@ WORK=$(mktemp -d -p "${TMPDIR:-/tmp}")
 cp "$TAPE" "$WORK/play.p2m2"
 cp "$STATE" "$WORK/play.p2m2_SaveState.p2s"
 chmod u+w "$WORK"/*            # PCSX2 opens the movie for writing: a read-only copy never plays
-python3 -I - "$HERE/../md37a/atv.toml" "$WORK/spec.toml" "$ATV" "$NAME" "$FIRST" <<'PY'
+python3 -I - "${SPEC:-$HERE/../md37a/atv.toml}" "$WORK/spec.toml" "$ATV" "$NAME" "$FIRST" <<'PY'
 import sys
 src, dst, atv, name, first = sys.argv[1:]
 s = open(src).read().replace('ATV + ', f'{atv} + ')
