@@ -14538,7 +14538,37 @@ atv_binding_lookup          atv 0x00118e10 = (controls *(*0x003eab60), cmd, 2, 1
 #   tree's descent). Port bit for bit. The bale's first resolve pushes the quad by an impulse (corr 3.0619,
 #   -0.4201, -0.2027): its hits' normal speeds pass -10 only with the original's quad.
 #   Same tick the quad's left front wheel's sweep lands on the bale (wheel +0xdc and +0xd4 set, substeps 1-4; the
-#   wheels at quad +0x17f0): ~220 lb more up force than the port's after the first resolve; not ported.
+#   wheels at quad +0x17f0): ~220 lb more up force than the port's after the first resolve; ported by MD253.
+# MD253 — Untamed's (SLUS-21701) quad wheel sweep onto a knockable bale (game_sim::quad::AmongKnocked,
+# Sweep::held_body; tests/untamed_race_quad.rs untamed_quad_replays_md147_steer,
+# untamed_wheel_sweep_alone_wakes_the_bale). Read off the interpreter stepping MD147's spawn image on MD224's
+# steer rows (a throwaway probe hooking the distributor, now deleted), as # MD81a comment rows. Journal:
+# research/journal/2026-12-26-md253-wheel-sweep-knockables.
+#   Contact distributor 0x004df890: clears quad +0x144c, runs the trigger probe's (quad +0x1440) search
+#   0x00114680 over the nearby list (quad +0xf4). Contacts sit in the record at trigger +0x1b0: count +0x8c,
+#   rays +0x90 (two vectors each), normals +0x94, points +0x98, struck collidables +0x9c. Owner = collidable
+#   +0xbc; mover = collidable +0xb8, only when its +0x1a0 == 2.
+#   The bale's collidable 0x00aab4c0 has two touch listeners (count u16 +0x130, list +0x138), each called
+#   through vt +0xc: once by the search (collidable, probe), once by the distributor (0, 0). First 0x00aaa5e8
+#   -> 0x004bbad0 -> 0x004ba190, which wakes the bale (object vt +0x138 = 0x004bad80). Second 0x00a59284 ->
+#   0x0051cc60 -> 0x0051c580 -> 0x0051c8e0, the prop cluster's own: it wakes all the cluster's props, but only
+#   when cluster +0x30 is not 0. It is 0 on all 21 clusters (vtable 0x003f3510) in the spawn image.
+#   Tick 197, all four substeps: exactly one contact, the left front wheel's (ray (-1.601654, 1.6835182,
+#   2.0044708) to (-1.601654, -0.2164818, 2.0044708) in the quad's frame), on collidable 0x00aab4c0, owner
+#   0x00aac3d0 (the bale's record), mover 0. Ticks 198-204: no wheel contacts.
+#   The interpreter's original equals MD224's capture bit for bit on every well-read row. Row 197 is a bad
+#   read; on row 198 the bale's body was read mid-tick (the quad's was fine). In MD147's own steer.csv rows
+#   196, 197 and 198 are bad reads.
+#   Port: AmongKnocked (quad.rs), a Sweep wrapping OnWorld. It strikes the four trigger segments against each
+#   knockable with its own frame, through ray_probe::pair (one record for all, so one contact a segment: the
+#   nearest). Contacts name the bale's record as owner and node, with 2 listeners. Sweep::held_body says
+#   which held body the owner is, so the wheel stands on the bale's body as the gravity's resolution has
+#   pushed it so far (Knocked::ground, atv_contact.rs); cofg_world is written there. A struck or told bale
+#   is enabled after the quad's step, before its own props-world step.
+#   Result: the quad's body is bit for bit the original's through row 204. The bale's is too, but for one
+#   word: rates' w (+0x1dc: original 0, port 1). The original takes that from a stack word it never writes
+#   (atv_body::per_time_damping); nothing reads it. Before the change, row 199: quad 35 words off, bale 36
+#   words off.
 # MD198a — Untamed's (SLUS-21701) quad strike on Rocksbury's stadium side wall (FP01A_A.col), hazard-time ticks
 # 253-258 (game_sim::quad::Ride::record_on/record_among/swap, Recorded::kept, RecordOn::stood; tests/
 # untamed_race_quad.rs). Read off MD147's hazard-time image and MD224's capture, as # MD81a comment rows.
