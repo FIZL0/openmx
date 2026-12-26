@@ -29,7 +29,7 @@ Mod uploads work again for players without write access to the store. The upload
 - `modstore_xet_tests.rs`: file hashes match those hf_xet 1.8.2 makes for three files.
 - An ignored test builds Hugging Face's reference shard byte for byte (dataset xet-team/xet-spec-reference-files, 63 MB, not kept). Run by hand with `XET_REFERENCE`; it passes.
 - Store tests with `--include-ignored`: 42 passed, 0 failed.
-- The web build compiles: `WEB_FAST=1 tools/web.sh`.
+- The web build compiles: `WEB_FAST=1 tools/web.sh`. The web page itself never uploads (its Upload page says "Uploading runs in the desktop game"), so there is nothing to try in a browser.
 
 Tried and wrong: the reference test first failed because it filled in the xorb's length as sent. The reference leaves that field at 0, since the xorb was never uploaded. The test was wrong, not the code. The docs say the field is the uploaded length.
 
@@ -49,7 +49,6 @@ Run with `--mod-store-admin` and a temporary copy of the mxunleashed token. The 
 
 ## Not verified
 
-- An upload from the web page in a browser. Only the web build was compiled, and the upload server asked whether another site's page may post to it (a CORS preflight): it says yes.
 - An upload from the game's own upload screen. Only `--mod-store-admin` was run, which uses the same upload code.
 - An upload that opens a new pull request on the real store. Only the key for it was asked for and given. The fake store covers the rest.
 - A real slow or broken connection. Only the fake store's refusals were tried.
