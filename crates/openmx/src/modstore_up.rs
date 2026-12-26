@@ -32,9 +32,6 @@ use super::{parse_check, safe, HF};
 use crate::menu::size_words;
 use crate::track_mods::{self, Json};
 
-/// P241: tries at one part of a multipart upload.
-const PART_TRIES: usize = 3;
-
 /// The kept token's file, beside settings.txt: the account's name, then the token, a line each.
 pub const TOKEN: &str = "hf-token.txt";
 /// The page where the player makes a token with write access, to paste.
@@ -378,25 +375,6 @@ impl Blob {
     fn all(&self) -> Result<Vec<u8>, String> {
         self.read(0, self.len() as usize)
     }
-
-    /// A PUT's body: the bytes, or the file streamed from disk rather than read whole (P221). Its
-    /// length goes in a Content-Length of the caller's, as S3 refuses a chunked PUT.
-    async fn body(&self) -> Result<reqwest::Body, String> {
-        match self {
-            Blob::Bytes(b) => Ok(b.clone().into()),
-            #[cfg(not(target_arch = "wasm32"))]
-            Blob::File(path, size, _) => {
-                let f = tokio::fs::File::open(path).await.map_err(|e| format!("can't read the zip: {e}"))?;
-                let on_disk = f.metadata().await.map_err(|e| format!("can't read the zip: {e}"))?.len();
-                if on_disk != *size {
-                    return Err(format!("the zip changed while uploading: {on_disk} bytes, not {size}"));
-                }
-                Ok(f.into())
-            }
-            #[cfg(target_arch = "wasm32")]
-            Blob::File(..) => Err("no files to read in the browser".into()),
-        }
-    }
 }
 
 /// A mod packed and checked for the store: its `mod.zip` (removed when this goes), `meta.json`'s meta
@@ -674,9 +652,9 @@ impl Store {
         Ok(serde_json::from_slice(&body).unwrap_or_default())
     }
 
-    /// The Hub's commit API (`huggingface_hub`'s `create_commit`): asks which files go through LFS,
-    /// uploads those, then commits all of them and the deletion of the folders `gone`, to `to`. Its
-    /// answer (`pullRequestUrl` for a new PR).
+    /// The Hub's commit API (`huggingface_hub`'s `create_commit`): asks which files go up apart (its
+    /// `lfs`), uploads those by xet ([`xet`]), then commits all of them and the deletion of the folders
+    /// `gone`, to `to`. Its answer (`pullRequestUrl` for a new PR).
     pub async fn commit(&self, token: &str, summary: &str, files: &[(String, Blob)], gone: &[String], to: To, tell: &(dyn Fn(String) + Sync)) -> Result<Value, String> {
         let api = format!("{}/api/datasets/{REPO}", self.base);
         let rev = match to {
@@ -684,6 +662,7 @@ impl Store {
             To::Pr(n) => rev_part(&format!("refs/pr/{n}")),
             To::Main => "main".to_string(),
         };
+        let rev = rev.as_str();
         let mut lfs = Vec::new();
         if !files.is_empty() {
             let mut ask = Vec::new();
@@ -697,7 +676,7 @@ impl Store {
         for (path, b) in files {
             lines.push(if lfs.contains(path) {
                 let oid = b.sha256();
-                self.lfs_put(token, &oid, b, path, tell).await?;
+                self.xet_put(token, rev, &oid, b, path, tell).await?;
                 json!({ "key": "lfsFile", "value": { "path": path, "algo": "sha256", "oid": oid, "size": b.len() } })
             } else {
                 json!({ "key": "file", "value": { "path": path, "content": base64(&b.all()?), "encoding": "base64" } })
@@ -706,68 +685,6 @@ impl Store {
         lines.extend(gone.iter().map(|path| json!({ "key": "deletedFolder", "value": { "path": path } })));
         let body: String = lines.iter().map(|l| l.to_string() + "\n").collect();
         self.call(self.client.post(format!("{api}/commit/{rev}")).bearer_auth(token).header("Content-Type", "application/x-ndjson").body(body)).await
-    }
-
-    /// One file into the store's LFS (the git-lfs batch API: one PUT, or parts read from the file a part
-    /// at a time), then verified.
-    async fn lfs_put(&self, token: &str, oid: &str, b: &Blob, path: &str, tell: &(dyn Fn(String) + Sync)) -> Result<(), String> {
-        let lfs = "application/vnd.git-lfs+json";
-        // no `ref`: it makes the Hub check write access to that branch, and a PR needs only read
-        let ask = json!({ "operation": "upload", "transfers": ["basic", "multipart"], "hash_algo": "sha256", "objects": [{ "oid": oid, "size": b.len() }] });
-        let r = self.call(self.client.post(format!("{}/datasets/{REPO}.git/info/lfs/objects/batch", self.base)).bearer_auth(token).header("Accept", lfs).header("Content-Type", lfs).body(ask.to_string())).await?;
-        let o = &r["objects"][0];
-        if let Some(e) = o["error"]["message"].as_str() {
-            return Err(format!("LFS: {}", plain_text(e, 200)));
-        }
-        // no upload action: the store has these bytes already
-        let Some(up) = o["actions"].get("upload") else { return Ok(()) };
-        let href = up["href"].as_str().ok_or("LFS: no upload URL")?;
-        let header = up["header"].as_object().cloned().unwrap_or_default();
-        let file = path.rsplit('/').next().unwrap_or(path);
-        let mb = b.len().div_ceil(1 << 20);
-        match header.get("chunk_size").and_then(|v| v.as_str().and_then(|s| s.parse::<u64>().ok()).or(v.as_u64())) {
-            Some(size) if size > 0 => {
-                let mut parts: Vec<(u32, String)> = header.iter().filter_map(|(k, v)| Some((k.parse().ok()?, v.as_str()?.to_string()))).collect();
-                parts.sort();
-                let mut done = Vec::new();
-                for (i, (n, url)) in parts.iter().enumerate() {
-                    tell(format!("Uploading {file}: {} / {mb} MB", (i as u64 * size) >> 20));
-                    // P241: a part cut short (or refused by a busy server) is sent again
-                    let mut tries = 0;
-                    let etag = loop {
-                        tries += 1;
-                        let chunk = b.read(i as u64 * size, size as usize)?;
-                        let why = match self.client.put(url).body(chunk).send().await {
-                            Ok(r) if r.status().is_success() => break r.headers().get("etag").and_then(|v| v.to_str().ok()).ok_or("upload: no ETag back")?.to_string(),
-                            Ok(r) if !r.status().is_server_error() => return Err(format!("upload refused: {}", r.status().as_u16())),
-                            Ok(r) => format!("upload refused: {}", r.status().as_u16()),
-                            Err(e) => format!("upload cut short: {e}"),
-                        };
-                        if tries >= PART_TRIES {
-                            return Err(format!("{why}, {PART_TRIES} times on part {n}: Upload again to retry"));
-                        }
-                        tell(format!("Uploading {file}: part {n} cut short, sending it again"));
-                    };
-                    done.push(json!({ "partNumber": n, "etag": etag }));
-                }
-                self.call(self.client.post(href).header("Accept", lfs).header("Content-Type", lfs).body(json!({ "oid": oid, "parts": done }).to_string())).await?;
-            }
-            _ => {
-                tell(format!("Uploading {file} ({mb} MB)"));
-                let mut put = self.client.put(href).header("Content-Length", b.len()).body(b.body().await?);
-                for (k, v) in &header {
-                    if let Some(v) = v.as_str() {
-                        put = put.header(k.as_str(), v);
-                    }
-                }
-                put.send().await.map_err(|e| format!("upload cut short: {e}"))?.error_for_status().map_err(|e| format!("upload refused: {e}"))?;
-            }
-        }
-        if let Some(v) = o["actions"].get("verify") {
-            let href = v["href"].as_str().ok_or("LFS: no verify URL")?;
-            self.call(self.client.post(href).bearer_auth(token).header("Accept", lfs).header("Content-Type", lfs).body(json!({ "oid": oid, "size": b.len() }).to_string())).await?;
-        }
-        Ok(())
     }
 
     /// `name`'s mods on the store: those on their open PRs (a PR's entries are its author's), newest PR
@@ -987,6 +904,10 @@ pub fn admin(args: &[String]) -> Result<(), String> {
     let _ = std::fs::remove_dir_all(&scratch);
     got
 }
+
+/// B181: the big files' way up, Hugging Face's xet transfer.
+#[path = "modstore_xet.rs"]
+mod xet;
 
 #[cfg(test)]
 #[path = "modstore_up_tests.rs"]

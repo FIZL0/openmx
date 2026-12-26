@@ -68,6 +68,9 @@ serde_json = "1"
 sha2 = "0.11"
 miniz_oxide = "0.8"
 image-webp = "0.2"
+# Its uploads (B181, `src/modstore_xet.rs`): xet's hash (iroh's own already) and where its chunks end.
+blake3 = "1"
+gearhash = "0.1"
 reqwest = { version = "0.13", default-features = false }
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
@@ -83,11 +86,11 @@ ab_glyph = "0.2"
 # Replaced textures (V84): the key-named PNGs of texture packs, mods/texture-replacements and mods'
 # upscales, read, and --dump-textures' written, as opentennis reads and writes them (its texhash.rs).
 png = "0.18"
-# The mod store's HTTPS (P198) on openmx-net's ring, and a runtime for each of its jobs' threads;
-# `stream` (and tokio's fs) for an upload's mod.zip sent from the file, not read whole (P221).
-reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider", "stream"] }
+# The mod store's HTTPS (P198) on openmx-net's ring, and a runtime for each of its jobs' threads
+# (`time`: the wait before an upload is tried again).
+reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider"] }
 rustls = { version = "0.23", default-features = false, features = ["ring"] }
-tokio = { version = "1", features = ["rt", "fs"] }
+tokio = { version = "1", features = ["rt", "time"] }
 # The desktop updater (P191, `src/update.rs`): a release's SHA256SUMS is signed with minisign.
 minisign-verify = "0.3"
 # The sim thread (N23a, `src/sim_thread.rs`): a tick run on a thread of its own, kept for the ride,
