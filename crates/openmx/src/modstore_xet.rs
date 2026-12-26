@@ -26,7 +26,7 @@ const TRIES: usize = 4;
 
 const DATA_KEY: [u8; 32] = [102, 151, 245, 119, 91, 149, 80, 222, 49, 53, 203, 172, 165, 151, 24, 28, 157, 228, 33, 16, 155, 235, 43, 88, 180, 208, 176, 75, 147, 173, 242, 41];
 const NODE_KEY: [u8; 32] = [1, 126, 197, 199, 165, 71, 41, 150, 253, 148, 102, 102, 180, 138, 2, 230, 93, 221, 83, 111, 55, 199, 109, 210, 248, 99, 82, 230, 74, 83, 113, 63];
-const TERM_KEY: [u8; 32] = [127, 24, 87, 214, 206, 86, 237, 102, 18, 127, 249, 19, 231, 165, 195, 243, 164, 205, 38, 213, 181, 219, 73, 230, 65, 36, 152, 127, 40, 251, 148, 195];
+pub(super) const TERM_KEY: [u8; 32] = [127, 24, 87, 214, 206, 86, 237, 102, 18, 127, 249, 19, 231, 165, 195, 243, 164, 205, 38, 213, 181, 219, 73, 230, 65, 36, 152, 127, 40, 251, 148, 195];
 /// A shard's first bytes.
 const SHARD_TAG: [u8; 32] = *b"HFRepoMetaData\0\x55\x69\x67\x45\x6a\x7b\x81\x57\x83\xa5\xbd\xd9\x5c\xcd\xd1\x4a\xa9";
 
@@ -205,8 +205,9 @@ impl Store {
             if tries >= TRIES {
                 return Err(format!("{why}, {TRIES} times: Upload again to retry"));
             }
-            if status == Some(401) {
-                *door = self.xet_door(token, rev).await?;
+            // no new key yet (the line is cut): the next try asks again
+            if status == Some(401) && let Ok(d) = self.xet_door(token, rev).await {
+                *door = d;
                 continue;
             }
             tell(format!("Uploading {file}: cut short, sending it again"));

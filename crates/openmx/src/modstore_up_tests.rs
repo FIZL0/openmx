@@ -276,22 +276,41 @@ fn xorb_in(mut b: &[u8]) -> Option<(String, Vec<Vec<u8>>)> {
     Some((xet::name_of(&xet::root(&leaves)), chunks))
 }
 
-/// The file a sent shard makes of the `xorbs` the store has, if its rows and its sha256 check.
+/// The file a sent shard makes of the `xorbs` the store has, if every row checks: the file's own hash,
+/// each term and its check, the sha256, then each xorb with where its chunks are.
 fn file_in(b: &[u8], xorbs: &HashMap<String, Vec<Vec<u8>>>) -> Option<Vec<u8>> {
     let rows: Vec<(xet::Hash, [u32; 4])> = b.chunks(48).map(|r| Some((r.get(..32)?.try_into().ok()?, std::array::from_fn(|i| u32::from_le_bytes(r[32 + 4 * i..][..4].try_into().unwrap()))))).collect::<Option<_>>()?;
     let terms = rows[1].1[1] as usize;
-    let mut file = Vec::new();
-    for (hash, [_, bytes, from, to]) in &rows[2..2 + terms] {
-        let part = xorbs.get(&xet::name_of(hash))?.get(*from as usize..*to as usize)?.concat();
-        if part.len() != *bytes as usize {
+    let (mut file, mut leaves, mut stored) = (Vec::new(), Vec::new(), Vec::new());
+    for (i, (hash, [_, bytes, from, to])) in rows[2..2 + terms].iter().enumerate() {
+        let xorb = xorbs.get(&xet::name_of(hash))?;
+        let part = xorb.get(*from as usize..*to as usize)?;
+        let hashes: Vec<xet::Hash> = part.iter().map(|c| xet::chunk_hash(c)).collect();
+        let check = *blake3::keyed_hash(&xet::TERM_KEY, &hashes.concat()).as_bytes();
+        if part.concat().len() != *bytes as usize || rows[2 + terms + i].0 != check {
             return None;
         }
-        file.extend(part);
+        leaves.extend(hashes.into_iter().zip(part.iter().map(|c| c.len() as u64)));
+        file.extend(part.concat());
+        if !stored.iter().any(|(h, _)| h == hash) {
+            stored.push((*hash, xorb));
+        }
     }
-    let end = [0xff; 32];
+    let end = ([0xff; 32], [0; 4]);
+    let mut want = vec![end];
+    for (hash, xorb) in stored {
+        let bytes = xorb.concat().len() as u32;
+        want.push((hash, [0, xorb.len() as u32, bytes, bytes + 8 * xorb.len() as u32]));
+        let mut at = 0;
+        for c in xorb {
+            want.push((xet::chunk_hash(c), [at, c.len() as u32, 0, 0]));
+            at += c.len() as u32;
+        }
+    }
+    want.push(end);
+    let own = *blake3::keyed_hash(&[0; 32], &xet::root(&leaves)).as_bytes();
     let sha = xet::name_of(&rows[2 + 2 * terms].0);
-    let ends = rows[3 + 2 * terms].0 == end && rows.last()?.0 == end;
-    (rows[0].1 == [2, 0, 0, 0] && rows[1].1[0] == 0xc000_0000 && ends && sha == hex(&Sha256::digest(&file))).then_some(file)
+    (rows[0].1 == [2, 0, 0, 0] && rows[1] == (own, [0xc000_0000, terms as u32, 0, 0]) && rows[3 + 2 * terms..] == want && sha == hex(&Sha256::digest(&file))).then_some(file)
 }
 
 /// A scratch settings folder and mods folder.
