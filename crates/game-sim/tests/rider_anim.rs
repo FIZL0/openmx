@@ -1583,16 +1583,17 @@ fn bones_capture(text: &str) -> Vec<BonesTick> {
         let f = |k: usize| f32::from_bits(word(b, o + 4 * k));
         Vf::new(f(0), f(1), f(2), f(3))
     };
-    let mut rows = Vec::new();
+    let mut rows: Vec<BonesTick> = Vec::new();
     for chunk in text.split("\nf ").skip(1) {
         let field = |name: &str| -> Option<Vec<u8>> {
             let line = chunk.lines().find(|l| l.split(' ').next() == Some(name))?;
             let hex = line.split(' ').nth(1)?;
             (0..hex.len() / 2).map(|i| u8::from_str_radix(&hex[2 * i..2 * i + 2], 16).ok()).collect()
         };
-        let (Some(bike), Some(ghost), Some(req), Some(body), Some(node0), Some(bike_node)) = (
+        let (Some(bike), Some(ghost), Some(latch), Some(req), Some(body), Some(node0), Some(bike_node)) = (
             field("bike.748"),
             field("bike.7dc"),
+            field("bike.14d0"),
             field("req"),
             field("body.47c"),
             field("node0"),
@@ -1600,10 +1601,17 @@ fn bones_capture(text: &str) -> Vec<BonesTick> {
         ) else {
             continue;
         };
+        // The chord is taken in a tick's input phase, and a tape's rows can be read after it with the
+        // frame counter still on the tick before (S509): the latch is up, the ghost is started and the
+        // rest is the tick before's. That start is the next row's.
+        let mut ghost = f32::from_bits(word(&ghost, 0));
+        if word(&latch, 0) != 0 {
+            ghost = rows.last().map_or(ghost, |before| before.ghost);
+        }
         rows.push(BonesTick {
             frame: chunk.split_whitespace().next().unwrap().parse().unwrap(),
             reason: word(&bike, 0),
-            ghost: f32::from_bits(word(&ghost, 0)),
+            ghost,
             held: word(&req, 0xc) != 0,
             asked_wreck: word(&req, 0x104) != 0,
             mode: word(&body, 0),
