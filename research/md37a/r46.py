@@ -47,12 +47,15 @@ def compare(name):
             if x[c] != y[c]:
                 off.setdefault(c, []).append(i)
     say = ", ".join(f"{c} {len(r)} rows from {r[0]}" for c, r in off.items()) or "every column equal"
-    return f"{name}: {len(got)} rows (C28 {len(old)}), {say}"
+    short = "SHORT TAKE, " if len(got) != len(old) else ""
+    return f"{name}: {short}{len(got)} rows (C28 {len(old)}), {say}"
 
 
 if __name__ == "__main__":
     pid, names = sys.argv[1], sys.argv[2:] or RIDES
     for name in names:
         if pid != "compare" and record(pid, name):
+            # Any csv on disk is an earlier take's.
             print(f"{name}: record.sh failed", flush=True)
+            continue
         print(compare(name), flush=True)

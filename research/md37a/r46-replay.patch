@@ -1,5 +1,5 @@
 diff --git i/crates/game-sim/tests/atv_quad/replay.rs w/crates/game-sim/tests/atv_quad/replay.rs
-index 1be99a517..f40252165 100644
+index 1be99a517..52400d5b2 100644
 --- i/crates/game-sim/tests/atv_quad/replay.rs
 +++ w/crates/game-sim/tests/atv_quad/replay.rs
 @@ -256,6 +256,7 @@ fn replay(name: &str, state: &str, upto: usize, port: Option<Pieces>, tail: bool
@@ -26,7 +26,7 @@ index 1be99a517..f40252165 100644
 +
 +fn voices(name: &str) -> Vec<Vec<(u32, u32)>> {
 +    rows(&format!("r46-{name}"))
-+        .unwrap_or_default()
++        .expect("R46: no r46 voice capture for this ride")
 +        .iter()
 +        .map(|row| {
 +            VOICE_PARTS
@@ -44,7 +44,7 @@ index 1be99a517..f40252165 100644
          assert_eq!(m.u32_at(node + 4), QUAD_NODE_VT, "the quad's scene node");
          m.hooks.entry(DELAY_THREAD).or_insert_with(|| Box::new(|ee: &mut Ee| ee.set(2, 0)));
          m.hooks.entry(SIF_CALL_RPC).or_insert_with(|| Box::new(rpc_done));
-+        // R46_LAG: the row whose table is laid before frame k is k − lag (the first row before that).
++        // R46_LAG: the row whose table is laid before frame k is k − lag (none before row 0's).
 +        let lag: usize = std::env::var("R46_LAG").map_or(1, |l| l.parse().unwrap());
 +        VOICE.with(|v| {
 +            let v = v.borrow();
