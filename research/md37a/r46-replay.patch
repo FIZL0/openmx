@@ -1,0 +1,63 @@
+diff --git i/crates/game-sim/tests/atv_quad/replay.rs w/crates/game-sim/tests/atv_quad/replay.rs
+index 1be99a517..52400d5b2 100644
+--- i/crates/game-sim/tests/atv_quad/replay.rs
++++ w/crates/game-sim/tests/atv_quad/replay.rs
+@@ -256,6 +256,7 @@ fn replay(name: &str, state: &str, upto: usize, port: Option<Pieces>, tail: bool
+     let rng_off = RefCell::new(Vec::<String>::new());
+     BETWEEN_ON.with(|b| b.set(!fitted));
+     BETWEEN_DRAWS.with(|d| d.borrow_mut().clear());
++    VOICE.with(|v| *v.borrow_mut() = if fitted { Vec::new() } else { voices(name) });
+     let pre = RefCell::new(HashMap::new());
+     let before = |r: usize, ee: &Ee| {
+         if let Some(want) = rng_rows.as_ref().and_then(|w| r.checked_sub(1).map(|q| w[q])) {
+@@ -495,6 +496,29 @@ thread_local! {
+     static BETWEEN_DRAWS: RefCell<Vec<u64>> = const { RefCell::new(Vec::new()) };
+ }
+ 
++/// R46: the sound driver's voice table is `*SOUND_DRIVER + 0x100`; the parts research/md37a/voice.toml
++/// records, as (column, offset in the table).
++const SOUND_DRIVER: u32 = 0x003d_c5e0;
++const VOICE_PARTS: [(&str, u32); 3] = [("status", 0x340), ("slots", 0x1418), ("state", 0x1840)];
++
++thread_local! {
++    /// Each row's recorded voice table, as (offset in the table, word).
++    static VOICE: RefCell<Vec<Vec<(u32, u32)>>> = const { RefCell::new(Vec::new()) };
++}
++
++fn voices(name: &str) -> Vec<Vec<(u32, u32)>> {
++    rows(&format!("r46-{name}"))
++        .expect("R46: no r46 voice capture for this ride")
++        .iter()
++        .map(|row| {
++            VOICE_PARTS
++                .iter()
++                .flat_map(|&(col, at)| hex_words(&row[col]).into_iter().enumerate().map(move |(i, w)| (at + 4 * i as u32, w)))
++                .collect()
++        })
++        .collect()
++}
++
+ /// rand()'s state on `ee`.
+ fn rng_state(ee: &Ee) -> u64 {
+     let at = ee.u32_at(REENT) + 0xa8;
+@@ -539,6 +563,20 @@ pub(super) fn between_frames(k: usize, ee: &mut Ee, twin: Option<&mut Ee>) {
+         assert_eq!(m.u32_at(node + 4), QUAD_NODE_VT, "the quad's scene node");
+         m.hooks.entry(DELAY_THREAD).or_insert_with(|| Box::new(|ee: &mut Ee| ee.set(2, 0)));
+         m.hooks.entry(SIF_CALL_RPC).or_insert_with(|| Box::new(rpc_done));
++        // R46_LAG: the row whose table is laid before frame k is k − lag (none before row 0's).
++        let lag: usize = std::env::var("R46_LAG").map_or(1, |l| l.parse().unwrap());
++        VOICE.with(|v| {
++            let v = v.borrow();
++            let Some(row) = v.get(k.saturating_sub(lag)) else { return };
++            // Before the first row's frame the image's own table stands.
++            if k < lag {
++                return;
++            }
++            let table = m.u32_at(SOUND_DRIVER) + 0x100;
++            for &(at, w) in row {
++                m.set_u32(table + at, w);
++            }
++        });
+         let update = m.u32_at(SOUND_MANAGER_VT + NODE_UPDATE);
+         run(m, update, &[u64::from(SOUND_MANAGER)], dt);
+         let post = m.u32_at(QUAD_NODE_VT + NODE_POST);

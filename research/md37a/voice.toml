@@ -1,0 +1,43 @@
+# R46: what atv.toml's rides leave out and the replay's between-frame sound code needs, re-recorded off the
+# same states and tapes (r46.py): the sound driver's voice table and rand()'s state, with the position and
+# attitude to tell that the ride is the same one. Slim, so the recorder keeps every frame. ATV is replaced
+# as in atv.toml (research/c28/record.sh).
+[watch]
+name        = "atv"
+description = "MX vs. ATV (SLUS-21104) sound driver voice table and rand() state per frame of an ATV ride"
+every       = 1
+frames      = 300
+
+[setup]
+warmup    = 2
+settle_ms = 300
+
+[[field]]
+name = "pos"            # rigid body (+0xb8) +0x60
+addr = "ATV + 0xb8 -> 0x60"
+type = "f32x4"
+
+[[field]]
+name = "quat"           # body +0x170
+addr = "ATV + 0xb8 -> 0x170"
+type = "f32x4"
+
+[[field]]
+name = "status"         # the table is *(0x3dc5e0)+0x100: status shorts +0x340..+0x400 (two cores of 24
+addr = "0x3dc5e0 -> 0x440"   # voices)
+type = "bytes:192"
+
+[[field]]
+name = "slots"          # generation +0x1418, then flags and play position +0x1478, to +0x1838
+addr = "0x3dc5e0 -> 0x1518"
+type = "bytes:1056"
+
+[[field]]
+name = "state"          # +0x1840..+0x1b40
+addr = "0x3dc5e0 -> 0x1940"
+type = "bytes:768"
+
+[[field]]
+name = "rng"            # R41: rand()'s 64-bit state
+addr = "0x393a90 -> 0xa8"
+type = "bytes:8"
