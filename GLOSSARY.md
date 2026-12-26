@@ -30,7 +30,7 @@ _In code_: car::Store::record, InPlay::record
 _Avoid_: checkpoint, respawn point
 
 **MXA track**:
-A track file saved by MXA Track Studio (.mxatrack); dropped in mods/tracks it is made a track mod named mxa_<id> and rides as a freeride
+A track file saved by MXA Track Studio (.mxatrack); dropped in mods/tracks it is made a track mod named mxa_<id> and rides as a freeride, with its ground texture, props and stadium
 _Said_: .mxatrack
 _In code_: stitch::mxa, track_mods::import_mxa
 

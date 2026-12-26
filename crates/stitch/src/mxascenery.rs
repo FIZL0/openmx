@@ -126,6 +126,15 @@ fn text(d: &Json, k: &str) -> String {
     d.get(k).and_then(Json::str).unwrap_or_default().to_owned()
 }
 
+/// A model's name, which becomes a file's: MXA's own letters for one, and nothing that leaves its folder.
+fn model_name(d: &Json, k: &str) -> Result<String, String> {
+    let name = text(d, k);
+    if name.len() > 64 || !name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-') {
+        return Err(format!("track.json: a model named {name:?}"));
+    }
+    Ok(name)
+}
+
 fn list<'a>(d: &'a Json, k: &str) -> Result<&'a [Json], String> {
     match d.get(k) {
         None | Some(Json::Null) => Ok(&[]),
@@ -159,7 +168,7 @@ impl Scenery {
                 }
                 Ok(Prop {
                     kind,
-                    model: text(p, "model"),
+                    model: model_name(p, "model")?,
                     x: number(p, "x", 0.0)?,
                     z: number(p, "z", 0.0)?,
                     above: number(p, "heightOffset", 0.0)?,
@@ -181,7 +190,10 @@ impl Scenery {
         Ok(Scenery {
             props,
             solids: Vec::new(),
-            models: list(d, "customModels")?.iter().map(|m| Custom { id: text(m, "id"), name: text(m, "name"), data: text(m, "data") }).collect(),
+            models: list(d, "customModels")?
+                .iter()
+                .map(|m| Ok(Custom { id: model_name(m, "id")?, name: text(m, "name"), data: text(m, "data") }))
+                .collect::<Result<_, String>>()?,
             texture_scale,
             game_assets: flag(d, "gameAssets", plain.game_assets)?,
             venue_scale,

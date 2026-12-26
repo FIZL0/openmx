@@ -198,6 +198,7 @@ fn scenery_reads_back_as_it_was_packaged() {
     bad.scenery.solids[0].triangles[0][0] = 8;
     assert!(mxa::open(&mxa::package(&bad, "")).unwrap_err().contains("index past"));
     assert!(mxa::open(&mxa::package(&t, r#""props":[{"kind":6}]"#)).unwrap_err().contains("kind 6"));
+    assert!(mxa::open(&mxa::package(&t, r#""props":[{"kind":5,"model":"../../x"}]"#)).unwrap_err().contains("a model named"));
     // A document of another age has none of the fields.
     let old = mxa::open(&mxa::package(&track("Outdoor", ""), r#""props":null,"venueScale":0,"textureScale":0"#)).unwrap();
     assert_eq!(old.scenery, Scenery::default());
