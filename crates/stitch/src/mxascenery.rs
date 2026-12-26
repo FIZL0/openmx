@@ -364,6 +364,8 @@ pub struct Ground<'a> {
     pub shift: P3,
     pub width: f32,
     pub depth: f32,
+    /// The mod's terrain: its last samples' x and z, and its highest point.
+    pub end: P3,
 }
 
 /// A scenery's files, and its part of the scene.
@@ -551,13 +553,41 @@ impl Laid {
             for (n, triangles) in piece.triangles.chunks(files::COL_TRIANGLES).enumerate() {
                 let Some(col) = files::col(&points, triangles) else { continue };
                 let name = format!("{id}_solid{}_{n}", k + 1);
-                self.put(format!("col/{name}.col"), col);
-                self.objects.push(format!(
-                    "COL={name}.col\r\nPosition={}\r\nLookVector=0.000000,0.000000,1.000000\r\nUpVector=0.000000,1.000000,0.000000\r\n",
-                    vector(add(middle, g.shift))
-                ));
+                self.solid(&name, col, add(middle, g.shift));
             }
         }
+    }
+
+    /// Unseen walls round a stadium's track. A stadium has no map edge to throw a rider back, as its own
+    /// walls stop them on MX vs. ATV's tracks; here those stand off the ground's end, past which a
+    /// rider would fall for ever.
+    fn walls(&mut self, id: &str, spacing: f32, g: &Ground) {
+        const THICK: f32 = 40.0;
+        let ([x, top, z], low) = (g.end, -50.0);
+        let high = top + 300.0;
+        // The last sample's row is the ground's own end: a step inside it on every side.
+        let (x0, x1, z0, z1) = (spacing, x - spacing, spacing, z - spacing);
+        let (middle, tall) = ((low + high) / 2.0, high - low);
+        let sides = [
+            ([x0 - THICK / 2.0, middle, z / 2.0], [THICK, tall, z + 2.0 * THICK]),
+            ([x1 + THICK / 2.0, middle, z / 2.0], [THICK, tall, z + 2.0 * THICK]),
+            ([x / 2.0, middle, z0 - THICK / 2.0], [x + 2.0 * THICK, tall, THICK]),
+            ([x / 2.0, middle, z1 + THICK / 2.0], [x + 2.0 * THICK, tall, THICK]),
+        ];
+        for (k, (at, size)) in sides.into_iter().enumerate() {
+            let points: Vec<P3> = cuboid([0.0; 3], size).iter().flatten().map(|c| c.at).collect();
+            let triangles: Vec<[u32; 3]> = (0..12).map(|t| [3 * t, 3 * t + 1, 3 * t + 2]).collect();
+            let name = format!("{id}_edge{}", k + 1);
+            self.solid(&name, files::col(&points, &triangles).expect("a box"), at);
+        }
+    }
+
+    fn solid(&mut self, name: &str, col: Vec<u8>, at: P3) {
+        self.put(format!("col/{name}.col"), col);
+        self.objects.push(format!(
+            "COL={name}.col\r\nPosition={}\r\nLookVector=0.000000,0.000000,1.000000\r\nUpVector=0.000000,1.000000,0.000000\r\n",
+            vector(at)
+        ));
     }
 
     /// The props' looks, by [`Scenery::props`]' order.
@@ -783,6 +813,7 @@ pub fn lay(t: &crate::mxa::Track, id: &str, spacing: f32, g: &Ground, from: &Sou
     let venue = from.mod_named(&format!("mxvatv_{}", t.venue.to_ascii_lowercase())).filter(|_| stadium);
     out.props(id, sc, g, from, venue);
     if stadium {
+        out.walls(id, spacing, g);
         let real = sc.game_assets && !t.venue.is_empty();
         if !(real && out.venue(&t.venue, sc, g, from)?) {
             if real {

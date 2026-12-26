@@ -383,8 +383,8 @@ fn a_machine_without_the_game_gets_plain_ones() {
     let dir = mxa::write_mod(&t, &root.join("tracks"), J::S("x".into()), &Sources::default()).unwrap();
     assert_eq!(missing(&dir), ["Data/Env/SX01/SX01_d.dxt", "big_rock", "media/texture/dirt_07.tga", "palm01", "small_rock", "stadium SX01"]);
     let (scn, res) = scene(&dir);
-    // Trunk, canopy, the rock's collision, the stands.
-    assert_eq!((scn.models.len(), scn.collision.len()), (4, 1));
+    // Trunk, canopy, the rock's collision, the stands; the rock and the four walls at the edges.
+    assert_eq!((scn.models.len(), scn.collision.len()), (4, 5));
     close(at(&scn.models[2]), [360.0, 10.0, 256.0], 0.01);
     for p in &scn.models {
         Model::parse(&res.read_suffix(&format!("{}.psg", p.file)).unwrap()).unwrap();

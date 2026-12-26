@@ -465,6 +465,22 @@ mod tests {
         assert_eq!(find(&mods, "mxa_testtrack1").unwrap().stem, "mxa_testtrack1");
         // Made already: nothing read, no line.
         assert!(scan(&mods).log.is_empty());
+        // Made again (MD260) when an older openMX laid it out, and when it names something of MX vs.
+        // ATV's that was not here and a mod of its has come since.
+        let again = ["mods: tracks/one.mxatrack made the track mod mxa_testtrack1"];
+        let meta = mods.join("tracks/mxa_testtrack1/mod.json");
+        let said = std::fs::read_to_string(&meta).unwrap();
+        let old = said.replace(&format!("\"layout\": {}", stitch::mxa::LAYOUT), "\"layout\": 1");
+        assert_ne!(old, said);
+        std::fs::write(&meta, old).unwrap();
+        assert_eq!(scan(&mods).log, again);
+        assert!(scan(&mods).log.is_empty());
+        std::fs::create_dir_all(mods.join("tracks/mxvatv_nat01")).unwrap();
+        std::fs::write(mods.join("tracks/mxvatv_nat01/mod.json"), "{}").unwrap();
+        let log = scan(&mods).log;
+        assert!(log.iter().any(|l| l == again[0]), "{log:?}");
+        std::fs::remove_dir_all(mods.join("tracks/mxvatv_nat01")).unwrap();
+        assert_eq!(scan(&mods).log, again);
         std::fs::write(mods.join("tracks/two.mxatrack"), stitch::mxa::package(&t, "")).unwrap();
         std::fs::write(mods.join("tracks/broken.MXATRACK"), b"PK not really").unwrap();
         let log = scan(&mods).log;

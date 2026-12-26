@@ -354,7 +354,10 @@ pub fn write_mod(t: &Track, tracks: &Path, stamp: J, from: &Sources) -> Result<P
     let (mut grid, hs) = trnwrite::Grid::from_feet(laid.width, laid.depth, &laid.feet, laid.spacing)?;
     grid.surfaces = laid.surfaces.clone();
     let shift = [t.width / 2.0, laid.lift, t.depth / 2.0];
-    let ground = Ground { height: &|x, z| t.height(x, z), shift, width: t.width, depth: t.depth };
+    // The reader's ground ends a sample short of the grid (its cells are to the next sample).
+    let top = laid.feet.iter().copied().fold(0f32, f32::max);
+    let end = [(laid.width - 2) as f32 * laid.spacing, top, (laid.depth - 2) as f32 * laid.spacing];
+    let ground = Ground { height: &|x, z| t.height(x, z), shift, width: t.width, depth: t.depth, end };
     let scenery = mxascenery::lay(t, &id, laid.spacing, &ground, from)?;
     // One page of the texture's mean colour under every tile: the texture itself is the map over it.
     let mut options = trnwrite::Options::new(laid.spacing, hs);
