@@ -38,6 +38,10 @@ Task MD260. 2026-12-26.
   - 697 camera flashes.
   - Ground is brown dirt. The stands, sky, bale, cone, fence and palm are in place.
 
+- Two files written by MXA's own exporter. TrackCore's sources were built with a stand-in for Unity's vectors, meshes, JSON and noise, and its `TrackFiles.Export` wrote its two sample tracks; its own `Open` read them back. openMX then made and rode both, 200 ticks:
+  - "Foundry Stadium SX" (1280 ft, 32-digit id, SX01, `dirt_20.tga`), with a solid imported crate, a bale, a cone, a fence and a tree added: 2883 props in the scene, 5 of 5 collision meshes, a detail map. The crate stops the bike at its near face. The cone and the fence are named as missing with only SX01 installed.
+  - "Red Mesa National" (4096 x 3584 ft, Outdoor, `dirt_01.tga`): rides and jumps. Its paint layers were cleared first: with the stand-in noise MXA refused their masks.
+
 ## Seen in the shots
 
 - Between the end of the ground and the stadium's wall there is a bare gap in the fog's colour.
@@ -45,7 +49,7 @@ Task MD260. 2026-12-26.
 
 ## Not verified / not 1:1
 
-- **No real `.mxatrack` tested.** None exists on this machine, and Track Studio is not installed. The test package is made from the format as TrackCore writes it.
+- **No `.mxatrack` saved by the Track Studio program itself.** None exists on this machine, and Track Studio is not installed. The two files above come from MXA's exporter code, not from its editor.
 - **Prop solidity.** Not checked whether MXA's props are solid from both sides. openMX's meshes are solid from the outside only, by the order of their corners.
 - **Looks side by side.** Not compared with MXA itself.
 - **JPEG pictures.** A JPEG picture on an imported model is not read. It is drawn in its flat colour.
