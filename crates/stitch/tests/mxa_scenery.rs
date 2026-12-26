@@ -314,6 +314,18 @@ fn props_solids_and_the_ground_texture_are_laid_out() {
     let (lo, hi) = world(&scn.models[1]);
     close(lo, [368.0, 0.0, 316.0], 0.02);
     close(hi, [372.0, 6.0, 316.0], 0.02);
+    // Every shape's materials are files, however long the document's ids are.
+    let long = "0f3a9c2e5b7d4e18a6c1f20b9d8e7a65";
+    let mut far = t.clone();
+    far.id = long.into();
+    far.scenery.props[1].model = long.into();
+    far.scenery.models[0].id = long.into();
+    let far = scene(&mxa::write_mod(&far, &root.join("tracks"), J::S("x".into()), &from).unwrap());
+    for p in &far.0.models {
+        for m in Model::parse(&far.1.read_whole(&format!("{}.psg", p.file)).unwrap()).unwrap().materials {
+            assert!(far.1.read_whole(&format!("{m}.psm")).is_ok(), "{} has no {m}.psm", p.file);
+        }
+    }
     // The bale's look came with it.
     assert_eq!(Texture::parse(&res.read_suffix("hay.pst").unwrap()).unwrap().rgba[..3], [200, 180, 40]);
     assert!(res.read_suffix("bale_m.psm").is_ok());
@@ -367,6 +379,12 @@ fn a_stadium_track_stands_in_its_stadium() {
     assert_eq!(scn.models.len(), 1);
     close(at(&scn.models[0]), [320.0 + 270.0, 6.0, 256.0], 0.01);
     assert!(!text(&res, "mxa_md260.scn").contains("CubeFile"));
+
+    // A stadium mod that does not read: plain stands, and the track all the same.
+    std::fs::remove_file(root.join("tracks/mxvatv_sx01/Env/sx01/SX01.scn")).unwrap();
+    let dir = make(&t);
+    assert_eq!(missing(&dir), ["stadium SX01"]);
+    assert_eq!(scene(&dir).0.models.len(), 1);
 }
 
 /// With none of MX vs. ATV's files here: boxes, the collision's own shape, plain stands and plain

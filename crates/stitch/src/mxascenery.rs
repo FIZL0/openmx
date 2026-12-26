@@ -646,10 +646,11 @@ impl Laid {
                 self.missing.insert(model.to_ascii_lowercase());
             }
             if p.kind == Kind::Custom {
-                let name = format!("{id}_{}", p.model.to_ascii_lowercase());
+                // By its place in the list: two ids of 32 digits are longer than a .psg's name for a material.
+                let place = sc.models.iter().position(|m| m.id == p.model);
+                let name = format!("mxamodel_{}", place.unwrap_or_default() + 1);
                 let b = *customs.entry(&p.model).or_insert_with(|| {
-                    let model = sc.models.iter().find(|m| m.id == p.model)?;
-                    let parts = custom(&model.data).ok()?;
+                    let parts = custom(&sc.models[place?].data).ok()?;
                     let b = bounds(parts.iter().flat_map(|q| q.1.iter().flatten()).map(|c| c.at))?;
                     self.shape(&name, parts);
                     Some(b)
@@ -827,7 +828,8 @@ pub fn lay(t: &crate::mxa::Track, id: &str, spacing: f32, g: &Ground, from: &Sou
     if stadium {
         out.walls(id, spacing, g);
         let real = sc.game_assets && !t.venue.is_empty();
-        if !(real && out.venue(&t.venue, sc, g, from)?) {
+        // A stadium mod that does not read (it fails before anything of it is laid) is as one not here.
+        if !(real && out.venue(&t.venue, sc, g, from).unwrap_or(false)) {
             if real {
                 out.missing.insert(format!("stadium {}", t.venue));
             }
