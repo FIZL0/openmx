@@ -32,24 +32,35 @@ The worst misses sit on the late rows:
 ## Wrecks and odd plays
 
 - In a wreck the bike's node moves at the very start of a tick. A row can be late in `bike.node` alone.
-- The merger finds these by ordering the distinct nodes across plays: one per tick, plus one extra on the put-back tick, which moves twice. Those rows are dropped too.
-- free06-down play 7 was taken while the machine load was over 400. From about frame 2853 it is a different ride, so the merger leaves it out.
+- Ordering the distinct nodes across plays showed it: one per tick, plus one extra on the put-back tick, which moves the bike twice.
+- So where plays part on the node, the merger drops a row that already has any play's f+1 node. On the wreck's last tick the put-back writes over that node, so there it keeps the node a late read files under f-1.
+- free06-down play 7 was taken while the machine load was over 400. From about frame 2853 it is a different ride, so the merger leaves it out. free06-downchord play 9 was another ride too.
 - S201's free09-ride2 and ride3 are one tape in C47's set, so they are merged into one ride3.
 
+## The chord's early ghost start
+
+- The chord is taken in a tick's input phase (S74). In a tape's rows that phase has run while the counter is still on the tick before: chord latch (`bike.14d0`) up, ghost at 3.0, bike on the put-back spot, body still the tick before's. No play shows that row without it.
+- `rider_anim.rs` told the chord from the wreck clock by a ghost that starts below 3.0, so it took these for the clock's and failed (free06-ride 3049). Its reader now gives a row with the latch up the ghost of the row before: the start is the next row's.
+
 ## Results
+
+All of riding_spring, rider_anim and motion pass on the merged captures, with S74's own counts: 2695 ticks, 7 chord and 2 clock put-backs, 3 wreck entries, 18 held ticks.
+
 
 - free09-ride worst miss: 0.0039 ft (was 2.65).
 - ride3 entries: 0.0024 ft.
 - ride3 settled: 0.0034 ft.
-- 11 jolts; put-back settles to the tick.
-- RESULTS: TODO
+- free06-ride: 0.0037 ft (was 2.40).
+- free06-downchord: 0.0139 ft.
+- free06-down and free09-down: 0.0073 and 0.0054 ft, but 0.142 and 0.130 ft in the first ticks after the wreck clock's put-back (3076, 2682). That is inside the old 0.2 ft bound, and it is on clean rows: a small real difference, not looked into.
+- The give: 11 put-backs and 14 jolts pass.
 
 ## How to remake
 
 - The headers of `capture/play_all.sh` and `capture/merge_all.sh` give the commands.
 - Installed PCSX2 v2.9.192 refuses the tapes' savestates ("Failed to load state for input recording, unsupported version?"). They were made with 2.9.127.
 - Used the cached 2.9.127 package, unpacked at the shared context's `pcsx2-2.9.127/`, through a kit.toml copy named by `KIT_CONFIG`.
-- Copy speed NominalScalar 0.3.
+- Copy speed NominalScalar 0.3, then 0.12: other work had the machine's load at 400, and the slower copy gave far fewer late rows. It took 5 to 17 plays a tape; a quiet machine should need 3 or 4.
 
 ## Not verified
 
