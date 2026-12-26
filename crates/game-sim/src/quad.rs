@@ -2116,9 +2116,10 @@ pub struct Steps<R, G, S = ()> {
 /// stood at `frame` (the quad's scene node's world frame), then searched over what is near it. The
 /// probe's hit bit and the record's contacts; `None` for no world, and the call is not answered.
 ///
-/// The contacts are to have no owner and no vehicle: what a wheel stands on is
-/// [`Bike::ground`]'s ([`crate::atv_wheel::Ground`]), which a contact does not carry, and nobody is
-/// told it was touched. Desert Oasis's ([`crate::atv_search::Oasis`]) belong to neither.
+/// A contact with an owner or a vehicle has the owner's listeners told ([`Sweep::tell`]) and what the
+/// wheel stands on asked for ([`Sweep::ground`], or the held list's body, [`Sweep::held_body`]). Desert
+/// Oasis's ([`crate::atv_search::Oasis`]) and an MX Unleashed world's ([`OnWorld`]) belong to neither;
+/// a knockable body's name its record ([`AmongKnocked`]).
 ///
 /// MD75c2: the same world answers [`Call::Gather`], the collision sync's gather of the nearby list
 /// round the active probe, stood at `centre` with its `reach` (`false`: not answered).
@@ -2153,6 +2154,13 @@ pub trait Sweep {
     /// F63: a wheel's contact velocity turned the centre of mass of the collision object `owner` into
     /// the world (`cofg_world`, the object's `+0x90`), the one word of the world the bike's steps write.
     fn object_cofg(&mut self, _owner: u32, _cofg_world: Vf) {}
+
+    /// MD253: which of the held list's bodies ([`crate::atv_contact::Held::bodies`]) `owner` is, when
+    /// it is one: the wheel stands on that body as the steps have pushed it so far, in place of
+    /// [`Sweep::ground`]'s answer, and its centre of mass turned into the world is written there.
+    fn held_body(&self, _owner: u32) -> Option<usize> {
+        None
+    }
 }
 
 impl Sweep for () {
@@ -2184,6 +2192,10 @@ impl<S: Sweep + ?Sized> Sweep for &mut S {
 
     fn object_cofg(&mut self, owner: u32, cofg_world: Vf) {
         (**self).object_cofg(owner, cofg_world)
+    }
+
+    fn held_body(&self, owner: u32) -> Option<usize> {
+        (**self).held_body(owner)
     }
 }
 
@@ -2477,17 +2489,31 @@ impl<R: Moto, G, S: Sweep> Steps<R, G, S> {
             return;
         }
         b.ground_of[i] = (owner, vehicle);
-        b.ground[i] = match (owner, vehicle) {
+        let ground = match (owner, vehicle) {
             (0, 0) => crate::atv_wheel::Ground::Still,
-            _ => self.sweep.ground(owner, vehicle),
+            _ => match self.held_body(owner) {
+                Some(k) => k.ground(),
+                None => self.sweep.ground(owner, vehicle),
+            },
         };
+        self.bike.ground[i] = ground;
+    }
+
+    /// MD253: `owner`'s body on the held list, when it is there ([`Sweep::held_body`]).
+    fn held_body(&mut self, owner: u32) -> Option<&mut crate::atv_contact::Knocked> {
+        let i = self.sweep.held_body(owner)?;
+        self.bike.contacts.as_mut()?.bodies.get_mut(i)
     }
 
     /// F63: wheel `i`'s contact velocity worked its ground out; on a collision object it turned the
     /// object's centre of mass into the world, which the sweep is told.
     fn told_cofg(&mut self, i: usize) {
         if let crate::atv_wheel::Ground::Object { cofg_world, .. } = self.bike.ground[i] {
-            self.sweep.object_cofg(self.bike.ground_of[i].0, cofg_world);
+            let owner = self.bike.ground_of[i].0;
+            match self.held_body(owner) {
+                Some(k) => k.collider.cofg_world = cofg_world,
+                None => self.sweep.object_cofg(owner, cofg_world),
+            }
         }
     }
 
@@ -4271,6 +4297,103 @@ impl Sweep for OnWorld<'_, '_> {
     }
 }
 
+/// **The quad's wheel rays swept among knockable bodies** (MD253): [`OnWorld`]'s sweep, and the same
+/// four segments struck against the mesh of each of `knocked` that has its own frame
+/// ([`Knockable::own`]), as Untamed's ray probe strikes a mesh ([`crate::ray_probe::pair`], the
+/// segments in a tree of their own stood at the scene node's frame; one contact a segment, the
+/// nearest of all the bodies'). A segment that strikes both the world and a body keeps the nearer
+/// of the two points, as [`RecordAmong`] does.
+///
+/// A contact on a body has the body's record ([`Knockable::id`]) as its owner and node: the wheel
+/// stands on its body as the quad's resolution has pushed it so far ([`Sweep::held_body`]). Its touch
+/// listeners are told, once by the search and again by [`wheel_contacts`]; they wake it (`woken`,
+/// which [`Ride::frame_among`] enables after the quad's step and before the bodies' own).
+///
+/// A body without its own frame is not swept: another quad's hull ([`Ride::step_quads`]) is as before.
+struct AmongKnocked<'a, 'w> {
+    world: OnWorld<'a, 'w>,
+    knocked: &'a [Knockable],
+    woken: Vec<u32>,
+}
+
+/// How many touch listeners a knockable body's collidable has: the one that wakes the body, and its
+/// cluster's, which wakes the cluster's others only with a word set that is clear on every cluster in
+/// Rocksbury's spawn image (MD253).
+const KNOCK_LISTENERS: i32 = 2;
+
+impl AmongKnocked<'_, '_> {
+    /// The segments' hits on the bodies, and the bodies any of them struck woken.
+    fn knock(&mut self, frame: &crate::ray_probe::Matrix) -> Vec<Contact> {
+        use crate::ray_probe::{Mesh, RayProbe, Segment, Shape};
+        let segments = self.world.segments.map(|[from, to]| Segment { from, to });
+        if !self.knocked.iter().any(|k| k.own.is_some()) {
+            return Vec::new();
+        }
+        let Some(tree) = crate::kiowa::try_ray_tree(&segments) else { return Vec::new() };
+        let probe = RayProbe { transform: *frame, root: tree.root, nodes: &tree.nodes, segments: &tree.segments };
+        let mut rec = crate::atv_search::record(segments.len());
+        for k in self.knocked.iter().filter(|k| k.own.is_some()) {
+            let mesh = Mesh { id: k.id, transform: k.frame, root: 0, nodes: &k.mesh.nodes, facets: &k.facets, vertices: &k.mesh.vertices };
+            if crate::ray_probe::pair(&probe, &Shape::Mesh(mesh), &mut rec) {
+                self.woken.push(k.id);
+            }
+        }
+        let on = |c: &crate::ray_probe::Contact| Contact {
+            at: c.from,
+            normal: c.normal,
+            point: c.point,
+            node: c.object,
+            owner: c.object,
+            listeners: KNOCK_LISTENERS,
+            ..Contact::default()
+        };
+        rec.contacts.iter().map(on).collect()
+    }
+}
+
+impl Sweep for AmongKnocked<'_, '_> {
+    fn sweep(&mut self, frame: &crate::ray_probe::Matrix) -> Option<(bool, Vec<Contact>)> {
+        let (look, mut contacts) = self.world.sweep(frame)?;
+        let knocked = self.knock(frame);
+        let struck = !knocked.is_empty();
+        let m = crate::math::Mat4(*frame);
+        for c in knocked {
+            let from = crate::math::transform_point(&m, c.at);
+            let far = |p: Vf| {
+                let d = p.sub(from);
+                fpu::madd(fpu::madda(fpu::mula(d.x(), d.x()), d.y(), d.y()), d.z(), d.z())
+            };
+            match contacts.iter_mut().find(|w| w.at.to_bits() == c.at.to_bits()) {
+                Some(w) if far(c.point) < far(w.point) => *w = c,
+                Some(_) => {}
+                None => contacts.push(c),
+            }
+        }
+        Some((look || struck, contacts))
+    }
+
+    fn gather(&mut self, centre: Vf, reach: F) -> bool {
+        self.world.gather(centre, reach)
+    }
+
+    fn tell(&mut self, owner: u32, i: i32) {
+        if i == 0 {
+            self.woken.push(owner);
+        }
+    }
+
+    /// The body as it stood before the quad's step: asked only when the held list has none (a list
+    /// [`crate::atv_contact::Held::refill_among`] refused).
+    fn ground(&mut self, owner: u32, _vehicle: u32) -> crate::atv_wheel::Ground {
+        let body = self.knocked.iter().find(|k| k.id == owner).and_then(|k| k.body);
+        body.map_or(crate::atv_wheel::Ground::Still, |b| b.ground())
+    }
+
+    fn held_body(&self, owner: u32) -> Option<usize> {
+        self.knocked.iter().filter(|k| k.body.is_some()).position(|k| k.id == owner)
+    }
+}
+
 /// **The quad as a shell steps it** (MD123): its keys ([`Params`]), its words ([`Quad`]), its rigid
 /// body, the bike steps' own words ([`Bike`]) and whoever answers the calls those leave (`rest`), one
 /// [`frame`] a tick. The same type rides Desert Oasis in the tests ([`Ride::frame`] handed
@@ -4374,7 +4497,8 @@ impl<R: Moto + Default> Ride<R> {
     /// [`Ride::frame_met`] among knockable bodies (MD224): the record's pass [`Ride::record_among`].
     /// MD247: after the quad's step, each awake body's own world's step ([`KnockFrame`]), its
     /// resolution pushing the quad, before the frame's tail (Untamed's props' world steps from the
-    /// tail's first listener).
+    /// tail's first listener). MD253: the wheel rays are swept against the bodies too
+    /// ([`AmongKnocked`]); one a wheel lands on wakes.
     fn frame_among(
         &mut self,
         dt: F,
@@ -4395,11 +4519,13 @@ impl<R: Moto + Default> Ride<R> {
         if let Some(m) = met {
             self.file_mirrors(m);
         }
-        {
+        let woken = {
             let cell: std::cell::RefCell<&mut dyn crate::world::World> = std::cell::RefCell::new(&mut *world);
             let ground = |at: Vf, record: &mut u8| world_ground(&mut **cell.borrow_mut(), at, record);
-            self.frame(dt, ground, OnWorld { world: &cell, segments });
-        }
+            let mut sweep = AmongKnocked { world: OnWorld { world: &cell, segments }, knocked: &*knocked, woken: Vec::new() };
+            self.frame(dt, ground, &mut sweep);
+            sweep.woken
+        };
         if let Some(r) = &mut self.recorded {
             // The held list comes back from the steps' bike for the next frame's refill.
             if let Some(h) = self.bike.contacts.take() {
@@ -4411,6 +4537,11 @@ impl<R: Moto + Default> Ride<R> {
             for k in knocked.iter_mut().filter(|k| k.body.is_some()) {
                 if let Some(b) = pushed.next() {
                     k.body = Some(b);
+                }
+            }
+            for k in knocked.iter_mut().filter(|k| k.own.is_some() && woken.contains(&k.id)) {
+                if let Some(b) = k.body.as_mut() {
+                    b.body.enabled = true;
                 }
             }
             // The bikes it met are this frame's (MD173): off the wire, and out of the hash with them,

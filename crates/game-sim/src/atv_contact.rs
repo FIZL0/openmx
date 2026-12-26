@@ -175,6 +175,16 @@ pub struct Knocked {
     pub cofg: Vf,
 }
 
+impl Knocked {
+    /// **What a wheel on this body stands on** (MD253), as the contact velocity reads it
+    /// ([`crate::handling::steps::ground`]'s owner on a body).
+    pub fn ground(&self) -> crate::atv_wheel::Ground {
+        let b = &self.body;
+        let on = crate::atv_wheel::Body { position: b.position, velocity: b.velocity, orientation: b.quat, spin: b.rates, ..Default::default() };
+        crate::atv_wheel::Ground::Object { cofg: self.collider.cofg, cofg_world: self.collider.cofg_world, on: crate::atv_wheel::Holder::Body(on) }
+    }
+}
+
 impl Held {
     /// **The list refilled from the record's pass** (MD98, MD105b): the contacts
     /// [`crate::handling::record::pass`] filed this frame become the entries, each as the pass leaves it in
