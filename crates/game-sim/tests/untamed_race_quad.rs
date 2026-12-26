@@ -845,25 +845,89 @@ fn the_untamed_quad_from_its_files_is_md147s_spawned_quad() {
 /// take-off the original's quad is knocked sideways (its `x` velocity −4 → +2.4 in a tick) by what
 /// the bare world here has not: Rocksbury's solids (MD168's journal). MD168b: it is a knockable bale
 /// (`SX_A.scn`'s `TripleBale02` at (437.99, 9.28, 474.69), a 253 lb body with a collision record of its
-/// own), its two-way contact with the quad not yet ported; the bale's `f.col` stood still as a solid
-/// spins the port's quad instead.
+/// own); the bale's `f.col` stood still as a solid spins the port's quad instead.
 ///
-/// MD247: on Rocksbury with its bales ([`bales`]), each with its own frame, still to row 196: none
-/// wakes before the take-off. On tick 197 the quad's rays strike the top of a triple bale ([`BALE`]),
-/// which wakes and files its own hits ([`untamed_bale_wakes_and_files_its_hits_on_md224_steer`]); but
-/// the original's left front wheel's sweep also lands on the bale that tick (the wheel's swept-contact
-/// word set on all four substeps), which the port's sweep does not see, and the quad's body is off
-/// from row 197 (MD247's journal).
+/// MD247: on Rocksbury with its bales ([`bales`]), each with its own frame: none wakes before the
+/// take-off. On tick 197 the quad's rays strike the top of a triple bale ([`BALE`]), which wakes and
+/// files its own hits ([`untamed_bale_wakes_and_files_its_hits_on_md224_steer`]).
+///
+/// MD253: the left front wheel's sweep lands on the bale that tick too, on all four substeps, and with
+/// it the port's quad is the row's on every well-read row to the capture's end (row 204). MD224's rows
+/// hold the bale's body as well: the port's quad and bale are both the row's, rows 199 to 204 (row 197
+/// is a bad read, and on row 198 the bale's body was read mid-tick), but for the `w` of the bale's
+/// rates, which the original takes from a stack word it never writes
+/// ([`game_sim::atv_body::per_time_damping`]) and nothing reads.
 #[test]
 fn untamed_quad_replays_md147_steer() {
     let Some(kit) = kit() else { return };
     let Some(ee) = image(&kit, "spawn") else { return };
-    let Some(mut among) = bales(&kit, &ee) else { return };
-    let Some(r) = replay_among(&kit, "spawn", "steer", 196, Some(&mut among)) else { return };
+    let Some(spawned) = bales(&kit, &ee) else { return };
+    let enabled = |a: &Among| a.knocked.iter().filter(|k| k.body.is_some_and(|b| b.body.enabled)).map(|k| k.id).collect::<Vec<_>>();
+    let mut among = spawned.clone();
+    if replay_among(&kit, "spawn", "steer", 196, Some(&mut among)).is_none() {
+        return;
+    }
+    assert_eq!(enabled(&among), [], "a bale woke before the take-off");
+    let mut among = spawned.clone();
+    let Some(r) = replay_among(&kit, "spawn", "steer", 204, Some(&mut among)) else { return };
     assert!(r.off.is_empty(), "{} rows off:\n{}", r.off.len(), r.off.join("\n"));
-    assert!(r.skipped.len() < 4, "rows {:?} were read badly", r.skipped);
-    assert!(among.knocked.iter().all(|k| !k.body.is_some_and(|b| b.body.enabled)), "a bale woke before the take-off");
+    assert!(r.skipped.len() < 5, "rows {:?} were read badly", r.skipped);
+    assert!((199..=204).all(|n| !r.skipped.contains(&n)), "a row after the take-off was read badly: {:?}", r.skipped);
+    assert_eq!(enabled(&among), [BALE], "only the struck bale woke");
+
+    let Some(rows) = rows_in(&kit, "md224", "steer") else { return };
+    let Some(mut s) = setup(&kit, "spawn") else { return };
+    let mut among = spawned;
+    for (n, r) in rows.iter().enumerate().take(205) {
+        s.ride.step_among(&controls(r), F(f32::from_bits(DT)), &mut s.world, s.segments, &mut among.knocked, Some(&mut among.hull));
+        if n < 199 {
+            continue;
+        }
+        assert_eq!(body_off(r, &s.ride.body), [], "row {n}: the quad's body (offset, the row's, the port's)");
+        let bale = among.knocked.iter().find(|k| k.id == BALE).and_then(|k| k.body).expect("the bale's body");
+        let want = hex_words(r, "bale_body");
+        let off: Vec<(u32, u32, u32)> = seed::body_words(&bale.body, 0).into_iter().map(|(o, w)| (o, want[(o / 4) as usize], w)).filter(|&(_, a, b)| a != b).collect();
+        assert_eq!(off, [(RATES_W, 0, F::ONE.to_bits())], "row {n}: the bale's body (offset, the row's, the port's)");
+    }
 }
+
+/// The `w` of a rigid body's rates.
+const RATES_W: u32 = 0x1dc;
+
+/// MD253: a wheel's sweep alone wakes the bale it lands on. In the original both the search and the
+/// contacts call the `+0xc` virtual of each of the struck collidable's touch listeners; the bale's has
+/// [two](LISTENERS), and the first called as the contacts call it enables the bale's body. The port: on
+/// steer's tick 197 with the quad's riding rays taken off, so that its record strikes nothing, the bale
+/// still wakes, and alone.
+#[test]
+fn untamed_wheel_sweep_alone_wakes_the_bale() {
+    let Some(kit) = kit() else { return };
+    let Some(mut ee) = image(&kit, "spawn") else { return };
+    let (body, touched) = (ee.u32_at(BALE + 0xe4), ee.u32_at(BALE + 0x208) + LISTENERS);
+    assert_eq!((ee.u32_at(body), ee.u16_at(touched)), (0, 2), "the bale's body asleep, its two listeners");
+    let first = ee.u32_at(ee.u32_at(touched + 8));
+    let told = ee.u32_at(ee.u32_at(first) + 0xc);
+    ee.set(28, GP);
+    ee.call(told, &[u64::from(first), 0, 0], &[], 1_000_000);
+    assert_eq!(ee.u32_at(body), 1, "the original's bale, its first listener told");
+
+    let Some(rows) = rows_in(&kit, "md224", "steer") else { return };
+    let Some(mut s) = setup(&kit, "spawn") else { return };
+    let Some(mut among) = bales(&kit, &s.world.ee) else { return };
+    for (n, r) in rows.iter().enumerate().take(198) {
+        if n == 197 {
+            s.ride.recorded.as_mut().expect("the quad's record").riding.clear();
+        }
+        s.ride.step_among(&controls(r), F(f32::from_bits(DT)), &mut s.world, s.segments, &mut among.knocked, Some(&mut among.hull));
+    }
+    assert!(s.ride.recorded.as_ref().unwrap().record.contacts.iter().all(|c| c.other != BALE), "the quad's record struck the bale");
+    assert!(among.knocked.iter().filter(|k| k.body.is_some_and(|b| b.body.enabled)).map(|k| k.id).eq([BALE]), "the bale the wheel landed on woke, alone");
+}
+
+/// A collidable's touch listeners: their count (a half-word), and at `+8` the list.
+const LISTENERS: u32 = 0x130;
+/// The game's global pointer.
+const GP: u64 = 0x003f_d070;
 
 /// MD247: tick 197 of MD224's steer with the bales, the two lists as the original files them (read
 /// off the original stepping the image; research/oracle.txt `# MD247`). The quad's: its two hits on
@@ -1306,4 +1370,3 @@ fn untamed_quad_record_strikes_the_bale_on_md224_steer() {
     assert_eq!(mirrors, want, "the bale's mirrors on tick 197");
     assert!(knocked[0].record.contacts.iter().all(|c| c.other == 1), "a mirror names the quad's record");
 }
-
