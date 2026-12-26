@@ -154,10 +154,11 @@ fn capture_in(task: &str, name: &str) -> Option<Vec<Row>> {
     Some(rows)
 }
 
-/// **Every row holds its own tick** (S509). A slow watcher can file tick f+1's data under f and again
+/// **No row is the next tick's whole** (S509). A slow watcher can file tick f+1's data under f and again
 /// under f+1, with its own torn count at 0: the port, carried on those rows, is then handed two ticks'
 /// move in one step and throws the body feet off the original's. A row with the bike's node and the
-/// joints of the row before it while the bike moves gives that away.
+/// joints of the row before it while the bike moves gives that away. A wreck's row can be late in the
+/// bike's node alone: that passes here, and nothing here compares a wreck's rows.
 fn read_on_time(name: &str, rows: &[Row]) {
     let late: Vec<u32> = rows
         .windows(2)
