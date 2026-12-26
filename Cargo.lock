@@ -4876,6 +4876,7 @@ dependencies = [
  "game-render",
  "game-sim",
  "miniz_oxide 0.8.9",
+ "png",
  "ps2-float",
  "sha2",
  "trnwrite",

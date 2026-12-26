@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 use stitch::json::Json;
 use stitch::jsonw::{J, o};
 use stitch::mxa::{self, Track};
+use stitch::mxascenery::Sources;
 
 fn scratch(name: &str) -> PathBuf {
     let d = Path::new(env!("CARGO_TARGET_TMPDIR")).join("stitch-mxa").join(name);
@@ -41,13 +42,14 @@ fn track(n: u32, rows: u32, width: f32, depth: f32) -> Track {
         surfaces: None,
         spawn: [-240.0, 2.0, -155.0],
         direction: [1.0, 0.0, 0.0],
+        scenery: Default::default(),
     }
 }
 
 #[test]
 fn a_package_reads_back_as_it_was_made() {
     let mut t = track(129, 97, 512.0, 384.0);
-    let more = r#""route":[{"x":0.0,"z":0.0,"elevation":0.0,"width":30.0,"bank":0.0,"tension":0.5,"speedMph":55.0}],"props":[],"venueOffset":{"x":0.0,"y":0.0,"z":0.0}"#;
+    let more = r#""route":[{"x":0.0,"z":0.0,"elevation":0.0,"width":30.0,"bank":0.0,"tension":0.5,"speedMph":55.0}]"#;
     assert_eq!(mxa::open(&mxa::package(&t, more)).unwrap(), t);
     t.surfaces = Some((0..129 * 97).map(|i| (i % 16) as u8).collect());
     assert_eq!(mxa::open(&mxa::package(&t, "")).unwrap(), t);
@@ -103,7 +105,7 @@ fn a_package_becomes_a_track_mod_with_its_ground() {
     let root = scratch("ground");
     let t = track(257, 257, 720.0, 720.0);
     let stamp = o(vec![("file", J::S("back.mxatrack".into()))]);
-    let dir = mxa::write_mod(&mxa::open(&mxa::package(&t, "")).unwrap(), &root, stamp).unwrap();
+    let dir = mxa::write_mod(&mxa::open(&mxa::package(&t, "")).unwrap(), &root, stamp, &Sources::default()).unwrap();
     assert_eq!(dir, root.join("mxa_0f3a9c2e5b7d4e18a6c1f20b9d8e7a65"));
     let meta = Json::parse(&std::fs::read_to_string(dir.join("mod.json")).unwrap()).unwrap();
     assert_eq!(meta.get("id").and_then(Json::str), Some("mxa_0f3a9c2e5b7d4e18a6c1f20b9d8e7a65"));
@@ -138,7 +140,7 @@ fn a_package_becomes_a_track_mod_with_its_ground() {
     assert_eq!(f(scene.start_direction), [1.0, 0.0, 0.0]);
 
     // Written again, the folder is replaced, not added to.
-    mxa::write_mod(&t, &root, J::S("again".into())).unwrap();
+    mxa::write_mod(&t, &root, J::S("again".into()), &Sources::default()).unwrap();
     assert_eq!(std::fs::read_dir(&root).unwrap().count(), 1);
 }
 
@@ -164,5 +166,5 @@ fn an_uneven_grid_is_sampled_again_on_square_cells() {
     let laid = mxa::lay(&fine);
     assert_eq!((laid.width, laid.spacing), (4097, 8.0));
     let root = scratch("uneven");
-    mxa::write_mod(&t, &root, J::S("x".into())).unwrap();
+    mxa::write_mod(&t, &root, J::S("x".into()), &Sources::default()).unwrap();
 }

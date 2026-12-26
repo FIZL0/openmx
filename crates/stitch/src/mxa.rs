@@ -25,10 +25,11 @@
 //!
 //! [`open`] refuses what MXA's own loader refuses (the manifest's version and units, the hash, the
 //! collision's header, sizes and ranges). [`write_mod`] lays out the folder: `<id>.ps2.trn`,
-//! `<id>.scn` and `mod.json`.
+//! `<id>.scn` and `mod.json`, and what stands on the ground ([`crate::mxascenery`], MD260).
 
 use crate::json::Json;
 use crate::jsonw::{J, o, s};
+use crate::mxascenery::{self, Ground, Scenery, Solid, Sources};
 use std::path::{Path, PathBuf};
 
 /// The largest package MXA opens: 512 MB.
@@ -68,6 +69,23 @@ pub struct Track {
     /// Where the rider starts and the way it faces, in the document's space.
     pub spawn: [f32; 3],
     pub direction: [f32; 3],
+    /// What stands on the ground, and how its texture and stadium are laid (MD260).
+    pub scenery: Scenery,
+}
+
+impl Track {
+    /// The ground's height at a point of the document's space, as MXA's own query blends its samples.
+    pub fn height(&self, x: f32, z: f32) -> f32 {
+        let (n, rows) = (self.resolution, self.rows);
+        let fx = ((x + self.width / 2.0) / self.width * (n - 1) as f32).clamp(0.0, (n - 1) as f32);
+        let fz = ((z + self.depth / 2.0) / self.depth * (rows - 1) as f32).clamp(0.0, (rows - 1) as f32);
+        let (x0, z0) = ((fx as u32).min(n - 2), (fz as u32).min(rows - 2));
+        let (tx, tz) = (fx - x0 as f32, fz - z0 as f32);
+        let h = |x: u32, z: u32| self.heights[(z * n + x) as usize];
+        let near = h(x0, z0) + (h(x0 + 1, z0) - h(x0, z0)) * tx;
+        let far = h(x0, z0 + 1) + (h(x0 + 1, z0 + 1) - h(x0, z0 + 1)) * tx;
+        near + (far - near) * tz
+    }
 }
 
 /// Read a `.mxatrack` from its bytes.
@@ -165,6 +183,7 @@ fn document(d: &Json) -> Result<Track, String> {
         surfaces: None,
         spawn: [0.0; 3],
         direction: [0.0, 0.0, 1.0],
+        scenery: Scenery::read(d)?,
     })
 }
 
@@ -225,19 +244,28 @@ fn ground(t: &mut Track, b: &[u8]) -> Result<(), String> {
         }
         t.surfaces = Some(mask);
     }
-    // The solid pieces (and, before v3, the ground again as triangles): only checked, since the
-    // heights above are the ground; a prop's shape is not laid out (journal).
+    // The solid pieces; before v3 the ground again as triangles comes first, only checked, since the
+    // heights above are the ground.
     let chunks = r.u32()?;
-    for _ in 0..chunks {
+    let grounds = if version < 3 { (t.resolution - 1) / 64 * ((t.rows - 1) / 64) } else { 0 };
+    for k in 0..chunks {
         let (verts, tris) = (r.u32()? as usize, r.u32()? as usize);
         if verts < 3 || tris == 0 {
             return Err("collision.msc: an empty collision chunk".into());
         }
-        r.bytes(verts.checked_mul(16).ok_or("collision.msc: a chunk too big")?)?;
-        for _ in 0..tris * 3 {
-            if r.u32()? as usize >= verts {
-                return Err("collision.msc: an index past its chunk".into());
+        let word = |b: &[u8], i: usize| u32::from_le_bytes([b[i], b[i + 1], b[i + 2], b[i + 3]]);
+        let points = r.bytes(verts.checked_mul(16).ok_or("collision.msc: a chunk too big")?)?;
+        let points: Vec<[f32; 3]> = points.chunks_exact(16).map(|p| [0, 4, 8].map(|i| f32::from_bits(word(p, i)))).collect();
+        let triangles = r.bytes(tris.checked_mul(12).ok_or("collision.msc: a chunk too big")?)?;
+        let triangles: Vec<[u32; 3]> = triangles.chunks_exact(12).map(|t| [0, 4, 8].map(|i| word(t, i))).collect();
+        if triangles.iter().flatten().any(|&i| i as usize >= verts) {
+            return Err("collision.msc: an index past its chunk".into());
+        }
+        if k >= grounds {
+            if points.iter().flatten().any(|c| !c.is_finite() || c.abs() > 1e6) {
+                return Err("collision.msc: a corner that is nowhere".into());
             }
+            t.scenery.solids.push(Solid { points, triangles });
         }
     }
     if r.at != b.len() {
@@ -312,20 +340,41 @@ pub fn lay(t: &Track) -> Laid {
     Laid { width: w, depth: d, spacing, feet, surfaces, lift }
 }
 
+/// Goes up when [`write_mod`] lays a track out in a new way, so the importer makes its mods again.
+/// 2: the ground's texture, the props and their collision, the stadium (MD260).
+pub const LAYOUT: u32 = 2;
+
 /// Write `t` as the track mod `tracks/<mod_id>/`, replacing what was there; `stamp` is kept in
-/// its `mod.json` under `mxatrack` (the importer's note of which file it came from). The folder.
-pub fn write_mod(t: &Track, tracks: &Path, stamp: J) -> Result<PathBuf, String> {
+/// its `mod.json` under `mxatrack` (the importer's note of which file it came from). MX vs. ATV's
+/// textures, models and stadiums come `from` this machine; what the track names and is not there is
+/// listed under `missing`. The folder.
+pub fn write_mod(t: &Track, tracks: &Path, stamp: J, from: &Sources) -> Result<PathBuf, String> {
     let id = mod_id(t)?;
     let laid = lay(t);
     let (mut grid, hs) = trnwrite::Grid::from_feet(laid.width, laid.depth, &laid.feet, laid.spacing)?;
     grid.surfaces = laid.surfaces.clone();
-    let trn = trnwrite::build(&grid, &trnwrite::Options::new(laid.spacing, hs))?;
+    let shift = [t.width / 2.0, laid.lift, t.depth / 2.0];
+    // The reader's ground ends a sample short of the grid (its cells are to the next sample).
+    let top = laid.feet.iter().copied().fold(0f32, f32::max);
+    let end = [(laid.width - 2) as f32 * laid.spacing, top, (laid.depth - 2) as f32 * laid.spacing];
+    let ground = Ground { height: &|x, z| t.height(x, z), shift, width: t.width, depth: t.depth, end };
+    let scenery = mxascenery::lay(t, &id, laid.spacing, &ground, from)?;
+    // One page of the texture's mean colour under every tile: the texture itself is the map over it.
+    let mut options = trnwrite::Options::new(laid.spacing, hs);
+    let [r, g, b] = scenery.colour;
+    options.palette = Some(Box::new(std::array::from_fn(|i| [r, g, b, 0x80][i % 4])));
+    options.pages = vec![trnwrite::Page::psmt8(vec![0; 256 * 256])?];
+    options.tiles_x = laid.width.div_ceil(64);
+    options.page_map = vec![Some(0); (options.tiles_x * laid.depth.div_ceil(64)) as usize];
+    let trn = trnwrite::build(&grid, &options)?;
     let (bytes, _) = trnwrite::write(&trn)?;
     // Into our space: the corner at 0, the ground lifted with it.
     let start = [t.spawn[0] + t.width / 2.0, t.spawn[1] + laid.lift, t.spawn[2] + t.depth / 2.0];
     let flat = (t.direction[0] * t.direction[0] + t.direction[2] * t.direction[2]).sqrt();
     let direction = if flat > 1e-6 { [t.direction[0] / flat, 0.0, t.direction[2] / flat] } else { [0.0, 0.0, 1.0] };
-    let scene = trnwrite::scene::SceneText::for_terrain(&trn, &id, start, direction).to_text();
+    let mut scene = trnwrite::scene::SceneText::for_terrain(&trn, &id, start, direction);
+    scene.detail_tiling = scenery.tiling;
+    let scene = scene.to_text() + &scenery.scene();
 
     let dir = tracks.join(&id);
     let staged = tracks.join(format!(".{id}.part"));
@@ -334,6 +383,18 @@ pub fn write_mod(t: &Track, tracks: &Path, stamp: J) -> Result<PathBuf, String> 
     let put = |name: &str, b: &[u8]| std::fs::write(staged.join(name), b).map_err(|e| format!("{}: {e}", staged.join(name).display()));
     put(&format!("{id}.ps2.trn"), &bytes)?;
     put(&format!("{id}.scn"), scene.as_bytes())?;
+    for (name, bytes) in &scenery.files {
+        if let Some((folder, _)) = name.rsplit_once('/') {
+            let folder = staged.join(folder);
+            std::fs::create_dir_all(&folder).map_err(|e| format!("{}: {e}", folder.display()))?;
+        }
+        put(name, bytes)?;
+    }
+    if let Some(toy) = &scenery.toy {
+        put(&format!("{id}.toy"), toy.as_bytes())?;
+    }
+    let mut todo = vec![s("the document's painted ground layers and an outdoor track's own sky and light are not laid out")];
+    todo.extend(scenery.missing.iter().map(|m| s(format!("{m} is not on this machine: a plain one stands in"))));
     let name = if t.title.is_empty() { id.clone() } else { t.title.clone() };
     let mut meta = vec![
         ("standard", J::N(1.0)),
@@ -345,13 +406,8 @@ pub fn write_mod(t: &Track, tracks: &Path, stamp: J) -> Result<PathBuf, String> 
         ("version", s("1.0.0")),
         ("author", s(&t.author)),
         ("permission", s("the track's author's; imported on this machine from the file they made")),
-        (
-            "todo",
-            J::A(vec![
-                s(format!("ground texture {} not drawn: the ground has a grey palette", t.ground_texture)),
-                s("the document's scenery, props and their collision are not laid out"),
-            ]),
-        ),
+        ("todo", J::A(todo)),
+        ("missing", J::A(scenery.missing.iter().map(s).collect())),
         ("mxatrack", stamp),
     ];
     if !t.description.is_empty() {
@@ -375,7 +431,7 @@ pub fn write_mod(t: &Track, tracks: &Path, stamp: J) -> Result<PathBuf, String> 
 /// A `.mxatrack` holding `t`, laid out as TrackCore exports one: the manifest, a track document
 /// with `t`'s fields (plus `extra`, more of the document's own fields written as JSON members,
 /// `"route": [], ...`, or empty), and the collision in its v3 layout (the surfaces when `t` has them,
-/// no solid pieces); the document deflated, the rest stored. For tests, which have no real one.
+/// then the solid pieces); the document deflated, the rest stored. For tests, which have no real one.
 pub fn package(t: &Track, extra: &str) -> Vec<u8> {
     let mut c = Vec::new();
     let mut put = |b: &[u8]| c.extend_from_slice(b);
@@ -401,11 +457,23 @@ pub fn package(t: &Track, extra: &str) -> Vec<u8> {
         }
         None => put(&0u32.to_le_bytes()),
     }
-    put(&0u32.to_le_bytes());
+    put(&(t.scenery.solids.len() as u32).to_le_bytes());
+    for piece in &t.scenery.solids {
+        put(&(piece.points.len() as u32).to_le_bytes());
+        put(&(piece.triangles.len() as u32).to_le_bytes());
+        for p in &piece.points {
+            for f in [p[0], p[1], p[2], 0.0] {
+                put(&f.to_le_bytes());
+            }
+        }
+        for i in piece.triangles.iter().flatten() {
+            put(&i.to_le_bytes());
+        }
+    }
     let manifest = format!(r#"{{"version":1,"collisionSha256":"{}","units":"feet"}}"#, sha256_hex(&c));
     let q = |v: &str| J::S(v.to_owned()).compact();
     let doc = format!(
-        r#"{{"schemaVersion":8,"id":{},"title":{},"author":{},"environment":{},"width":{:?},"depth":{:?},"venueId":{},"groundTexture":{},"description":{},"location":{},"resolution":{},"resolutionZ":{},"surface":{}{}{}}}"#,
+        r#"{{"schemaVersion":8,"id":{},"title":{},"author":{},"environment":{},"width":{:?},"depth":{:?},"venueId":{},"groundTexture":{},"description":{},"location":{},"resolution":{},"resolutionZ":{},"surface":{},{}{}{}}}"#,
         q(&t.id),
         q(&t.title),
         q(&t.author),
@@ -419,6 +487,7 @@ pub fn package(t: &Track, extra: &str) -> Vec<u8> {
         t.resolution,
         if t.rows == t.resolution { 0 } else { t.rows },
         t.surface,
+        t.scenery.members(),
         if extra.is_empty() { "" } else { "," },
         extra
     );

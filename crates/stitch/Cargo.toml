@@ -16,3 +16,5 @@ trnwrite = { path = "../trnwrite" }
 # MXA's .mxatrack (MD259): a zip, its collision checked against the manifest's SHA-256.
 miniz_oxide = "0.8"
 sha2 = "0.11"
+# An imported model's picture (MD260).
+png = "0.18"

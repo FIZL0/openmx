@@ -115,7 +115,9 @@ pub fn scan(mods: &Path) -> Scan {
 /// MXA Track Studio's tracks (MD259): each `tracks/*.mxatrack` not made a mod yet is read
 /// ([`stitch::mxa::open`]) and written as the track mod `tracks/mxa_<id>/` beside it, its ground the
 /// package's collision heights. The mod's `mod.json` keeps the file's name, size and time, so a file
-/// already made is not read again and one saved over is made again. Two files of one track: the
+/// already made is not read again and one saved over is made again. So is one laid out by an older
+/// openMX ([`stitch::mxa::LAYOUT`]), and one that names things of MX vs. ATV's that were not on this
+/// machine, once a `mxvatv_*` track mod or a game folder has come or gone (MD260). Two files of one track: the
 /// first made keeps the folder while its file is there. A line for each file made or left out.
 #[cfg(not(target_arch = "wasm32"))]
 pub fn import_mxa(mods: &Path) -> Vec<String> {
@@ -125,11 +127,20 @@ pub fn import_mxa(mods: &Path) -> Vec<String> {
     let mut files: Vec<PathBuf> = list.flatten().map(|e| e.path()).collect();
     files.sort();
     let (files, folders): (Vec<PathBuf>, Vec<PathBuf>) = files.into_iter().partition(|p| p.is_file());
-    // The stamps of the MXA mods already made: (folder, file, bytes, modified).
+    if !files.iter().any(|p| p.extension().is_some_and(|e| e.eq_ignore_ascii_case("mxatrack"))) {
+        return Vec::new();
+    }
+    let from = stitch::mxascenery::Sources::new(mods, stitch::mxascenery::Sources::games());
+    let key = from.key();
+    // The stamps of the MXA mods already made: (folder, file, bytes, modified), no size (so made
+    // again) where today's layout or what is here now would make another mod of it.
     let stamp_of = |folder: &Path| -> Option<(String, f64, f64)> {
         let json = Json::parse(&std::fs::read_to_string(folder.join("mod.json")).ok()?).ok()?;
         let m = json.get("mxatrack")?;
-        Some((m.get("file")?.str()?.to_string(), m.get("bytes")?.f64()?, m.get("modified")?.f64()?))
+        let whole = json.get("missing").and_then(Json::arr).is_some_and(<[Json]>::is_empty);
+        let current = m.get("layout").and_then(Json::f64) == Some(f64::from(stitch::mxa::LAYOUT)) && (whole || m.get("sources").and_then(Json::str) == Some(&key));
+        let bytes = if current { m.get("bytes")?.f64()? } else { -1.0 };
+        Some((m.get("file")?.str()?.to_string(), bytes, m.get("modified")?.f64()?))
     };
     let mut made: Vec<(PathBuf, (String, f64, f64))> = folders
         .into_iter()
@@ -156,8 +167,8 @@ pub fn import_mxa(mods: &Path) -> Vec<String> {
                 Some(other) if other != name && dir.join(&other).is_file() => Err(format!("the same mod id as {other}, made {id} already")),
                 None if dir.join(&id).exists() => Err(format!("tracks/{id} is there and was not made from an .mxatrack")),
                 _ => {
-                    let json = o(vec![("file", s(name.clone())), ("bytes", J::N(bytes)), ("modified", J::N(modified))]);
-                    Ok(stitch::mxa::write_mod(&t, &dir, json)?)
+                    let json = o(vec![("file", s(name.clone())), ("bytes", J::N(bytes)), ("modified", J::N(modified)), ("layout", J::N(f64::from(stitch::mxa::LAYOUT))), ("sources", s(key.clone()))]);
+                    Ok(stitch::mxa::write_mod(&t, &dir, json, &from)?)
                 }
             }
         });
@@ -445,6 +456,7 @@ mod tests {
             surfaces: None,
             spawn: [0.0, 4.0, 0.0],
             direction: [0.0, 0.0, 1.0],
+            scenery: Default::default(),
         };
         std::fs::write(mods.join("tracks/one.mxatrack"), stitch::mxa::package(&t, "")).unwrap();
         let first = scan(&mods);
@@ -453,6 +465,22 @@ mod tests {
         assert_eq!(find(&mods, "mxa_testtrack1").unwrap().stem, "mxa_testtrack1");
         // Made already: nothing read, no line.
         assert!(scan(&mods).log.is_empty());
+        // Made again (MD260) when an older openMX laid it out, and when it names something of MX vs.
+        // ATV's that was not here and a mod of its has come since.
+        let again = ["mods: tracks/one.mxatrack made the track mod mxa_testtrack1"];
+        let meta = mods.join("tracks/mxa_testtrack1/mod.json");
+        let said = std::fs::read_to_string(&meta).unwrap();
+        let old = said.replace(&format!("\"layout\": {}", stitch::mxa::LAYOUT), "\"layout\": 1");
+        assert_ne!(old, said);
+        std::fs::write(&meta, old).unwrap();
+        assert_eq!(scan(&mods).log, again);
+        assert!(scan(&mods).log.is_empty());
+        std::fs::create_dir_all(mods.join("tracks/mxvatv_nat01")).unwrap();
+        std::fs::write(mods.join("tracks/mxvatv_nat01/mod.json"), "{}").unwrap();
+        let log = scan(&mods).log;
+        assert!(log.iter().any(|l| l == again[0]), "{log:?}");
+        std::fs::remove_dir_all(mods.join("tracks/mxvatv_nat01")).unwrap();
+        assert_eq!(scan(&mods).log, again);
         std::fs::write(mods.join("tracks/two.mxatrack"), stitch::mxa::package(&t, "")).unwrap();
         std::fs::write(mods.join("tracks/broken.MXATRACK"), b"PK not really").unwrap();
         let log = scan(&mods).log;
