@@ -37,6 +37,7 @@ fn package() -> Vec<u8> {
         surfaces: None,
         spawn: [-200.0, relief(-200.0, 0.0) + 4.0, 0.0],
         direction: [1.0, 0.0, 0.0],
+        scenery: Default::default(),
     };
     stitch::mxa::package(&t, "")
 }
