@@ -28,7 +28,6 @@ Prefixes: `D` disc · `R` decompilation · `C` the frame and captures · `F` ari
 
 ### Critical: flaky tests and breakages, side by side with the work below
 
-- [ ] **V176** (follow-up, critical) Release: bump the version where the project keeps it, per the project's versioning rules (e.g. its README, CHANGELOG.md or AGENTS.md), move CHANGELOG.md's Unreleased entries under the new version heading, commit to main so the release workflow tags and publishes it. Check: the release workflow passed (gh run list) and gh release view shows the new tag
 ### Next: the buggy and monster truck fixes, side by side
 
 - [~] **B178** (follow-up, high) Fix the release of Release: bump the version where the project keeps it, per the project's versioning rules, move CHANGELOG.md's Unreleased entries under the new version heading, commit to main so the release workflow… (V175): no release appeared after the merge. Read the workflow's failure log (gh run view --log-failed), fix it and publish the release. BLOCKED: DECIDE: Should openMX stop queuing a release each time its task list runs empty, until the false alarms are fixed? I recommend yes. (asked with `run ask`: your answer resumes its session) (asked 2026-12-25 09:10)
