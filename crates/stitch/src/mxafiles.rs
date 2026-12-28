@@ -462,7 +462,8 @@ pub fn png(b: &[u8]) -> Result<Texture, String> {
     Ok(Texture { width: w, height: h, rgba })
 }
 
-/// A `.jpg` of any kind, as 8-bit RGBA.
+/// A `.jpg`, baseline or progressive (not the rare arithmetic-coded kind), as 8-bit RGBA. One cut
+/// short among its pixels may read as far as it goes.
 pub fn jpg(b: &[u8]) -> Result<Texture, String> {
     use zune_jpeg::zune_core::{bytestream::ZCursor, colorspace::ColorSpace, options::DecoderOptions};
     let options = DecoderOptions::default().set_max_width(MOST).set_max_height(MOST).jpeg_set_out_colorspace(ColorSpace::RGBA);
