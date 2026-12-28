@@ -22,9 +22,9 @@ const RAGDOLL: [(u32, u32); 2] = [(0x870, 0x20), (0x930, 0x48)];
 /// The game draws rand() outside the sim frame too (its sound and effects code between frames: the engine
 /// note, the crash and landing picks, the trail, the dust emitters; R41), and how often follows the
 /// IOP's voice status, which the replay does not have. So before each frame both machines are given the
-/// state the original held then: the row before's `rng`, from the re-record of the ride with that
-/// column (research/md37a/r46.py, `r46-NAME.csv`; T110). With it the rider's spin at a wreck and its
-/// idle variants are the capture's.
+/// state the original held then: the row before's `rng`, from the re-record of the ride on a state whose
+/// sim frame files it itself as it starts (research/md37a/rand.py, `rand-NAME.csv`; T110). With it the
+/// rider's spin at a wreck and its idle variants are the capture's.
 const REENT: u32 = 0x0039_3a90;
 /// Quad words the sim frame leaves to code that runs between two frames, outside it, as (offset,
 /// bytes, bits held against the rows): the replay runs no such code, so these bits are not compared
@@ -221,9 +221,9 @@ fn replay(name: &str, state: &str, upto: usize, port: Option<Pieces>, tail: bool
         list.iter().flat_map(|&(at, len)| (0..len / 4).map(move |i| (C28_QUAD + at + 4 * i, o[(at / 4 + i) as usize]))).collect::<Vec<_>>()
     };
     let after_spot = spot_after(&rows);
-    // rand()'s state per row, off the ride's re-record.
-    let taken = self::rows(&format!("r46-{name}"))?;
-    assert!(taken.len() >= upto && taken.iter().zip(&rows).all(|(t, row)| t["vsync"] == row["vsync"]), "r46-{name}'s rows are not {name}'s frames");
+    // rand()'s state per row, as the frame after it starts, off the ride's re-record.
+    let taken = self::rows(&format!("rand-{name}"))?;
+    assert!(taken.len() >= upto && taken.iter().zip(&rows).all(|(t, row)| t["vsync"] == row["vsync"]), "rand-{name}'s rows are not {name}'s frames");
     let states: Vec<Vec<u32>> = taken.iter().map(|row| hex_words(&row["rng"])).collect();
     let pre = RefCell::new(HashMap::new());
     let before = |r: usize, ee: &Ee| {

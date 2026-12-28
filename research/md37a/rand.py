@@ -30,6 +30,7 @@ RIDES = [
     for kind in ("race", "s")
     for ride in ("steer", "steer-slow", "stoppie-short", "wheelie-launch", "still", "jump", "jump-side")
 ] + ["race-probe"]
+PADS = {"s-steer": "steer-early"}  # C28's s-steer; every other ride's pad has the ride's name
 
 SIM_FRAME, RING, CODE = 0x204040, 0x000F0000, 0x000F1000
 VSYNC, RAND_STATE = 0x3FA6D8, 0x393848
@@ -86,7 +87,7 @@ def record(pid, name, work):
     state = Path(work) / "patched.p2s"
     patch(STATES / f"atv-{'r' if kind == 'race' else 's'}-{'air' if ride.startswith('jump') else 'spawn'}.p2s", state)
     cmd = [ROOT / "kit", "pcsx2", "with", "--", "bash", ROOT / "research/c28/record.sh", pid, ATV, state,
-           f"rand-{name}-take", f"{ride}.pad"]
+           f"rand-{name}-take", f"{PADS.get(name, ride)}.pad", "310"]
     env = {**os.environ, "SPEC": str(ROOT / "research/md37a/rand.toml")}
     return subprocess.run([str(c) for c in cmd], cwd=ROOT, env=env).returncode
 
@@ -98,7 +99,8 @@ def read(path):
 
 
 def frames(take):
-    """Every frame's (vsync, state) off the rows' rings, in order."""
+    """Every frame's state off the rows' rings, by the vsync it is due at: two a frame from the first's (now
+    and then the game starts one a vsync count late)."""
     out = {}
     for row in take:
         ring = bytes.fromhex(row["ring"])
@@ -106,19 +108,27 @@ def frames(take):
         for k in range(max(0, count - 127), count):
             vsync, _, state = struct.unpack_from("<IIQ", ring, 0x10 + 16 * (k % 128))
             out[k] = (vsync, state)
-    return [out[k] for k in sorted(out)]
+    first = out[0][0]
+    late = [k for k, (vsync, _) in out.items() if vsync - first - 2 * k not in (0, 2)]
+    assert not late, f"frames {late[:9]} are not two vsyncs apart"
+    return {first + 2 * k: state for k, (_, state) in out.items()}
 
 
 def fold(name):
     """rand-NAME.csv from the take, which is C28's ride if its rows are; the take is deleted."""
     take, c28 = read(CAPTURES / f"rand-{name}-take.csv"), read(CAPTURES / f"{name}.csv")
-    states = dict(frames(take))
+    states = frames(take)
     rows = {row["vsync"]: row for row in c28}
     words = [k for k in take[0] if k.startswith(("pos", "quat"))]
     met = [row for row in take if row["vsync"] in rows]
     off = [row["vsync"] for row in met if any(row[k] != rows[row["vsync"]][k] for k in words)]
-    lost = [v for v in rows if int(v) not in states]
-    print(f"{name}: {len(met)} of {len(c28)} rows met, {len(off)} not C28's (vsyncs {off[:12]}), {len(lost)} frames lost", flush=True)
+    quad = [bytes.fromhex(row["obj0"] + row["obj1"]) for row in c28]
+    at = {row["vsync"]: i for i, row in enumerate(c28)}
+    copies = [at[row["vsync"]] for row in met
+              if bytes.fromhex(row["spin"] + row["bones"]) != (q := quad[at[row["vsync"]]])[0x870:0x890] + q[0x930:0x978]]
+    print(f"{name}: rows whose ragdoll copies are not C28's: {copies}", flush=True)
+    lost = [i for i, v in enumerate(rows) if int(v) not in states]
+    print(f"{name}: {len(met)} of {len(c28)} rows met, {len(off)} not C28's (vsyncs {off[:12]}), frames lost after rows {lost}", flush=True)
     if lost or not met or len(off) > len(met) // 10:
         print(f"{name}: NOT folded; the take is kept", flush=True)
         return
