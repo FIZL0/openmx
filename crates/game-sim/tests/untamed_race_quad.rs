@@ -556,7 +556,8 @@ fn seeded(ee: &Ee, at: &At, mut ride: quad::Ride) -> quad::Ride {
 
 /// Rocksbury as Untamed's ground query answers it, in the interpreter on the image's terrain: the
 /// point in, the ground point and its normal back, the record byte the query writes the wheel's
-/// surface. Nothing on it is solid: the quad's sweeps hit nothing but the ground.
+/// surface. Solid on it are the scene's collision objects ([`solids`]); its knockable bales are not
+/// the world's but stepped beside the quad ([`bales`]).
 struct Rocksbury {
     ee: Ee,
     terrain: u32,
