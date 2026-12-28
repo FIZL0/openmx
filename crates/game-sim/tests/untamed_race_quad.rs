@@ -1042,6 +1042,27 @@ fn untamed_quad_replays_md147_hazard_time_through_the_put_back() {
     }
 }
 
+/// MD198a: the quad's hits on the stadium's side wall, tick 255 of hazard-time, are the original's
+/// contact list (MD224's `rec_list`): seven, and the six the capture has room for are word for word,
+/// in its order, with its points and normals.
+#[test]
+fn untamed_quad_strikes_the_stadium_wall_as_the_original() {
+    let Some(kit) = kit() else { return };
+    let Some(rows) = rows_in(&kit, "md224", "hazard-time") else { return };
+    let Some(mut s) = setup(&kit, "hazard-time") else { return };
+    for r in &rows[..=255] {
+        s.ride.step(&controls(r), F(f32::from_bits(DT)), &mut s.world, s.segments);
+    }
+    let r = &rows[255];
+    let want: Vec<[u32; 16]> = (0..6).map(|k| listed(r, "rec_list", k).1).collect();
+    let got: Vec<[u32; 16]> = s.ride.recorded.as_ref().unwrap().record.contacts.iter().map(|c| {
+        let v = [c.from, c.to, c.normal, c.point];
+        std::array::from_fn(|k| v[k / 4].0[k % 4].to_bits())
+    }).collect();
+    assert_eq!((hex_words(r, "rec")[0xf0 / 4], got.len()), (7, 7), "the original's hits and the port's");
+    assert_eq!(got[..6], want, "the wall's hits");
+}
+
 /// hazard-on.csv: the spawn with every surface (hazard 1, time 1), jump.pad. The clock counts on the
 /// ground from the first tick and puts the quad back on the 31st (row 30), and every 31 ticks it
 /// stays on the hazard after. With a wheel on a hazard the spot is never kept (MD168a), so each

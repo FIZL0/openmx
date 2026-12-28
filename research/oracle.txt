@@ -14583,7 +14583,42 @@ atv_binding_lookup          atv 0x00118e10 = (controls *(*0x003eab60), cmd, 2, 1
 #   Wreck entry 0x004fa390: vt +0x4a0, vt +0x4a8(-1), vt +0x398(0) (takes the chassis mesh out of the world),
 #   vt +0x484 (the swap to the wreck rays), the zeroes, then the base wreck 0x004cbc60 (damping only when quad
 #   +0xbac is not 0 or 1; 1 here). Tick 255: the wall contact and push-out agree (hit points within 2e-5 along
-#   the normal); tick 256's body does not (35 words), with the record's list empty on both.
+#   the normal); tick 256's body now agrees (before: 35 words off, the record's list empty on both); see below.
+#   Fixed 12-27: hazard-time replays bit for bit from row 0 to 369, the last row, in MD147's and MD224's
+#   recordings. Was to row 254. Test untamed_quad_replays_md147_hazard_time_through_the_put_back.
+#   Method: the original's sim frame (0x00204ab0) ran in the interpreter beside the port from the spawn image;
+#   it matches the recording's tick 256 with 0 words off, so it gave the values at each substep.
+#   Cause 1, the wreck reason: the word the port calls Quad::control_off is the original's wreck reason
+#   (SLUS-21104 quad +0xc80, Untamed +0xc70). The port's wreck did not set it. So the PreProcess's last call
+#   (head_tail) did not move the centre of mass from (0,1,0) to (0,1.9,0) (0x004b9fb0: position and last
+#   position move by to_world(new - old), about (+0.65,+0.62,-0.05) ft at the start of tick 256), and the
+#   riding controllers kept running. Ride::enter now sets it, Ride::unwreck clears it. Row 256 went from about
+#   0.5 ft off to about 0.0001 ft. Applies to every quad, MX vs. ATV's too.
+#   Cause 2, the wall contact's points: the collision record's search used the wheel sweep (collide::sweep,
+#   in the mesh's frame); the original's record search is its ray probe (in the rays' frame). Points were up
+#   to 3e-4 ft off along the rays (kind, order and normals were already the same). RecordOn::probe_struck
+#   takes the normal and point of each struck prop from ray_probe::pair; a hit the probe does not find, or on
+#   something World::collision does not hold (moving cars) or on an ecosystem trunk, keeps the sweep's. Row 255
+#   has 7 contacts on both; the 6 that MD224's rec_list column holds are word for word the port's (test
+#   untamed_quad_strikes_the_stadium_wall_as_the_original); the 7th is past the column's end, not compared.
+#   Only a prop's hit is probed again: a placed group's owner number can equal a prop's.
+#   Of the three suspects: the wall contact differed; the record's push-out was right given right contacts;
+#   the reason-15 wreck has no impulse of its own, it moves the centre of mass.
+#   Frame time: after the wreck, slow motion shrinks dt: 0.03333 x factor, factor falls 0.82 a second of wall
+#   clock (33 or 34 ms a frame) to 0.18; ticks through 256 are full. The test's `slowed` rebuilds each dt from
+#   the ride clock (obj0 +0x448), whose read may be a tick late.
+#   Skipped as mid-tick or copied reads: md147 row 255; md224 rows 0, 51, 200, 255, 258. Row 180 of md147 is
+#   read before the put-back. No new capture: MD224's capture already has the record and its list.
+#   Went wrong: feeding the interpreter the put-back spot from the previous row made its tick 180 a few
+#   thousandths off; it must be the same row's.
+#   Tests: cargo test -p game-sim --no-fail-fast, in two parts (the first hit a time limit at vehicle_anim).
+#   Red only atv_ground (2), atv_search (3), atv_wheel (1), all from context/capture/md37a/r46-race-jump-side.csv
+#   lacking the wheelN.raw columns. openmx: untamed_atv, atv_clips, atv_modifiers, machine_modifiers,
+#   untamed_cars, mxvatv_cars, modifiers green; machine_packs 4 red, from this slot's stale atv pack (missing
+#   Cam\FC_ATVDefault.pb). Not rerun on main.
+#   Not verified: a wreck seen on screen in the shell; a wrecked quad on MX vs. ATV's own tracks against a
+#   capture (no md37a race rows on this disk); the unwreck (hazard-time ends still wrecked, reason 1 to row
+#   369), so clearing the word there rests on the original's reason word going back to 0.
 
 # S328d — C33's render-pass draws (crates/game-sim/tests/ai/draws.rs runs the render in Ee each frame:
 #   Ee::io holds the hardware registers, the kernel calls return 0, the three waits below are hooked).

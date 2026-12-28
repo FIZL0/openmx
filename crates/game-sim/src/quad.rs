@@ -4809,8 +4809,9 @@ const NO_EDGE: f32 = 1.0e30;
 
 impl RecordOn<'_> {
     /// `segments` (world points) swept as ray bundles against the world: per segment, the hit's
-    /// normal, point, owner number and struck category ([`RecordOn::struck_category`]), or none.
-    fn sweep_segments(&mut self, segments: &[[Vf; 2]]) -> Vec<Option<(Vf, Vf, i32, u32)>> {
+    /// normal, point, owner number and struck category ([`RecordOn::struck_category`]), and whether the
+    /// owner number is a prop's (a placed group's is not), or none.
+    fn sweep_segments(&mut self, segments: &[[Vf; 2]]) -> Vec<Option<(Vf, Vf, i32, u32, bool)>> {
         use crate::collide::{Bundle, MAX_PROBES, Probe, Record};
         let mut out = Vec::with_capacity(segments.len());
         for chunk in segments.chunks(MAX_PROBES) {
@@ -4838,7 +4839,7 @@ impl RecordOn<'_> {
                 out.push(record.hit[k].then(|| {
                     let prop = record.fraction[k].to_bits() == solid[k].to_bits();
                     let category = if prop { self.struck_category(record.owner[k]) } else { 0 };
-                    (record.normal[k], record.point[k], record.owner[k], category)
+                    (record.normal[k], record.point[k], record.owner[k], category, prop)
                 }));
             }
         }
@@ -4849,10 +4850,11 @@ impl RecordOn<'_> {
     /// pairs its rays with a mesh in the rays' own frame ([`crate::ray_probe::pair`]), where the sweep
     /// of [`RecordOn::sweep_segments`] works in the mesh's, and the two points part by up to 3e-4 ft on
     /// Rocksbury's stadium wall. A ray the probe does not find on the prop the sweep gave it keeps
-    /// the sweep's hit, as does one on a prop [`crate::world::World::collision`] does not hold.
-    fn probe_struck(&mut self, hits: &mut [Option<(Vf, Vf, i32, u32)>]) {
+    /// the sweep's hit, as does one on a placed group's trunk or on a prop
+    /// [`crate::world::World::collision`] does not hold.
+    fn probe_struck(&mut self, hits: &mut [Option<(Vf, Vf, i32, u32, bool)>]) {
         use crate::ray_probe::{RayProbe, Segment, Shape};
-        let mut owners: Vec<i32> = hits.iter().flatten().map(|h| h.2).filter(|&o| o >= 0).collect();
+        let mut owners: Vec<i32> = hits.iter().flatten().filter(|h| h.4 && h.2 >= 0).map(|h| h.2).collect();
         owners.sort_unstable();
         owners.dedup();
         if owners.is_empty() {
@@ -4879,7 +4881,7 @@ impl RecordOn<'_> {
             }
             for c in &rec.contacts {
                 let Some(i) = self.rays.iter().position(|&[a, b]| a == c.from && b == c.to) else { continue };
-                if let Some(h) = hits[i].as_mut().filter(|h| h.2 == owner) {
+                if let Some(h) = hits[i].as_mut().filter(|h| h.4 && h.2 == owner) {
                     (h.0, h.1) = (c.normal, c.point);
                 }
             }
@@ -4932,7 +4934,7 @@ impl crate::handling::record::Collides for RecordOn<'_> {
         Vf::ZERO
     }
     fn sweep(&mut self, from: Vf, to: Vf, _nearby: bool) -> Option<crate::handling::record::Swept> {
-        let (normal, point, owner, category) = self.sweep_segments(&[[from, to]])[0]?;
+        let (normal, point, owner, category, _) = self.sweep_segments(&[[from, to]])[0]?;
         let struck = crate::handling::record::Struck { object: (owner as u32).wrapping_add(1), category, ..Default::default() };
         Some(crate::handling::record::Swept { normal, point, struck })
     }
@@ -4954,7 +4956,7 @@ impl crate::handling::record::Collides for RecordOn<'_> {
         rays.iter()
             .zip(hits)
             .filter_map(|(&[from, to], h)| {
-                let (normal, point, owner, category) = h?;
+                let (normal, point, owner, category, _) = h?;
                 let struck = crate::handling::record::Struck { object: (owner as u32).wrapping_add(1), category, ..Default::default() };
                 Some(crate::handling::record::Hit { from, to, normal, point, struck })
             })
