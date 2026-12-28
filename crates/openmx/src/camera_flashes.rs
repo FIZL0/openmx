@@ -101,11 +101,11 @@ pub fn is_numbered_flash(model: &str) -> bool {
 /// a tick later it marks the riders still out as finished, and their finishes burst nothing (six SX04
 /// races in PCSX2, one of them won). False with no player's card.
 pub fn players_done(mut cards: impl Iterator<Item = u64>) -> bool {
-    use game_sim::race::card_flags::{OUT, PLAYER};
+    use game_sim::race::card_flags::{OUT, PLAYER, TIMED_OUT};
     let mut any = false;
     cards.all(|c| {
         any |= c & PLAYER != 0;
-        c & PLAYER == 0 || c & OUT != 0
+        c & PLAYER == 0 || c & (OUT | TIMED_OUT) != 0
     }) && any
 }
 
@@ -273,20 +273,23 @@ impl FlashGroups {
 /// node is put on the card, so when the stunt starts, landed or not, and for every rider's card.
 #[derive(Default)]
 pub struct StuntWatch {
-    /// Each card's node count and combo clock as the last look left them.
-    seen: Vec<(usize, F)>,
+    /// Each card as the last look left it: its node count, its combo clock, whether a backflip had
+    /// come round and not scored yet, and its points (banked or waiting to be).
+    seen: Vec<(usize, F, bool, f32)>,
 }
 
 impl StuntWatch {
     /// Whether card `k` scored a stunt since the last look: more nodes in the combo, or a node in a
-    /// combo opened since (its clock is behind the last one's).
+    /// combo opened since (its clock is behind the last one's). Unleashed's own scoring puts a backflip
+    /// that came round under a running trick on the card as the wheels touch and banks the combo in the
+    /// same tick, so no node is left to see: that one is told by the points.
     pub fn scored(&mut self, k: usize, card: &Score) -> bool {
         if self.seen.len() <= k {
-            self.seen.resize(k + 1, (0, F::ZERO));
+            self.seen.resize(k + 1, (0, F::ZERO, false, 0.0));
         }
-        let now = (card.nodes.len(), card.combo_time);
+        let now = (card.nodes.len(), card.combo_time, card.flip == 3, card.total.0 + card.pending.0);
         let was = std::mem::replace(&mut self.seen[k], now);
-        now.0 > was.0 || (now.0 > 0 && now.1 < was.1)
+        now.0 > was.0 || (now.0 > 0 && now.1 < was.1) || (now.0 == 0 && was.2 && !now.2 && now.3 > was.3)
     }
 }
 
@@ -435,14 +438,36 @@ mod tests {
         assert_eq!(g.objects().next().unwrap().unwrap().burst, before);
     }
 
+    /// T107: with Unleashed's scoring, a backflip round under a held trick scores and banks in the tick
+    /// the wheels touch: told once, and a plain landing after it is not.
+    #[test]
+    fn a_backflip_scored_on_landing_is_told() {
+        use game_sim::score::Sense;
+        let dt = F(1.0 / 30.0);
+        let down = Sense { front: true, rear: true, up_y: F(1.0), ..Sense::default() };
+        for lockout in [false, true] {
+            let (mut w, mut card) = (StuntWatch::default(), Score { lockout, ..Score::default() });
+            card.start(5, &Sense { airborne: true, ..Sense::default() });
+            assert!(w.scored(0, &card));
+            card.flip = 3;
+            assert!(!w.scored(0, &card));
+            card.frame(dt, &down);
+            assert!(card.nodes.is_empty());
+            assert!(w.scored(0, &card));
+            card.frame(dt, &down);
+            assert!(!w.scored(0, &card));
+        }
+    }
+
     /// T107: MX vs. ATV's race is over once its players are home, whoever else is still out.
     #[test]
     fn rivals_home_after_the_players_burst_nothing() {
-        use game_sim::race::card_flags::{OUT, PLAYER};
+        use game_sim::race::card_flags::{OUT, PLAYER, TIMED_OUT};
         assert!(!players_done([OUT, PLAYER, 0].into_iter()));
         assert!(players_done([0, PLAYER | OUT, 0].into_iter()));
         assert!(!players_done([PLAYER | OUT, PLAYER].into_iter()));
         assert!(!players_done([OUT, 0].into_iter()));
+        assert!(players_done([PLAYER | TIMED_OUT, 0].into_iter()));
     }
 
     /// T107: the bursts as SX04 races in PCSX2 showed them: from the floor, an AI rider's stunt sets
