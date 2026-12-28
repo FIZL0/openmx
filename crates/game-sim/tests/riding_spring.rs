@@ -37,16 +37,18 @@ const JOINTS: usize = 22;
 /// [`ENTRY`] riding ticks after a put-back), in feet (position) and in a row of its orientation (each
 /// lane of the three unit rows), and on average. Since S201 the entry starts where the original's does
 /// (the nodes the last held tick left, each bone moving by its centre of mass turned back over the
-/// frame): seven entries stay within 0.006 ft, the two off the stick-held `down` runs within 0.045.
+/// frame): seven entries stay within 0.006 ft, the two that come straight off a wreck within 0.01,
+/// whose worst turn is a hand's (0.083).
 const ENTRY: u32 = 4;
-const ENTRY_AT: f32 = 0.06;
+const ENTRY_AT: f32 = 0.02;
 const ENTRY_TURN: f32 = 0.1;
 const ENTRY_MEAN_AT: f32 = 0.01;
 /// The same once settled, on every later tick of the ghost and the plain riding. The worst of both are
-/// the arms after the two put-backs that come straight off a wreck (about 0.15 ft and 0.2), which
-/// start here from a fresh body; the other seven and the openings stay within 0.08 ft and 0.1.
-const NEAR_AT: f32 = 0.2;
-const NEAR_TURN: f32 = 0.25;
+/// the arms after the two put-backs that come straight off a wreck (0.018 ft and 0.045), which start
+/// on the wreck's bones (B183: from a fresh body, whose joints are damped for the riding inertia, they
+/// were 0.14 ft and 0.21 off); the other seven and the openings stay within 0.008 ft and 0.01.
+const NEAR_AT: f32 = 0.02;
+const NEAR_TURN: f32 = 0.06;
 /// The mean over every settled part and tick, in feet (steady riding sits near 0.002 ft).
 const MEAN_AT: f32 = 0.01;
 
@@ -362,8 +364,48 @@ impl Tally {
     }
 }
 
-/// **One stretch, carried**: a fresh riding body stepped on `rows[from..]` while the original's body
-/// is held or riding, each tick on the original's request, step and animated skeleton; from `compare`
+/// `riding` stepped one tick on the original's request, step and animated skeleton of `row`.
+fn step_row(riding: &mut Riding, ground: &mut dyn game_sim::world::World, kit: &Kit, nodes: &[usize], skel: &Skeleton, row: &Row, before: &Row) {
+    let r = row.request();
+    // The part sync and the animation pose the skeleton before this tick's bike has moved its
+    // node: the points the spring pulls to hang under last tick's bike.
+    let animated = skel.world_under(row, &before.bike());
+    let posed = Posed {
+        bones: nodes.iter().map(|&j| under(&animated[j], &r.frame)).collect(),
+        rests: nodes.iter().map(|&j| rest(row.joint(j).1)).collect(),
+    };
+    // The two words the mode machine reads off the vehicle animation are last tick's: this tick's
+    // animation runs inside the physics update, after it.
+    riding.actor.posed = before.word("body.680", 0) != 0;
+    riding.actor.latched = before.word("body.680", 0x684 - 0x680) != 0;
+    let clip = before.word("body.8dc", 0x8f0 - 0x8dc) as i32;
+    // The held body is put back under the bike's node as this tick leaves it (S201).
+    let after = skel.world(row);
+    let moved = Posed { bones: nodes.iter().map(|&j| under(&after[j], &r.frame)).collect(), rests: posed.rests.clone() };
+    riding.step_moved(kit, Some(&posed), Some(&moved), &r, clip, F(row.float("dt", 0)), ground);
+}
+
+/// How many ticks before a wreck its body is ridden from, to enter it settled.
+const BEFORE_WRECK: usize = 20;
+
+/// **The bones a wreck left** (B183), when the put-back at `rows[from]` comes straight off one: a body
+/// ridden into the wreck from [`BEFORE_WRECK`] ticks before it and thrown through it on the original's
+/// requests. `None` for a put-back off the bike.
+fn wreck_before(kit: &Kit, ground: &mut dyn game_sim::world::World, nodes: &[usize], skel: &Skeleton, rows: &[Row], from: usize) -> Option<game_sim::ragdoll::Ragdoll> {
+    if rows[from].mode() != 0 || rows[from - 1].mode() != 2 {
+        return None;
+    }
+    let entry = (1..from).rev().find(|&k| rows[k - 1].mode() != 2)?;
+    let mut body = Riding::new(kit);
+    for k in entry.saturating_sub(BEFORE_WRECK).max(1)..from {
+        step_row(&mut body, ground, kit, nodes, skel, &rows[k], &rows[k - 1]);
+    }
+    assert_eq!(body.actor.mode, game_sim::rider_anim::Mode::Wrecked, "frame {}: the body is not in the wreck", rows[from].frame);
+    Some(body.actor.ragdoll)
+}
+
+/// **One stretch, carried**: a fresh riding body (or, off a wreck, one on the wreck's bones, B183)
+/// stepped on `rows[from..]` while the original's body is held or riding, each tick on the original's request, step and animated skeleton; from `compare`
 /// on, every part's node is held against the original's, the first [`ENTRY`] ticks in `entry` and the
 /// rest in `settled`. Stops at the first tick the original is in
 /// any other mode, or at a gap.
@@ -386,7 +428,11 @@ fn ride_watched(
     settled: &mut Tally,
     watch: &mut dyn FnMut(&Row, &[Mat4]),
 ) -> usize {
-    let mut riding = Riding::new(kit);
+    // A put-back off a wreck starts on the wreck's bones, as the game's does (B183).
+    let mut riding = match wreck_before(kit, ground, nodes, skel, rows, from) {
+        Some(wreck) => Riding::off_wreck(kit, &wreck),
+        None => Riding::new(kit),
+    };
     if rows[from].mode() == 0 {
         // A put-back follows a wreck: the held entry clears the placement, as the original's does
         // (its placed word reads 0 on every held tick), so T+2 runs the riding entry's pose (S201).
@@ -398,23 +444,7 @@ fn ride_watched(
         if row.frame != before.frame + 1 || !matches!(row.mode(), 0 | 1) || (k > from + 2 && row.mode() == 0 && before.mode() == 1) {
             break;
         }
-        let r = row.request();
-        // The part sync and the animation pose the skeleton before this tick's bike has moved its
-        // node: the points the spring pulls to hang under last tick's bike.
-        let animated = skel.world_under(row, &before.bike());
-        let posed = Posed {
-            bones: nodes.iter().map(|&j| under(&animated[j], &r.frame)).collect(),
-            rests: nodes.iter().map(|&j| rest(row.joint(j).1)).collect(),
-        };
-        // The two words the mode machine reads off the vehicle animation are last tick's: this tick's
-        // animation runs inside the physics update, after it.
-        riding.actor.posed = before.word("body.680", 0) != 0;
-        riding.actor.latched = before.word("body.680", 0x684 - 0x680) != 0;
-        let clip = before.word("body.8dc", 0x8f0 - 0x8dc) as i32;
-        // The held body is put back under the bike's node as this tick leaves it (S201).
-        let after = skel.world(row);
-        let moved = Posed { bones: nodes.iter().map(|&j| under(&after[j], &r.frame)).collect(), rests: posed.rests.clone() };
-        riding.step_moved(kit, Some(&posed), Some(&moved), &r, clip, F(row.float("dt", 0)), ground);
+        step_row(&mut riding, ground, kit, nodes, skel, row, before);
         stepped += 1;
         let mode = match riding.actor.mode {
             game_sim::rider_anim::Mode::Held => 0,
@@ -441,7 +471,7 @@ fn ride_watched(
 }
 
 /// **The riding spring after every put-back, and plain riding.** On each of S74's nine put-backs a
-/// fresh riding body takes the original's two held ticks (the skeleton the riding entry poses the
+/// fresh riding body, or off a wreck one on the wreck's bones, takes the original's two held ticks (the skeleton the riding entry poses the
 /// bones from and measures their velocity against), and from T+2 — the first riding tick — on
 /// through the 3 s ghost and the plain riding that follows, to the capture's end or the next wreck,
 /// each of its 18 part nodes stays within [`ENTRY_AT`] ft and [`ENTRY_TURN`] per orientation lane of
@@ -770,6 +800,9 @@ const WHIP_APART: f32 = 0.01;
 /// that on the whip itself, but the crossup's sweep in after the take-off (2652..2675) leaves the
 /// pelvis up to 0.044 ft off, where steady riding sits near 0.004 ([`MEAN_AT`]).
 const WHIP_MEAN_AT: f32 = 0.02;
+/// How far one node may be off through the whip, in feet and in a row of its orientation.
+const WHIP_AT: f32 = 0.2;
+const WHIP_TURN: f32 = 0.25;
 
 /// `d`, a direction in the world, in `frame`'s axes (its rows are orthonormal to f32).
 fn axes_of(d: [f32; 3], frame: &Mat4) -> [f32; 3] {
@@ -826,8 +859,8 @@ fn a_full_whip_hangs_the_riding_body_as_the_originals() {
         port.insert(row.frame, p[part]);
     });
     println!("c20/whip-right ({settle}..): {}", settled.line());
-    assert!(settled.worst_at.0 <= NEAR_AT, "a node {} ft from the original's at {}", settled.worst_at.0, settled.worst_at.1);
-    assert!(settled.worst_turn.0 <= NEAR_TURN, "a node turned {} off the original's at {}", settled.worst_turn.0, settled.worst_turn.1);
+    assert!(settled.worst_at.0 <= WHIP_AT, "a node {} ft from the original's at {}", settled.worst_at.0, settled.worst_at.1);
+    assert!(settled.worst_turn.0 <= WHIP_TURN, "a node turned {} off the original's at {}", settled.worst_turn.0, settled.worst_turn.1);
     assert!(settled.mean_at() <= WHIP_MEAN_AT, "the nodes are {} ft off the original's on average", settled.mean_at());
     // The last unbroken run of airborne ticks with the crossup all the way out: the whip (the take-off
     // tick also reads 0, off the human's steer to the left on the lip, then the whip sweeps it back).
