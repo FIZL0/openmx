@@ -121,6 +121,25 @@ impl Riding {
         riding
     }
 
+    /// **The body put back a second time off the same wreck** (B183): a chord during the wreck page's
+    /// fade, then the page (S84). The original's body is still held from the first, its entry to come;
+    /// this one entered on the first's tick, so its bones are given the wreck's inertia again.
+    pub fn off_wreck_again(&self, kit: &Kit) -> Riding {
+        let mut doll = self.actor.ragdoll.clone();
+        for (b, p) in doll.bones.iter_mut().zip(&doll.records.parts) {
+            b.set_inertia(p.wreck_inertia);
+        }
+        Riding::off_wreck(kit, &doll)
+    }
+
+    /// Whether this is a [`Riding::off_wreck`] body whose riding entry is still to come: its bones have
+    /// the wreck's inertia, which that entry reads and then replaces with the riding one.
+    pub fn waits_off_wreck(&self) -> bool {
+        let doll = &self.actor.ragdoll;
+        let riding = |(b, p): (&crate::ragdoll::Bone, &crate::ragdoll::PartRecord)| (0..3).all(|l| b.inertia[l] == p.ride_inertia[l]);
+        !doll.entered && !doll.bones.iter().zip(&doll.records.parts).all(riding)
+    }
+
     /// **One tick**: the skeleton's points and rests off `posed` (or the rig's fixed riding pose)
     /// carried by the request's frame, then the actor's update. `clip` is the vehicle animation's
     /// state, which the look-around's feet switch reads.

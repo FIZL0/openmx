@@ -55,15 +55,27 @@ fn an_online_seats_put_back_keeps_the_wrecks_bone_inertia() {
         assert!(s.from_the_wreck(body), "tick {tick}: the put-back started a fresh riding ragdoll");
         assert!(r.riding.is_none(), "the session's rider has none");
     }
-    // A wreck shown and then taken back by a re-run: the rider was never put back.
-    let mut drawn = DrawnRiding::default();
-    let mut wrecked = before.clone();
-    wrecked.sense.wrecks_enabled = true;
-    while wrecked.ragdoll.is_none() {
-        s.frame(&mut wrecked, false);
+    // A wreck shown and then taken back by a re-run: the rider was never put back, though the ghost of
+    // an earlier put-back may still be on.
+    for ghost in [false, true] {
+        let mut drawn = DrawnRiding::default();
+        let mut before = before.clone();
+        if ghost {
+            before.ghost.start();
+        }
+        let mut wrecked = before.clone();
+        wrecked.sense.wrecks_enabled = true;
+        while wrecked.ragdoll.is_none() {
+            s.frame(&mut wrecked, false);
+        }
+        s.frame(&mut before, false);
+        assert_eq!(before.ghost.on, ghost);
+        show(&mut s, &mut drawn, 1, &wrecked);
+        for tick in 2..5 {
+            s.frame(&mut before, false);
+            let shown = show(&mut s, &mut drawn, tick, &before);
+            let fresh = shown.riding.as_deref().is_none_or(|b| !s.from_the_wreck(b));
+            assert!(fresh, "ghost {ghost}: a wreck that never was leaves no bones");
+        }
     }
-    show(&mut s, &mut drawn, 1, &wrecked);
-    show(&mut s, &mut drawn, 2, &before);
-    let shown = show(&mut s, &mut drawn, 3, &before);
-    assert!(!s.from_the_wreck(shown.riding.as_deref().expect("riding")), "a wreck that never was leaves no bones");
 }

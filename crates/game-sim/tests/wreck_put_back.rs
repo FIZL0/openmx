@@ -76,6 +76,36 @@ fn a_wrecks_put_back_keeps_the_wrecks_bone_inertia() {
     }
 }
 
+/// The chord pressed while the wreck page fades puts the bike back, and the page puts it back again
+/// (S84), a tick later: the original's body is still held then, on the wreck's bones.
+#[test]
+fn a_chord_and_then_the_page_keep_the_wrecks_bone_inertia() {
+    let Some(mut s) = setup() else { return };
+    for cut in [false, true] {
+        let mut r = s.rider(Some(holds()));
+        r.cut_put_back = cut;
+        r.sense.owner.as_mut().expect("an owner").screen = true;
+        r.sense.wrecks_enabled = true;
+        // The tick before the page puts the rider back, found on a copy.
+        let mut last = r.clone();
+        for _ in 0..2000 {
+            let mut next = r.clone();
+            next.sense.wrecks_enabled = r.ragdoll.is_none();
+            if s.frame(&mut next, false).respawned {
+                break;
+            }
+            last = std::mem::replace(&mut r, next);
+        }
+        assert!(last.ragdoll.is_some() && last.page != Default::default(), "cut {cut}: the page is up");
+        last.sense.wrecks_enabled = false;
+        assert!(s.frame(&mut last, true).respawned, "cut {cut}: the chord");
+        assert!(last.ragdoll.is_none());
+        assert!(s.frame(&mut last, false).respawned, "cut {cut}: the page, after the chord");
+        s.frame(&mut last, false);
+        assert!(s.from_the_wreck(last.riding.as_deref().expect("riding")), "cut {cut}: the second put-back started a fresh body");
+    }
+}
+
 /// The body is ride state: a snapshot taken on the put-back's tick rides on bit for bit, which a
 /// replay's seek and an online resync need. A rider with no grips still has no riding body.
 #[test]

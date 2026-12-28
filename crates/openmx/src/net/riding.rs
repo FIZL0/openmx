@@ -35,8 +35,8 @@ pub struct DrawnRiding {
 struct Seat {
     riding: Option<Box<Riding>>,
     /// The bones of the wreck the seat was last shown in, which the put-back after it starts its riding
-    /// ragdoll on (B183), as the rider's own does offline.
-    wreck: Option<Box<Ragdoll>>,
+    /// ragdoll on (B183), as the rider's own does offline, with the ghost's clock as it was then.
+    wreck: Option<(Box<Ragdoll>, F)>,
     /// The session tick the seat was last shown at.
     tick: Option<u64>,
     /// What the next step reads off the top of its tick, as the rider's own riding tick does: the
@@ -61,11 +61,12 @@ impl DrawnRiding {
         match (rider.ragdoll_kit.clone(), up) {
             (Some(kit), true) if moved => {
                 if let (Some(holds), Some((before, table, clip))) = (s.holds.clone(), s.from) {
-                    // A wreck a re-run took back has no put-back, so no ghost: its bones are dropped.
-                    let wreck = s.wreck.take().filter(|_| rider.ghost.on);
+                    // A put-back winds the ghost's clock up again. A wreck a re-run took back has none,
+                    // and its bones are dropped.
+                    let wreck = s.wreck.take().filter(|(_, clock)| rider.ghost.clock > *clock);
                     let riding = s.riding.take().filter(|r| !r.strayed(before.0[3]));
                     let mut riding = riding.unwrap_or_else(|| {
-                        Box::new(wreck.map_or_else(|| Riding::new(&kit), |w| Riding::off_wreck(&kit, &w)))
+                        Box::new(wreck.map_or_else(|| Riding::new(&kit), |(w, _)| Riding::off_wreck(&kit, &w)))
                     });
                     rider.skeleton = skeleton;
                     riding.ride(&kit, rider, &holds, &before, table, clip, dt, world);
@@ -76,7 +77,7 @@ impl DrawnRiding {
             _ => {
                 s.riding = None;
                 if let Some(down) = &rider.ragdoll {
-                    s.wreck = Some(Box::new(down.ragdoll.clone()));
+                    s.wreck = Some((Box::new(down.ragdoll.clone()), rider.ghost.clock));
                 }
             }
         }
