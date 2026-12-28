@@ -53,6 +53,10 @@ struct Hub {
     fail_xorbs: usize,
     /// This many xorbs are refused as sent with a key that has run out (401).
     stale_keys: usize,
+    /// F129: this many asks whether a xorb is there are refused the same way (401).
+    stale_asks: usize,
+    /// F129: shards are refused (503): an upload that fails late.
+    fail_shards: bool,
     /// Every request, as `METHOD path`.
     asked: Vec<String>,
 }
@@ -103,7 +107,12 @@ impl Fake {
                         _ => None,
                     };
                     let (status, out) = Fake::route(&mut h.lock().unwrap(), &b, &method, &path, &body, who);
-                    let _ = c.write_all(&reply(status, &out));
+                    let mut out = reply(status, &out);
+                    if method == "HEAD" {
+                        // its head alone, the length still the whole answer's
+                        out.truncate(out.windows(4).position(|w| w == b"\r\n\r\n").unwrap() + 4);
+                    }
+                    let _ = c.write_all(&out);
                 });
             }
         });
@@ -168,6 +177,15 @@ impl Fake {
                 ok(json!({ "casUrl": format!("{base}/cas"), "accessToken": "xet_key", "exp": 1 }))
             }
             _ if path.starts_with("/cas/") && who != Some("xet") => refused,
+            "HEAD" if path.starts_with("/cas/v1/xorbs/default/") && hub.stale_asks > 0 => {
+                hub.stale_asks -= 1;
+                refused
+            }
+            "HEAD" if path.starts_with("/cas/v1/xorbs/default/") => match hub.xorbs.get(path.rsplit('/').next().unwrap()) {
+                Some(chunks) => (200, vec![0; chunks.iter().map(|c| c.len() + 8).sum()]),
+                None => missing,
+            },
+            "POST" if path == "/cas/v1/shards" && hub.fail_shards => (503, b"{\"error\":\"slow down\"}".to_vec()),
             "POST" if path.starts_with("/cas/v1/xorbs/default/") && hub.stale_keys > 0 => {
                 hub.stale_keys -= 1;
                 refused
@@ -671,9 +689,58 @@ fn a_big_zip_goes_up_by_xet_from_the_file() {
     let e = rt.block_on(s.xet_put(TOKEN_OK, "main", &"f".repeat(64), &other, "x/big.zip", &tell)).unwrap_err();
     assert!(e.contains("changed while uploading"), "{e}");
     assert_eq!(fake.hub.lock().unwrap().lfs.len(), 1);
-    fake.hub.lock().unwrap().fail_xorbs = 99;
+    {
+        let mut hub = fake.hub.lock().unwrap();
+        hub.fail_xorbs = 99;
+        // F129: what it has is not sent, so nothing would be refused
+        hub.xorbs.clear();
+    }
     let e = rt.block_on(s.xet_put(TOKEN_OK, "main", &oid, &b, "x/big.zip", &tell)).unwrap_err();
     assert!(e.contains("slow down") && e.contains("Upload again to retry"), "{e}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// F129: Upload again after a late failure (every xorb there, the shard refused) sends no xorb, one the
+/// store lost is the only one sent, and a key that ran out before the ask is got again.
+#[test]
+fn a_second_upload_sends_only_the_xorbs_the_store_lacks() {
+    let fake = Fake::start();
+    let (dir, mods) = scratch("xet-again");
+    let s = Store::new(&fake.base, &dir, &mods);
+    let bytes = xet::tests::noise(40 << 20);
+    let path = dir.join("big.zip");
+    std::fs::write(&path, &bytes).unwrap();
+    let oid = hex(&Sha256::digest(&bytes));
+    let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
+    let b = Blob::File(path, bytes.len() as u64, oid.clone());
+    let put = || rt.block_on(s.xet_put(TOKEN_OK, "main", &oid, &b, "x/big.zip", &|_| {}));
+    let asked = |what: &str| fake.hub.lock().unwrap().asked.iter().filter(|a| a.starts_with(what)).count();
+    let sent = || asked("POST /cas/v1/xorbs/");
+
+    fake.hub.lock().unwrap().fail_shards = true;
+    let e = put().unwrap_err();
+    assert!(e.contains("Upload again to retry"), "{e}");
+    assert_eq!((sent(), fake.hub.lock().unwrap().lfs.len()), (3, 0), "all sent, no file made");
+
+    {
+        let mut hub = fake.hub.lock().unwrap();
+        (hub.fail_shards, hub.stale_asks) = (false, 1);
+        hub.asked.clear();
+    }
+    put().unwrap();
+    assert_eq!((sent(), asked("HEAD /cas/v1/xorbs/"), asked("GET /api/datasets/")), (0, 4, 2), "none sent; one ask again with a new key");
+    assert!(fake.hub.lock().unwrap().lfs[&oid] == bytes, "the same bytes");
+
+    {
+        let mut hub = fake.hub.lock().unwrap();
+        let one = hub.xorbs.keys().next().unwrap().clone();
+        hub.xorbs.remove(&one);
+        hub.lfs.clear();
+        hub.asked.clear();
+    }
+    put().unwrap();
+    assert_eq!(sent(), 1, "the one it lacks");
+    assert!(fake.hub.lock().unwrap().lfs[&oid] == bytes, "the same bytes");
     let _ = std::fs::remove_dir_all(&dir);
 }
 
