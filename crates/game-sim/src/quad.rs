@@ -152,7 +152,9 @@ pub struct Quad {
     /// in which the PreProcess, Force and PostProcess all return at once.
     pub active: bool,
     /// Set, the Force body skips the quad's own controllers and the bike's (it still runs the four
-    /// wheels), and the PreProcess zeroes the steering instead of commanding it.
+    /// wheels), and the PreProcess zeroes the steering instead of commanding it. It is the original's
+    /// wreck reason word (`+0xc80`; Untamed's `+0xc70`), so a wreck sets it ([`Ride::enter`]) and the
+    /// unwreck clears it (MD198a): the centre of mass then goes to its place with the controls off.
     pub control_off: bool,
     /// The body's speed, the length of its velocity (the signed one is [`Quad::speed`]).
     pub speed_len: F,
@@ -4843,6 +4845,47 @@ impl RecordOn<'_> {
         out
     }
 
+    /// **Each struck prop's hits as the original's ray probe finds them** (MD198a): the record's search
+    /// pairs its rays with a mesh in the rays' own frame ([`crate::ray_probe::pair`]), where the sweep
+    /// of [`RecordOn::sweep_segments`] works in the mesh's, and the two points part by up to 3e-4 ft on
+    /// Rocksbury's stadium wall. A ray the probe does not find on the prop the sweep gave it keeps
+    /// the sweep's hit, as does one on a prop [`crate::world::World::collision`] does not hold.
+    fn probe_struck(&mut self, hits: &mut [Option<(Vf, Vf, i32, u32)>]) {
+        use crate::ray_probe::{RayProbe, Segment, Shape};
+        let mut owners: Vec<i32> = hits.iter().flatten().map(|h| h.2).filter(|&o| o >= 0).collect();
+        owners.sort_unstable();
+        owners.dedup();
+        if owners.is_empty() {
+            return;
+        }
+        let segments: Vec<Segment> = self.rays.iter().map(|&[from, to]| Segment { from, to }).collect();
+        let Some(tree) = crate::kiowa::try_ray_tree(&segments) else { return };
+        let transform = match self.stood {
+            Some(m) => m,
+            None => {
+                self.scene.tip(0, Vf::VF0);
+                self.scene.nodes[0].world
+            }
+        };
+        let probe = RayProbe { transform, root: tree.root, nodes: &tree.nodes, segments: &tree.segments };
+        let (_, Some(props)) = self.world.collision() else { return };
+        for owner in owners {
+            let Some(prop) = props.props.get(owner as usize) else { continue };
+            let facets = crate::flight_search::facets(&prop.mesh);
+            let mesh = crate::ray_probe::Mesh { id: 0, transform: prop.to_world.0, root: 0, nodes: &prop.mesh.nodes, facets: &facets, vertices: &prop.mesh.vertices };
+            let mut rec = crate::atv_props::record(segments.len(), 1);
+            if !crate::ray_probe::pair(&probe, &Shape::Mesh(mesh), &mut rec) {
+                continue;
+            }
+            for c in &rec.contacts {
+                let Some(i) = self.rays.iter().position(|&[a, b]| a == c.from && b == c.to) else { continue };
+                if let Some(h) = hits[i].as_mut().filter(|h| h.2 == owner) {
+                    (h.0, h.1) = (c.normal, c.point);
+                }
+            }
+        }
+    }
+
     /// **The category of the prop `owner` names** (MD72a): [`RecordOn::category`] when it is of MX
     /// vs. ATV's stadium class ([`crate::world::Prop::stadium`]), else 0. The owner number is the
     /// prop's place in [`crate::world::World::collision`]'s set (a tiled world's every shape, each
@@ -4906,7 +4949,8 @@ impl crate::handling::record::Collides for RecordOn<'_> {
             Some(m) => rays.iter().map(|[a, b]| [crate::atv_moto::frame_point(&m, *a), crate::atv_moto::frame_point(&m, *b)]).collect(),
             None => rays.iter().map(|[a, b]| [self.scene.tip(0, *a), self.scene.tip(0, *b)]).collect(),
         };
-        let hits = self.sweep_segments(&stood);
+        let mut hits = self.sweep_segments(&stood);
+        self.probe_struck(&mut hits);
         rays.iter()
             .zip(hits)
             .filter_map(|(&[from, to], h)| {
@@ -5924,7 +5968,8 @@ impl<R: Moto + Default> Ride<R> {
 
     /// **The wreck's entry**, reason `r`: for out of bounds the body spun by three more draws (`w`
     /// kept); the reason told to `rest` ([`Call::Wreck`]); the wreck rays swapped in
-    /// ([`Ride::swap`]); the reason set, the clock at 0 and not counting. The rider's settle and
+    /// ([`Ride::swap`]); the reason set (and with it [`Quad::control_off`], the same word), the clock at 0
+    /// and not counting. The rider's settle and
     /// stance, the riding part's off, the rumble, the body's damping (the quad's size word hands none)
     /// and the event are not the headless quad's.
     ///
@@ -5948,6 +5993,7 @@ impl<R: Moto + Default> Ride<R> {
         self.swap(true);
         let w = self.wrecked.as_mut().expect("the wreck");
         (w.reason, w.clock, w.counting) = (r, F::ZERO, false);
+        self.q.control_off = r != 0;
     }
 
     /// **The wreck clock**, with a reason set: `dt` on; not yet counting and settled (the quad on the
@@ -5978,7 +6024,8 @@ impl<R: Moto + Default> Ride<R> {
     /// put back ([`put_back`], place and keep set) at the record's spot ([`Wrecked::spot`]), the
     /// engine reset (the revs to idle, the road's to 0, in first); out of bounds, the air drag the
     /// throw halved divided back; the reason and the clock 0, the landing's crossup the put-back's
-    /// half. The body's last pose and the parts' and scene node's follow the put-back.
+    /// half, the controls back on ([`Quad::control_off`]). The body's last pose and the parts' and scene
+    /// node's follow the put-back.
     pub fn unwreck(&mut self) {
         let Some(w) = self.wrecked.as_mut() else { return };
         let (reason, spot, node) = (w.reason, w.spot, w.node);
@@ -6005,6 +6052,7 @@ impl<R: Moto + Default> Ride<R> {
         }
         let w = self.wrecked.as_mut().expect("the wreck");
         (w.reason, w.clock, w.crossup) = (0, F::ZERO, crossup);
+        self.q.control_off = false;
         (self.body.last_position, self.body.last_quat) = (self.body.position, self.body.quat);
         self.bike.parts.last_position = self.body.position;
         if let Some((_, turn)) = spot {
