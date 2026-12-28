@@ -933,7 +933,7 @@ fn gunzip(b: &[u8]) -> Result<Vec<u8>, String> {
 }
 
 /// A model the document carries (`data`, [`Custom`]): each material's picture and triangles. A
-/// material with a picture this reader does not know (a JPEG) is drawn in its colour alone.
+/// material whose picture does not read (it is a PNG or a JPEG) is drawn in its colour alone.
 pub fn custom(data: &str) -> Result<Vec<(Texture, Vec<[Corner; 3]>)>, String> {
     let b = gunzip(&base64(data)?)?;
     let mut at = 0usize;
@@ -965,7 +965,7 @@ pub fn custom(data: &str) -> Result<Vec<(Texture, Vec<[Corner; 3]>)>, String> {
         }
         let n = int(take(4)?) as usize;
         let image = take(n)?;
-        let mut picture = if n == 0 { None } else { files::png(image).ok() }.unwrap_or_else(|| flat([1.0; 3]));
+        let mut picture = if n == 0 { None } else { files::picture(image).ok() }.unwrap_or_else(|| flat([1.0; 3]));
         for p in picture.rgba.chunks_exact_mut(4) {
             (0..3).for_each(|k| p[k] = (f32::from(p[k]) * colour[k].clamp(0.0, 1.0)).round() as u8);
         }

@@ -342,7 +342,8 @@ pub fn lay(t: &Track) -> Laid {
 
 /// Goes up when [`write_mod`] lays a track out in a new way, so the importer makes its mods again.
 /// 2: the ground's texture, the props and their collision, the stadium (MD260).
-pub const LAYOUT: u32 = 2;
+/// 3: an imported model's JPEG (F128).
+pub const LAYOUT: u32 = 3;
 
 /// Write `t` as the track mod `tracks/<mod_id>/`, replacing what was there; `stamp` is kept in
 /// its `mod.json` under `mxatrack` (the importer's note of which file it came from). MX vs. ATV's

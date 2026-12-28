@@ -143,6 +143,11 @@ fn packed() -> String {
     let mut e = ::png::Encoder::new(&mut png, 1, 2);
     e.set_color(::png::ColorType::Rgb);
     e.write_header().unwrap().write_image_data(&[255, 255, 0, 0, 0, 255]).unwrap();
+    packed_with(&png)
+}
+
+/// [`packed`] with another picture.
+fn packed_with(picture: &[u8]) -> String {
     let mut b = Vec::new();
     let int = |b: &mut Vec<u8>, n: u32| b.extend(n.to_le_bytes());
     let floats = |b: &mut Vec<u8>, f: &[f32]| f.iter().for_each(|f| b.extend(f.to_le_bytes()));
@@ -154,8 +159,8 @@ fn packed() -> String {
     floats(&mut b, &[1.0, 0.5, 1.0, 1.0]);
     floats(&mut b, &[0.0; 12]);
     int(&mut b, 2000);
-    int(&mut b, png.len() as u32);
-    b.extend(&png);
+    int(&mut b, picture.len() as u32);
+    b.extend(picture);
     int(&mut b, 3);
     for p in [[0.0, 0.0, 0.0], [0.0, 6.0, 0.0], [4.0, 0.0, 0.0]] {
         floats(&mut b, &p);
@@ -277,6 +282,60 @@ fn a_documents_own_model_reads() {
     assert_eq!(corners[0].map(|c| c.at), [[0.0, 0.0, 0.0], [0.0, 6.0, 0.0], [4.0, 0.0, 0.0]]);
     assert_eq!(corners[0][0].uv, [0.5, 0.25]);
     assert!(custom("AAAA").is_err());
+}
+
+/// A 16 × 16 picture, yellow over blue, as libjpeg's cjpeg writes it: baseline, progressive, and grey.
+const JPEG: &str = "ffd8ffe000104a46494600010100000100010000ffdb0043000302020302020303030304030304050805050404050a070706080c0a0c0c\
+     0b0a0b0b0d0e12100d0e110e0b0b1016101113141515150c0f171816141812141514ffdb00430103040405040509050509140d0b0d1414\
+     141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414ffc00011080010\
+     001003011100021101031101ffc40016000101010000000000000000000000000000090affc40014100100000000000000000000000000\
+     000000ffc400180101000301000000000000000000000000000607090affc40014110100000000000000000000000000000000ffda000c\
+     03010002110311003f00a0acaa4e0067c9d5428f01ffd9";
+const JPEG_PROGRESSIVE: &str = "ffd8ffe000104a46494600010100000100010000ffdb0043000302020302020303030304030304050805050404050a070706080c0a0c0c\
+     0b0a0b0b0d0e12100d0e110e0b0b1016101113141515150c0f171816141812141514ffdb00430103040405040509050509140d0b0d1414\
+     141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414ffc20011080010\
+     001003012200021101031101ffc400160001010100000000000000000000000000000809ffc40015010101000000000000000000000000\
+     00000001ffda000c03010002100310000001a099f28fffc40014100100000000000000000000000000000020ffda00080101000105021f\
+     ffc400181100020300000000000000000000000000001562a1e1ffda0008010301013f01670bc3ffc40018110002030000000000000000\
+     0000000000001765a3e3ffda0008010201013f01464955a1ffc40014100100000000000000000000000000000020ffda0008010100063f\
+     021fffc40014100100000000000000000000000000000020ffda0008010100013f211fffda000c03010002000300000010cbffc4001411\
+     0100000000000000000000000000000000ffda0008010301013f1007ffc40014110100000000000000000000000000000000ffda000801\
+     0201013f105fffc40014100100000000000000000000000000000020ffda0008010100013f101fffd9";
+const JPEG_GREY: &str = "ffd8ffe000104a46494600010100000100010000ffdb0043000302020302020303030304030304050805050404050a070706080c0a0c0c\
+     0b0a0b0b0d0e12100d0e110e0b0b1016101113141515150c0f171816141812141514ffc0000b080010001001011100ffc4001600010101\
+     0000000000000000000000000000090affc40014100100000000000000000000000000000000ffda0008010100003f00a0a33e43ffd9";
+
+fn unhex(s: &str) -> Vec<u8> {
+    (0..s.len()).step_by(2).map(|i| u8::from_str_radix(&s[i..i + 2], 16).unwrap()).collect()
+}
+
+/// F128: an imported model's JPEG is the picture in its `.pst`, in the material's colour.
+#[test]
+fn a_models_jpeg_is_in_its_pst() {
+    let root = scratch("jpeg");
+    // The material's colour halves the green.
+    for (name, jpeg, top, bottom) in [
+        ("baseline", JPEG, [255, 128, 0], [0, 0, 255]),
+        ("progressive", JPEG_PROGRESSIVE, [255, 128, 0], [0, 0, 255]),
+        ("grey", JPEG_GREY, [226, 113, 226], [29, 15, 29]),
+    ] {
+        let mut t = track("Outdoor", "");
+        t.scenery.props = vec![prop(Kind::Custom, "sign", 0.0, 0.0)];
+        t.scenery.models = vec![Custom { id: "sign".into(), name: "Sign".into(), data: packed_with(&unhex(jpeg)) }];
+        let dir = mxa::write_mod(&t, &root.join("tracks"), J::S("x".into()), &Sources::default()).unwrap();
+        let (scn, res) = scene(&dir);
+        let model = Model::parse(&res.read_suffix(&format!("{}.psg", scn.models[0].file)).unwrap()).unwrap();
+        let got = Texture::parse(&res.read_suffix(&format!("{}.pst", model.materials[0])).unwrap()).unwrap();
+        assert_eq!((got.width, got.height), (16, 16), "{name}");
+        // But the two rows at the seam: the progressive one's colour is kept at half size, so they blend.
+        for (i, p) in got.rgba.chunks_exact(4).enumerate().filter(|(i, _)| !(112..144).contains(i)) {
+            let want = if i < 128 { top } else { bottom };
+            assert!((0..3).all(|k| p[k].abs_diff(want[k]) <= 6) && p[3] == 255, "{name}: pixel {i} is {p:?}, not {want:?}");
+        }
+    }
+    // A picture that does not read leaves the colour alone.
+    let broken = custom(&packed_with(&unhex(JPEG)[..40])).unwrap();
+    assert_eq!(broken[0].0.rgba[..4], [255, 128, 255, 255]);
 }
 
 /// A prop of the game's with its textures, turned and scaled about the middle of its foot; a solid
