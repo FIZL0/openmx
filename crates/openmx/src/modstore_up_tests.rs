@@ -673,7 +673,29 @@ fn a_big_zip_goes_up_by_xet_from_the_file() {
     assert_eq!(fake.hub.lock().unwrap().lfs.len(), 1);
     fake.hub.lock().unwrap().fail_xorbs = 99;
     let e = rt.block_on(s.xet_put(TOKEN_OK, "main", &oid, &b, "x/big.zip", &tell)).unwrap_err();
-    assert!(e.contains("slow down") && e.contains("Upload again to retry"), "{e}");
+    assert_eq!(e, "upload refused: 503 slow down, 4 times: Upload again to retry");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// B182: a refusal shows only Hugging Face's plain words, whether it puts them in `error` or in
+/// `message` (as its git-lfs refusal does), and an answer that is not JSON as it came.
+#[test]
+fn a_refusal_shows_only_its_plain_words() {
+    let fake = Fake::start();
+    let (dir, mods) = scratch("refusal");
+    let s = Store::new(&fake.base, &dir, &mods);
+    let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
+    let e = rt.block_on(s.call(s.client.post(format!("{}/datasets/{REPO}.git/info/lfs/objects/batch", fake.base)).bearer_auth(TOKEN_OK))).unwrap_err();
+    assert_eq!(e, "400: Pull request LFS uploads without write access require the xet transfer adapter.");
+    for (body, want) in [
+        (r#"{"error":"not yours"}"#, "not yours"),
+        (r#"{"error":"not yours","message":"other"}"#, "not yours"),
+        (r#"{"error":"","message":"no room"}"#, "no room"),
+        ("Bad gateway", "Bad gateway"),
+        (r#"{"code":7}"#, r#"{"code":7}"#),
+    ] {
+        assert_eq!(says(body.as_bytes()), want);
+    }
     let _ = std::fs::remove_dir_all(&dir);
 }
 
