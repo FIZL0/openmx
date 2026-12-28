@@ -16,7 +16,7 @@
 use game_sim::handling::{self, seed};
 use game_sim::quad::{self, Call, Params, Quad, Wheel};
 use game_sim::{atv_moto, atv_wheel, r#move as mv};
-use ps2_float::{F, Vf};
+use ps2_float::{F, Vf, fpu};
 use ps2_oracle::{Ee, Kit, skip};
 use std::path::PathBuf;
 
@@ -580,6 +580,9 @@ impl game_sim::world::World for Rocksbury {
     fn solid(&mut self, bundle: &game_sim::collide::Bundle, record: &mut game_sim::collide::Record) -> bool {
         self.props.sweep(bundle, record)
     }
+    fn collision(&mut self) -> (Option<Box<dyn game_sim::contact_search::Heightfield + '_>>, Option<&game_sim::world::Props>) {
+        (None, Some(&self.props))
+    }
     fn area(&self) -> Option<game_sim::biplane::Area> {
         Some(game_sim::biplane::Area { width: self.area, depth: self.area })
     }
@@ -742,26 +745,68 @@ struct Replayed {
     before_put_back: Vec<usize>,
 }
 
+/// The engine's time factor on a wreck (research/oracle.txt's slow-motion object, `*(0x00462ff8)`):
+/// from 1 down to 0.18 at this rate a second of raw time.
+const SLOW_RATE: f32 = -0.82;
+const SLOWEST: f32 = 0.18;
+
+/// MD198a: the frame time of each tick of a run whose wreck is entered on tick `wreck`: [`DT`]
+/// through the tick after it, then [`DT`] times the slow motion's factor, which the engine steps by
+/// each frame's wall clock (33 or 34 whole milliseconds) after the frame's dt is taken. The
+/// milliseconds are the ones that take the vehicle's ride clock (`+0x448`, which adds the dt each
+/// tick) through the rows'; a row's clock may be read a tick late.
+fn slowed(rows: &[Row], wreck: usize) -> Vec<F> {
+    let clock = |n: usize| f32::from_bits(hex_words(&rows[n], "obj0")[0x448 / 4]);
+    let full = f32::from_bits(DT);
+    // Each run of milliseconds that still fits: the factor, the clock after the tick, the dts.
+    let start = clock(0);
+    let mut runs: Vec<(f32, f32, Vec<F>)> = vec![(1.0, start, vec![F(full)]), (1.0, fpu::add(start, full), vec![F(full)])];
+    for n in 1..rows.len() {
+        let mut next: Vec<(f32, f32, Vec<F>)> = Vec::new();
+        for (factor, at, dts) in &runs {
+            let dt = fpu::mul(full, *factor).max(0.001);
+            let after = fpu::add(*at, dt);
+            if clock(n) != after && clock(n) != *at {
+                continue;
+            }
+            for ms in [33, 34] {
+                let raw = fpu::mul(fpu::from_i32(ms), 0.001);
+                let stepped = if n > wreck { fpu::add(*factor, fpu::mul(SLOW_RATE, raw)).max(SLOWEST) } else { *factor };
+                if !next.iter().any(|(f, c, _)| (*f, *c) == (stepped, after)) {
+                    next.push((stepped, after, [&dts[..], &[F(dt)]].concat()));
+                }
+            }
+        }
+        runs = next;
+        assert!(!runs.is_empty(), "row {n}: no frame times take the ride clock to {:e}", clock(n));
+    }
+    runs.swap_remove(0).2
+}
+
 fn replay(kit: &Kit, state: &str, csv: &str, last: usize) -> Option<Replayed> {
     replay_among(kit, state, csv, last, None)
 }
 
 /// [`replay`] with `among` (MD247): the quad stepped among Rocksbury's knockable props
 /// ([`quad::Ride::step_among`]), its hull the one their passes strike.
-fn replay_among(kit: &Kit, state: &str, csv: &str, last: usize, mut among: Option<&mut Among>) -> Option<Replayed> {
+fn replay_among(kit: &Kit, state: &str, csv: &str, last: usize, among: Option<&mut Among>) -> Option<Replayed> {
     let rows = rows(kit, csv)?;
+    replay_timed(kit, state, &rows, &vec![F(f32::from_bits(DT)); rows.len()], last, among)
+}
+
+/// [`replay_among`] on `rows` with each tick's frame time in `dts` (MD198a).
+fn replay_timed(kit: &Kit, state: &str, rows: &[Row], dts: &[F], last: usize, mut among: Option<&mut Among>) -> Option<Replayed> {
     let mut s = setup(kit, state)?;
-    let dt = F(f32::from_bits(DT));
     let mut out = Replayed { off: Vec::new(), skipped: Vec::new(), clock: Vec::new(), before_put_back: Vec::new() };
-    let mut step = |ride: &mut quad::Ride, world: &mut Rocksbury, segments, r: &Row, among: Option<&mut Among>| match among {
+    let step = |ride: &mut quad::Ride, world: &mut Rocksbury, segments, r: &Row, dt: F, among: Option<&mut Among>| match among {
         Some(a) => ride.step_among(&controls(r), dt, world, segments, &mut a.knocked, Some(&mut a.hull)),
         None => ride.step(&controls(r), dt, world, segments),
     };
     for (n, r) in rows.iter().enumerate().take(last + 1) {
         let before = (s.ride.clone(), among.as_deref().cloned());
-        step(&mut s.ride, &mut s.world, s.segments, r, among.as_deref_mut());
+        step(&mut s.ride, &mut s.world, s.segments, r, dts[n], among.as_deref_mut());
         out.clock.push((s.ride.tailed.as_ref().unwrap().vehicle.stuck_time, F(r.f("stuck_time"))));
-        if bad_read(&rows, n) {
+        if bad_read(rows, n) {
             out.skipped.push(n);
             continue;
         }
@@ -770,7 +815,7 @@ fn replay_among(kit: &Kit, state: &str, csv: &str, last: usize, mut among: Optio
             let (mut held, mut again) = before;
             held.tailed.as_mut().unwrap().vehicle.stuck_time = F::ZERO;
             // The props as they stood before the tick, stepped again beside it.
-            step(&mut held, &mut s.world, s.segments, r, again.as_mut());
+            step(&mut held, &mut s.world, s.segments, r, dts[n], again.as_mut());
             if body_off(r, &held.body).is_empty() {
                 out.before_put_back.push(n);
                 continue;
@@ -977,20 +1022,45 @@ fn clock_matches(clock: &[(F, F)], from: usize) {
 /// the 31st tick in the air, row 180, where it puts the quad back (MD168a: Untamed's put-back,
 /// [`quad::Ride::tail_on_untamed`]) to where it was last free, the tick it left the ground (row 150),
 /// stood on the ground. The port's body is the row's on every well-read row through the put-back and
-/// the landing after it, and on along the ground to row 254, its clock the row's from row 140. Row 180
-/// itself was read before the tick's tail: it is the port's tick with the put-back held off. MD198: no
+/// the landing after it, on along the ground and through the wreck to the capture's last row, 369, its
+/// clock the row's from row 140. Row 180 itself was read before the tick's tail: it is the port's tick with the put-back held off. MD198: no
 /// map-edge throw on the way (the image's edge word is off in Free Ride); on row 255 the quad strikes
-/// the stadium's side wall (`FP01A_A.col`, [`solids`]) and wrecks. MD198a: the wall contact and the
-/// record's push-out are the original's, and the next tick's record files nothing on both (the wreck
-/// rays keep their old frame), but row 256's body is not yet the original's.
+/// the stadium's side wall (`FP01A_A.col`, [`solids`]) and wrecks. MD198a: the hits are the ray
+/// probe's own, the wreck moves the centre of mass (0.9 ft up, the controls off), and the ticks after it
+/// run on the slow motion's frame times ([`slowed`]). MD224's second recording of the ride agrees.
 #[test]
 fn untamed_quad_replays_md147_hazard_time_through_the_put_back() {
     let Some(kit) = kit() else { return };
-    let Some(r) = replay(&kit, "hazard-time", "hazard-time", 254) else { return };
-    assert!(r.off.is_empty(), "{} rows off:\n{}", r.off.len(), r.off.join("\n"));
-    assert!(r.skipped.len() < 4, "rows {:?} were read badly", r.skipped);
-    assert_eq!(r.before_put_back, [180], "the rows read before a put-back");
-    clock_matches(&r.clock, 140);
+    for (task, skipped, before_put_back) in [("md147", &[255][..], &[180][..]), ("md224", &[0, 51, 200, 255, 258], &[])] {
+        let Some(rows) = rows_in(&kit, task, "hazard-time") else { continue };
+        assert_eq!(rows.len(), 370, "{task}: the rows");
+        let Some(r) = replay_timed(&kit, "hazard-time", &rows, &slowed(&rows, 255), 369, None) else { return };
+        assert!(r.off.is_empty(), "{task}: {} rows off:\n{}", r.off.len(), r.off.join("\n"));
+        assert_eq!(r.skipped, skipped, "{task}: the rows read badly");
+        assert_eq!(r.before_put_back, before_put_back, "{task}: the rows read before a put-back");
+        clock_matches(&r.clock, 140);
+    }
+}
+
+/// MD198a: the quad's hits on the stadium's side wall, tick 255 of hazard-time, are the original's
+/// contact list (MD224's `rec_list`): seven, and the six the capture has room for are word for word,
+/// in its order, with its points and normals.
+#[test]
+fn untamed_quad_strikes_the_stadium_wall_as_the_original() {
+    let Some(kit) = kit() else { return };
+    let Some(rows) = rows_in(&kit, "md224", "hazard-time") else { return };
+    let Some(mut s) = setup(&kit, "hazard-time") else { return };
+    for r in &rows[..=255] {
+        s.ride.step(&controls(r), F(f32::from_bits(DT)), &mut s.world, s.segments);
+    }
+    let r = &rows[255];
+    let want: Vec<[u32; 16]> = (0..6).map(|k| listed(r, "rec_list", k).1).collect();
+    let got: Vec<[u32; 16]> = s.ride.recorded.as_ref().unwrap().record.contacts.iter().map(|c| {
+        let v = [c.from, c.to, c.normal, c.point];
+        std::array::from_fn(|k| v[k / 4].0[k % 4].to_bits())
+    }).collect();
+    assert_eq!((hex_words(r, "rec")[0xf0 / 4], got.len()), (7, 7), "the original's hits and the port's");
+    assert_eq!(got[..6], want, "the wall's hits");
 }
 
 /// hazard-on.csv: the spawn with every surface (hazard 1, time 1), jump.pad. The clock counts on the
