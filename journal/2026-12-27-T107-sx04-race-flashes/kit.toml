@@ -1,0 +1,52 @@
+# ps2-decomp-kit config for MX vs. ATV Unleashed (tools/accuracy setup, T7). Use it as
+#   KIT_CONFIG=/home/rycs/repos/openmx-mods/extracted/mxvatv/kit.toml KIT_PCSX2=9 ../ps2-decomp-kit/kit ...
+
+[game]
+name    = "MX vs. ATV Unleashed"
+serial  = "SLUS-21104"
+region  = "US"
+version = ""
+iso     = "/home/rycs/repos/openmx-mods/iso/MX vs. ATV Unleashed (USA).iso"
+
+[emu]
+pcsx2      = "pcsx2-qt"
+pine_slot  = 28011
+vsync_addr = "0x3fa6d8"  # F119a: V69's frame counter, so `pine watch` runs
+speed      = 1.0
+instances  = 1
+ram_mb     = 32
+
+[boot]
+elf  = "SLUS_211.04"
+load = ""
+
+[[overlay]]
+name = "game"
+file = "GAME_REL.BIN"
+load = "0x45c580"
+
+[ghidra]
+home    = "/opt/ghidra"
+project = "/home/rycs/repos/openmx-mods/extracted/mxvatv/ghidra"
+name    = "mxvatv"
+timeout = 7200
+
+[build]
+test = ""
+
+[git]
+push = false
+
+[paths]
+context = "/home/rycs/repos/openmx-mods/extracted/mxvatv/context"
+journal = "/home/rycs/repos/openmx-mods/extracted/mxvatv/journal"
+plan    = "/home/rycs/repos/openmx-mods/extracted/mxvatv/plan"
+
+[oracle]
+addresses = "/home/rycs/repos/openmx-mods/extracted/mxvatv/oracle.txt"
+
+[states]
+8 = "scratch"
+9 = "scratch"
+
+[symbols]
