@@ -29,6 +29,7 @@
 - `openmx/src/net/riding.rs` does likewise.
 - Players should see this on arm parts after any put-back off a wreck, until the next riding entry.
 - This is read from the code. It was not measured in the running game.
+- The wrong damping stays until the next riding entry. The big gap is only the first 15 ticks or so, when the body is still settling; once still, the damping has little to act on (reasoned, not measured).
 
 ## Experiment 1: seed the inertia (temporary, reverted)
 
