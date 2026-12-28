@@ -1,6 +1,6 @@
 //! The game files an MXA track's scenery is written as (MD260): a solid as a `.col`, a shape as a
 //! `.psg`, its picture as a `.pst` and `.psm`. And the pictures it comes with, read: `.tga` (MX vs.
-//! ATV's PC ground textures) and `.png` (an imported model's).
+//! ATV's PC ground textures), `.png` and `.jpg` (an imported model's).
 //!
 //! The layouts are the ones `game_sim::track::Mesh`, `game_render::psg` and `game_render::pst` read;
 //! what those readers skip is written as the discs' files have it. `tests/mxa_scenery.rs` reads each
@@ -460,6 +460,24 @@ pub fn png(b: &[u8]) -> Result<Texture, String> {
         other => return Err(format!("a .png of {other:?}")),
     };
     Ok(Texture { width: w, height: h, rgba })
+}
+
+/// A `.jpg` of any kind, as 8-bit RGBA.
+pub fn jpg(b: &[u8]) -> Result<Texture, String> {
+    use zune_jpeg::zune_core::{bytestream::ZCursor, colorspace::ColorSpace, options::DecoderOptions};
+    let options = DecoderOptions::default().set_max_width(MOST).set_max_height(MOST).jpeg_set_out_colorspace(ColorSpace::RGBA);
+    let mut decoder = zune_jpeg::JpegDecoder::new_with_options(ZCursor::new(b), options);
+    let rgba = decoder.decode().map_err(|e| e.to_string())?;
+    let (width, height) = decoder.dimensions().ok_or("a .jpg of no size")?;
+    if rgba.len() != width * height * 4 {
+        return Err(format!("a .jpg of {width} × {height} with {} bytes", rgba.len()));
+    }
+    Ok(Texture { width, height, rgba })
+}
+
+/// A `.png` or a `.jpg`, told apart by how it starts.
+pub fn picture(b: &[u8]) -> Result<Texture, String> {
+    if b.starts_with(&[0xff, 0xd8, 0xff]) { jpg(b) } else { png(b) }
 }
 
 /// The material that draws a texture; `cut` when its clear pixels are holes.
