@@ -1,0 +1,23 @@
+diff --git i/crates/game-sim/tests/atv_quad/replay.rs w/crates/game-sim/tests/atv_quad/replay.rs
+index 1be99a517..886a68a12 100644
+--- i/crates/game-sim/tests/atv_quad/replay.rs
++++ w/crates/game-sim/tests/atv_quad/replay.rs
+@@ -276,6 +276,18 @@ fn replay(name: &str, state: &str, upto: usize, port: Option<Pieces>, tail: bool
+             let state = (0..draws).fold(u64::from(ee.u32_at(at)) | u64::from(ee.u32_at(at + 4)) << 32, |x, _| x.wrapping_mul(LCG).wrapping_add(1));
+             rng = vec![(at, state as u32), (at + 4, (state >> 32) as u32)];
+         }
++        // R46a: `R44_STATE` lays rand()'s state as the original's re-record holds it before frame r.
++        if std::env::var("R44_STATE").is_ok() {
++            let text = std::fs::read_to_string(format!("{}/../../context/capture/md37a/r46-{name}.csv", env!("CARGO_MANIFEST_DIR"))).unwrap();
++            let mut lines = text.lines();
++            let col = lines.next().unwrap().split(',').position(|h| h == "rng").unwrap();
++            let states: Vec<Vec<u32>> = lines.map(|l| hex_words(l.split(',').nth(col).unwrap())).collect();
++            let back: usize = std::env::var("R44_STATE").unwrap().parse().unwrap();
++            if let Some(s) = r.checked_sub(back).map(|q| &states[q]) {
++                let at = ee.u32_at(REENT) + 0xa8;
++                rng = vec![(at, s[0]), (at + 4, s[1])];
++            }
++        }
+         let lay = [words(&rows[r], &READER), spot, rng].concat();
+         let mut bytes = block_bytes(ee);
+         for &(a, w) in &lay {
