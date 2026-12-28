@@ -14447,7 +14447,7 @@ libc_qsort                  boot 0x0040f338 (base, n, size, cmp) the BSD qsort: 
 #   Smooth noise 0x001324b0: permutation words 0x00408080 (256), gradients 0x0040b0c0 (256), unbuilt flag
 #   0x003ad638 (0 in md160 spawn/flipped), knot 0x0040b8c8: SLUS-21104's 0x003f3540/0x003f6580/0x0038f708/
 #   0x003f6d88 layout moved. Free Ride map in md160 = Rocksbury = Env\SX_A\SX_A.ps2.trn (context/untamed/sx_a).
-# R41 — where SLUS-21104's ATV rides draw rand() outside the sim frame (tests/atv_quad/replay.rs RNG_LAG).
+# R41 — where SLUS-21104's ATV rides draw rand() outside the sim frame (tests/atv_quad/replay.rs lays rand()'s recorded state).
 # Comment rows only. Journal: research/journal/2026-11-17-r41-atv-rand-callers.
 #   Recipe: a copy of a C28 .p2s with rand 0x003561a8 patched to `j 0x000f1000`; the trampoline there counts
 #   calls at 0x000f0000, rings 256 ra at 0x000f0010 and the caller's *(sp+176) at 0x000f0410, then runs

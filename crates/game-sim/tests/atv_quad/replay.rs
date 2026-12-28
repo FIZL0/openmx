@@ -17,36 +17,15 @@ const SPOT: [(u32, u32); 1] = [(0xd38, 0x38)];
 /// +0x870, a body's velocity at +0x880, bone positions and orientations at +0x930..+0x978. A row holds
 /// the frame's own copy on the race- rides and the frame before's on the s- rides (MD148's phases).
 const RAGDOLL: [(u32, u32); 2] = [(0x870, 0x20), (0x930, 0x48)];
-/// The C library's reentrancy struct; rand()'s 64-bit state is at +0xa8 in it, stepped by the newlib
-/// LCG (state × [`LCG`] + 1, the draw its high word & 0x7fff_ffff).
+/// The C library's reentrancy struct; rand()'s 64-bit state is at +0xa8 in it.
+///
+/// The game draws rand() outside the sim frame too (its sound and effects code between frames: the engine
+/// note, the crash and landing picks, the trail, the dust emitters; R41), and how often follows the
+/// IOP's voice status, which the replay does not have. So before each frame both machines are given the
+/// state the original held then: the row before's `rng`, from the re-record of the ride with that
+/// column (research/md37a/r46.py, `r46-NAME.csv`; T110). With it the rider's spin at a wreck and its
+/// idle variants are the capture's.
 const REENT: u32 = 0x0039_3a90;
-const LCG: u64 = 0x5851_f42d_4c95_7f2d;
-/// R37: the rand() draws the original made between the image and a ride's frame that the replayed sim
-/// frames do not make (the game draws rand() outside the sim frame too), as (ride, frame, draws): the
-/// RNG is stepped that many times before that frame on both machines. The wreck's first frame draws
-/// the rider's spin (three draws, base + spread × (2 × draw − 1) per axis), and later one frame draws an
-/// idle variant (one of five: race-jump-side's row 226, s-wheelie-launch's 132). With these every
-/// race- ride's ragdoll copies equal the capture bit for bit on every row, the s- rides' on all but
-/// their phase-flipped rows (s-jump 49, s-wheelie-launch 145), and race-jump-side's "a bone touches"
-/// (+0x920) arms its put-back on the capture's frame by itself. Each wreck's lag was found by inverting
-/// the captured spin through the quaternion the frame turned it by and searching the LCG's stream for
-/// its draws (R37, R41); each idle variant's is the smallest that picks the variant that matches. The
-/// draws are the game's sound and effects code between frames (R41 logged rand()'s callers in the
-/// original): the engine note, the no-repeat crash and landing sound picks, a random pick from a list,
-/// the trail's sound object (two a frame while it plays) and the wreck clank (after the spin); after
-/// the wreck the trail's linked effects items step their dust emitters, which draw twice per puff.
-/// On race-jump and race-wheelie-launch those callers' draws before the wreck sum to the lags here.
-/// R44 runs those callers ([`between_frames`]), but their counts follow the IOP's voice status, which
-/// the replay does not have, so they miss the lags; these stay fitted.
-const RNG_LAG: [(&str, usize, u64); 7] = [
-    ("race-jump-side", 183, 41),
-    ("race-jump-side", 226, 1),
-    ("s-jump", 74, 33),
-    ("race-jump", 66, 22),
-    ("race-wheelie-launch", 80, 50),
-    ("s-wheelie-launch", 82, 53),
-    ("s-wheelie-launch", 132, 1),
-];
 /// Quad words the sim frame leaves to code that runs between two frames, outside it, as (offset,
 /// bytes, bits held against the rows): the replay runs no such code, so these bits are not compared
 /// (MD121's journal):
@@ -64,8 +43,8 @@ const BETWEEN: [(u32, u32, u32); 6] =
     [(0x44, 4, !0x400), (0x6f8, 8, 0), (0x70c, 8, 0), (0x71c, 8, 0), (0x464, 8, 0), (0xd90, 0x10, 0)];
 /// The rider's block in the quad, quad-relative: the rider's update writes its copies here
 /// (`*(rider+0x378)` is quad +0x730). From a wreck's first row the interpreter's rider ragdoll leaves
-/// the original's, so the block is not compared from there on; the RNG's lag lines the ragdoll
-/// copies up again ([`RAGDOLL`], [`RNG_LAG`]).
+/// the original's, so the block is not compared from there on; rand()'s recorded state keeps the
+/// ragdoll copies on the capture's ([`RAGDOLL`], [`REENT`]).
 const RIDER_BLOCK: (u32, u32) = (0x870, 0x980);
 /// The quad's wreck reason (non-zero while wrecked).
 const REASON: u32 = 0xc80;
@@ -227,8 +206,8 @@ fn c28_heap(state: &str) -> image::Heap {
 /// Replays capture `name`'s first `upto` rows off C28's image `state` through [`sim_chain`] (the
 /// original's whole sim frame, and with `port` the frame in pieces beside it, every RAM word equal):
 /// before each row's frame the pad reader's stores, the put-back spot that frame reads
-/// ([`spot_after`]) and the RNG's lag ([`RNG_LAG`]) are laid on both machines, after it every captured
-/// word of the body, engine and wheels and every word of the quad ([`want`]) must be the row's, at the
+/// ([`spot_after`]) and rand()'s recorded state ([`REENT`]) are laid on both machines, after it every
+/// captured word of the body, engine and wheels and of the quad ([`want`]) must be the row's, at the
 /// frame's end or at an instant inside it ([`mid_frame`]), and the rider's ragdoll copies ([`RAGDOLL`])
 /// are held against the row that has them.
 fn replay(name: &str, state: &str, upto: usize, port: Option<Pieces>, tail: bool) -> Option<Palm> {
@@ -242,40 +221,20 @@ fn replay(name: &str, state: &str, upto: usize, port: Option<Pieces>, tail: bool
         list.iter().flat_map(|&(at, len)| (0..len / 4).map(move |i| (C28_QUAD + at + 4 * i, o[(at / 4 + i) as usize]))).collect::<Vec<_>>()
     };
     let after_spot = spot_after(&rows);
-    // R44: `R44_CALLERS` runs the original's between-frame callers instead of the fitted lags
-    // ([`between_frames`]); `R44_RNG` names a re-record with rand()'s state per row (R41's `rng` field)
-    // to report how far the replay's state is off it.
-    let fitted = std::env::var("R44_CALLERS").is_err();
-    let rng_rows = std::env::var("R44_RNG").ok().map(|f| {
-        let text = std::fs::read_to_string(f).unwrap();
-        let mut lines = text.lines();
-        let head: Vec<&str> = lines.next().unwrap().split(',').collect();
-        let at = head.iter().position(|&h| h == "rng").unwrap();
-        lines.map(|l| { let w = hex_words(l.split(',').nth(at).unwrap()); u64::from(w[0]) | u64::from(w[1]) << 32 }).collect::<Vec<u64>>()
-    });
-    let rng_off = RefCell::new(Vec::<String>::new());
-    BETWEEN_ON.with(|b| b.set(!fitted));
-    BETWEEN_DRAWS.with(|d| d.borrow_mut().clear());
+    // rand()'s state per row, off the ride's re-record.
+    let taken = self::rows(&format!("r46-{name}"))?;
+    assert!(taken.len() >= upto && taken.iter().zip(&rows).all(|(t, row)| t["vsync"] == row["vsync"]), "r46-{name}'s rows are not {name}'s frames");
+    let states: Vec<Vec<u32>> = taken.iter().map(|row| hex_words(&row["rng"])).collect();
     let pre = RefCell::new(HashMap::new());
     let before = |r: usize, ee: &Ee| {
-        if let Some(want) = rng_rows.as_ref().and_then(|w| r.checked_sub(1).map(|q| w[q])) {
-            let got = rng_state(ee);
-            if got != want {
-                let ahead = (0..5000u64).scan(got, |x, k| { let a = (*x == want).then_some(k as i64); *x = x.wrapping_mul(LCG).wrapping_add(1); Some(a) }).flatten().next()
-                    .or_else(|| (0..5000u64).scan(want, |x, k| { let a = (*x == got).then_some(-(k as i64)); *x = x.wrapping_mul(LCG).wrapping_add(1); Some(a) }).flatten().next());
-                rng_off.borrow_mut().push(format!("{}:{ahead:?}", r - 1));
-            }
-        }
         *ee.log.borrow_mut() = Some(Vec::new());
         // The spot frame r reads is row r-1's when the rows are read after the game writes it, row r's
         // when before (s-wheelie-launch's put-back on row 158 lands on row 158's spot).
         let spot = if after_spot { r.checked_sub(1).map_or(Vec::new(), |q| words(&rows[q], &SPOT)) } else { words(&rows[r], &SPOT) };
-        let mut rng = Vec::new();
-        for &(_, _, draws) in RNG_LAG.iter().filter(|&&(ride, at, _)| fitted && ride == name && at == r) {
+        let rng = r.checked_sub(1).map_or(Vec::new(), |q| {
             let at = ee.u32_at(REENT) + 0xa8;
-            let state = (0..draws).fold(u64::from(ee.u32_at(at)) | u64::from(ee.u32_at(at + 4)) << 32, |x, _| x.wrapping_mul(LCG).wrapping_add(1));
-            rng = vec![(at, state as u32), (at + 4, (state >> 32) as u32)];
-        }
+            vec![(at, states[q][0]), (at + 4, states[q][1])]
+        });
         let lay = [words(&rows[r], &READER), spot, rng].concat();
         let mut bytes = block_bytes(ee);
         for &(a, w) in &lay {
@@ -329,16 +288,12 @@ fn replay(name: &str, state: &str, upto: usize, port: Option<Pieces>, tail: bool
         Vec::new()
     };
     let seen = sim_chain(n, port, None, tail, before, after);
-    BETWEEN_ON.with(|b| b.set(false));
-    let between = BETWEEN_DRAWS.with(|d| std::mem::take(&mut *d.borrow_mut()));
-    let mut sum = 0;
-    let lags: Vec<String> = between.iter().enumerate().filter(|&(_, &n)| n != 0).map(|(k, &n)| { sum += n; format!("{k}:{n}({sum})") }).collect();
     let (torn, mid, ragdoll) = (torn.into_inner(), mid.into_inner(), ragdoll.into_inner());
     let say = format!(
         "MD37b {name} ({n} rows, wrecked from {:?}; rows read mid-frame (row: writes landed of the frame's, at pc): {}; rows matching no instant {torn:?}; rows whose ragdoll copies differ {ragdoll:?})\n",
         wrecked.get(),
         mid.iter().map(|(r, k, of, pc)| format!("{r}: {k}/{of} {pc:#x}")).collect::<Vec<_>>().join(", "),
-    ) + &if fitted { String::new() } else { format!("R44 {name} between-frame draws (frame: draws(total)): {}\nR44 rows whose rand() state is off the re-record's (row: draws it is behind, negative ahead): {}\n", lags.join(" "), rng_off.borrow().join(" ")) };
+    );
     eprint!("{say}");
     if let Ok(log) = std::env::var("MD37B_LOG") {
         use std::io::Write;
@@ -353,7 +308,7 @@ fn replay(name: &str, state: &str, upto: usize, port: Option<Pieces>, tail: bool
 /// Each ride twice: by the original's frame alone, and by the port's pieces and tail beside it (every
 /// RAM word of the twin equal to the original's after each frame, and both equal to the capture). Every
 /// ride is replayed whole. race-jump-side's put-back is timed by the rider's ragdoll settling, which
-/// follows from the RNG's lag ([`RNG_LAG`], R37). With the quad's words compared (MD121), nearly every
+/// follows from rand()'s state ([`REENT`], R37). With the quad's words compared (MD121), nearly every
 /// s- row is read mid-frame: the recorder reads them before the quad's last few dozen writes of the
 /// frame (the race- rows at its end); A7's torn rows (s-stoppie-short's, s-wheelie-launch 81-83, s-jump
 /// 74) are among them.
@@ -455,99 +410,3 @@ fn an_mxu_sized_landing_rides_out_and_its_face_wrecks_front_by_the_original_and_
     assert_eq!(reason, 1, "the face wrecks front:\n{say}");
     assert!(loads.z() < -front && speed(seen[face - 1].0) > 60.0, "fore-aft {} past −{front} at {} ft/s:\n{say}", loads.z(), speed(v));
 }
-
-
-/// R44: the original's code that runs between two sim frames and draws rand(), run on both machines
-/// before every frame, the first included (the images were saved before a between step: without one
-/// before frame 0, race-jump's engine note lands a frame late):
-/// the sound manager's update (its driver calls, then every sound object under it: the engine note,
-/// the no-repeat crash and landing picks, the random pick from a list, the wreck clank) and the
-/// vehicle's post-update pass (the tree's second, dt-less pass, vt `+0x48`, on the quad's scene node
-/// `+0xc`: the trail's sound objects and the linked effects items' dust emitters under its effects
-/// group). The rest of the tree's two passes draws no rand() on these rides (R41's log) and reaches
-/// the renderer, which the interpreter does not have.
-///
-/// Off by default (`R44_CALLERS` turns it on): the callers' draw counts hang on the sound driver's
-/// voice status (playing or not, and how far in), which the IOP's RPC replies refresh and the image
-/// replay cannot ([`SIF_CALL_RPC`]). With the status frozen at the image's, a sound that ended in the
-/// original never ends (race-jump's list pick on row 61 is missed) and one that played on reads as
-/// done (race-jump-side's engine note swaps its two loops every frame, rows 105-132, one pick each),
-/// so all five wrecks draw the wrong spin; the fitted [`RNG_LAG`] stays.
-const SOUND_MANAGER: u32 = 0x0082_3650;
-const SOUND_MANAGER_VT: u32 = 0x003b_31e0;
-const QUAD_NODE_VT: u32 = 0x003c_e25c;
-/// The kernel's thread delay (an alarm that signals a semaphore, then a wait on it), which the sound
-/// library calls while the IOP works: answered at once (0), as there is no IOP or timer here.
-const DELAY_THREAD: u32 = 0x0033_ff58;
-/// The kernel's RPC call to the IOP (client, number, mode, send, size, receive, size, end function):
-/// answered as done at once, with nothing received (the reply buffer keeps its last reply, which the
-/// sound driver reads as no new voice status) and the end function's one store made. The sound
-/// driver's end functions each set one word to 1 (`addiu a0, zero, 1; lui v1, hi; sw a0, lo(v1)`) and
-/// enable interrupts; the hook decodes that store and makes it, and refuses any other end function.
-const SIF_CALL_RPC: u32 = 0x0034_2e28;
-/// The node's update (vt `+0x40`, with dt) and post-update pass (vt `+0x48`).
-const NODE_UPDATE: u32 = 0x40;
-const NODE_POST: u32 = 0x48;
-
-thread_local! {
-    /// Whether [`sim_chain`] runs [`between_frames`]' code, and the draws it made before each frame.
-    static BETWEEN_ON: Cell<bool> = const { Cell::new(false) };
-    static BETWEEN_DRAWS: RefCell<Vec<u64>> = const { RefCell::new(Vec::new()) };
-}
-
-/// rand()'s state on `ee`.
-fn rng_state(ee: &Ee) -> u64 {
-    let at = ee.u32_at(REENT) + 0xa8;
-    u64::from(ee.u32_at(at)) | u64::from(ee.u32_at(at + 4)) << 32
-}
-
-/// How many LCG steps take rand()'s state `from` to `to`.
-fn draws_between(from: u64, to: u64) -> u64 {
-    (0..100_000u64).scan(from, |x, k| {
-        let at = (*x == to).then_some(k);
-        *x = x.wrapping_mul(LCG).wrapping_add(1);
-        Some(at)
-    })
-    .flatten()
-    .next()
-    .expect("rand() stepped more than 100000 times between two frames")
-}
-
-/// [`SIF_CALL_RPC`]'s answer.
-fn rpc_done(ee: &mut Ee) {
-    let end = ee.r(11) as u32;
-    if end != 0 {
-        let [set, hi, st] = [0, 4, 8].map(|o| ee.u32_at(end + o));
-        assert!(set == 0x2404_0001 && hi >> 16 == 0x3c03 && st >> 16 == 0xac64, "RPC end function {end:#x} is not a one-word flag store");
-        let at = ((hi & 0xffff) << 16).wrapping_add(st as u16 as i16 as i32 as u32);
-        ee.set_u32(at, 1);
-    }
-    ee.set(2, 0);
-}
-
-/// [`sim_chain`]'s step before frame `k`: with [`BETWEEN_ON`], the sound manager's update and the
-/// vehicle's post-update pass on the original's machine and on the twin.
-pub(super) fn between_frames(k: usize, ee: &mut Ee, twin: Option<&mut Ee>) {
-    if !BETWEEN_ON.with(Cell::get) {
-        return;
-    }
-    let node = image::heap().quad + 0xc;
-    let dt = F::from_bits(DT);
-    let from = rng_state(ee);
-    for m in std::iter::once(ee).chain(twin) {
-        assert_eq!(m.u32_at(SOUND_MANAGER + 4), SOUND_MANAGER_VT, "the image's sound manager");
-        assert_eq!(m.u32_at(node + 4), QUAD_NODE_VT, "the quad's scene node");
-        m.hooks.entry(DELAY_THREAD).or_insert_with(|| Box::new(|ee: &mut Ee| ee.set(2, 0)));
-        m.hooks.entry(SIF_CALL_RPC).or_insert_with(|| Box::new(rpc_done));
-        let update = m.u32_at(SOUND_MANAGER_VT + NODE_UPDATE);
-        run(m, update, &[u64::from(SOUND_MANAGER)], dt);
-        let post = m.u32_at(QUAD_NODE_VT + NODE_POST);
-        run(m, post, &[u64::from(node)], dt);
-        BETWEEN_DRAWS.with(|d| {
-            if d.borrow().len() <= k {
-                d.borrow_mut().push(draws_between(from, rng_state(m)));
-            }
-        });
-    }
-}
-
