@@ -4,9 +4,9 @@
 //!
 //! A file is cut into chunks where its bytes say to ([`cut`]); a run of them goes up as one xorb, and a
 //! shard then names the file by its chunks and its sha256, which is what the commit's `lfsFile` line
-//! asks for. Nothing is looked up to be left out (deduplication is optional): a mod.zip is packed already.
+//! asks for. F129: a xorb the store has already (an upload that failed late) is asked for first and not
+//! sent again; single chunks are not looked up, as a mod.zip shares few with another.
 
-#[cfg(not(target_arch = "wasm32"))]
 use std::time::Duration;
 
 use sha2::{Digest, Sha256};
@@ -23,6 +23,8 @@ const CHUNK: (usize, usize) = (8 << 10, 128 << 10);
 const MASK: u64 = 0xffff_0000_0000_0000;
 /// Tries at one request.
 const TRIES: usize = 4;
+/// The longest wait to hear whether a xorb is there.
+const ASK: Duration = Duration::from_secs(20);
 
 const DATA_KEY: [u8; 32] = [102, 151, 245, 119, 91, 149, 80, 222, 49, 53, 203, 172, 165, 151, 24, 28, 157, 228, 33, 16, 155, 235, 43, 88, 180, 208, 176, 75, 147, 173, 242, 41];
 const NODE_KEY: [u8; 32] = [1, 126, 197, 199, 165, 71, 41, 150, 253, 148, 102, 102, 180, 138, 2, 230, 93, 221, 83, 111, 55, 199, 109, 210, 248, 99, 82, 230, 74, 83, 113, 63];
@@ -171,7 +173,10 @@ impl Store {
             let (xorb, body, used) = xorb_of(&part, at + part.len() as u64 >= b.len());
             sha.update(&part[..used]);
             at += used as u64;
-            self.xet_send(&client, token, rev, &mut door, &format!("/v1/xorbs/default/{}", name_of(&xorb.hash)), body, file, tell).await?;
+            let to = format!("/v1/xorbs/default/{}", name_of(&xorb.hash));
+            if !self.xet_has(&client, token, rev, &mut door, &to).await {
+                self.xet_send(&client, token, rev, &mut door, &to, body, file, tell).await?;
+            }
             xorbs.push(xorb);
         }
         let sha: Hash = sha.finalize().into();
@@ -180,6 +185,23 @@ impl Store {
         }
         tell(format!("Finishing {file}"));
         self.xet_send(&client, token, rev, &mut door, "/v1/shards", shard_of(&xorbs, &sha), file, tell).await
+    }
+
+    /// F129: whether the store has the xorb at `to`. No when it does not say: it is then sent, which is
+    /// never wrong. (The length it answers is not the one sent: it adds a footer of its own.)
+    async fn xet_has(&self, client: &reqwest::Client, token: &str, rev: &str, door: &mut Door, to: &str) -> bool {
+        for _ in 0..2 {
+            let r = client.head(format!("{}{to}", door.url)).bearer_auth(&door.key).timeout(ASK).send().await;
+            match r.map(|r| r.status()) {
+                Ok(status) if status.as_u16() == 401 => match self.xet_door(token, rev).await {
+                    Ok(d) => *door = d,
+                    Err(_) => return false,
+                },
+                Ok(status) => return status.is_success(),
+                Err(_) => return false,
+            }
+        }
+        false
     }
 
     /// One POST through `door`, sent again when it is cut short or the server is busy, and through a new
