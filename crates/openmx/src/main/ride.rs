@@ -6117,8 +6117,12 @@ async fn ride(mut args: Args, shell: Option<&mut Shell>) -> Result<Leave, String
                             _ => finish.heard(None, &game_sim::race::FlashLevels::default()),
                         };
                         // F119: and MX vs. ATV's stadium groups, off the card's place and player flag.
-                        if let Some(g) = &mut flash_groups {
-                            g.finish(finish.card.place.max(0) as u32, finish.card.flags & game_sim::race::card_flags::PLAYER != 0);
+                        // T107: a rival home after the last player bursts nothing.
+                        let by_player = finish.card.flags & game_sim::race::card_flags::PLAYER != 0;
+                        if let Some(g) = &mut flash_groups
+                            && (by_player || !camera_flashes::players_done(laps.cards.iter().map(|e| e.card.lap.flags)))
+                        {
+                            g.finish(finish.card.place.max(0) as u32, by_player);
                         }
                         if !over.fame.is_empty() {
                             println!("race: player 1 earned {} Hall of Fame record(s)", over.fame.len());

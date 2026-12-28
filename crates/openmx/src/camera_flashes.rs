@@ -97,6 +97,18 @@ pub fn is_numbered_flash(model: &str) -> bool {
     name.strip_prefix(camera_flash::MODEL).is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
 }
 
+/// T107: whether every player's card among these card flags is done. MX vs. ATV ends its race there:
+/// a tick later it marks the riders still out as finished, and their finishes burst nothing (six SX04
+/// races in PCSX2, one of them won). False with no player's card.
+pub fn players_done(mut cards: impl Iterator<Item = u64>) -> bool {
+    use game_sim::race::card_flags::{OUT, PLAYER};
+    let mut any = false;
+    cards.all(|c| {
+        any |= c & PLAYER != 0;
+        c & PLAYER == 0 || c & OUT != 0
+    }) && any
+}
+
 /// F119a: an MX vs. ATV scene's models as its scene loader loads them. The loader counts each model
 /// whose name holds `cameraflash` (any case), in scene order, on a counter it zeroes as it starts a
 /// scene, and loads one only when the count is a multiple of 4 (the 4th, the 8th …); the rest never
@@ -423,8 +435,19 @@ mod tests {
         assert_eq!(g.objects().next().unwrap().unwrap().burst, before);
     }
 
-    /// T107: the bursts as an SX04 race in PCSX2 showed them: from the floor, an AI rider's stunt
-    /// sets the rate 0.0275 and tops out near 0.03, an AI finish 0.0375, a player's stunt 0.0825.
+    /// T107: MX vs. ATV's race is over once its players are home, whoever else is still out.
+    #[test]
+    fn rivals_home_after_the_players_burst_nothing() {
+        use game_sim::race::card_flags::{OUT, PLAYER};
+        assert!(!players_done([OUT, PLAYER, 0].into_iter()));
+        assert!(players_done([0, PLAYER | OUT, 0].into_iter()));
+        assert!(!players_done([PLAYER | OUT, PLAYER].into_iter()));
+        assert!(!players_done([OUT, 0].into_iter()));
+    }
+
+    /// T107: the bursts as SX04 races in PCSX2 showed them: from the floor, an AI rider's stunt sets
+    /// the rate 0.0275 and tops out near 0.03, an AI finish 0.0375, a player's stunt 0.0825. The
+    /// player's win (0.0575, tops out near 0.06) is the test above's.
     #[test]
     fn sx04s_bursts_rise_at_the_originals_rates() {
         let text: String = (0..1992).map(|i| format!("[Model{i}]\nSLT=CameraFlash01\nPosition={i},0,0\n")).collect();

@@ -3,7 +3,7 @@
 #   race.sh OUT.csv SECONDS idle                      the player sits still (records the AI riders' lines)
 #   race.sh OUT.csv SECONDS follow LINE.csv RIDER     steers the player along RIDER's line in LINE.csv
 # Starts from state slot 9 (the gate, 1 lap, 4 opponents). The addresses are that state's own: heap
-# objects, found by their vtables with find.py.
+# objects, found by their vtables with bikes.py.
 import csv, math, struct, sys, time
 from ps2kit.pine import Pine
 from ps2kit import pad
