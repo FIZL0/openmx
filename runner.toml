@@ -7,5 +7,6 @@ slots = 3
 notes = ".runner"            # the runner's own files here: git-ignore it
 auto_audit = false
 auto_release = { "every" = 20, "idle" = true }
+release_check = "tools/release-check.sh {since}"   # after a release task: out, or none was due (B184)
 command_timeout = 90000
 full_every_hours = 0
