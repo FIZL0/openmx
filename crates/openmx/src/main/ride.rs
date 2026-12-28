@@ -4158,6 +4158,7 @@ async fn ride(mut args: Args, shell: Option<&mut Shell>) -> Result<Leave, String
     // What the last tick left for the picture: whether it simulated, and each player's ride for the
     // camera and the overlay.
     let mut simulated = false;
+    let mut flash_stunts = camera_flashes::StuntWatch::default();
     // Which seats' and AI riders' bodies the last tick posed inside their riders' steps (B43).
     let (mut seat_posed, mut ai_posed): (Vec<bool>, Vec<bool>) = (Vec::new(), Vec::new());
     // Whether the ride's first picture has been drawn behind the loading screen (P150).
@@ -5981,6 +5982,24 @@ async fn ride(mut args: Args, shell: Option<&mut Shell>) -> Result<Leave, String
         }
         // F119: MX vs. ATV's stadium flashes, a tick for each tick simulated.
         if simulated && let Some(g) = &mut flash_groups {
+            // T107: a stunt bursts them as it starts, a player's or an AI rider's (the first seat's
+            // Sim holds those).
+            let seats = world.seats.len();
+            for (k, seat) in world.seats.iter().enumerate() {
+                if flash_stunts.scored(k, &seat.sim.rider.score) {
+                    println!("stadium: player {} stunt, flashes burst", k + 1);
+                    g.stunt(true);
+                }
+            }
+            let sim = &world.seats[0].sim;
+            for &(i, _) in sim.ai.iter().flat_map(|lane| &lane.pilots) {
+                if let Some(other) = i.checked_sub(1).and_then(|i| sim.others.get(i))
+                    && flash_stunts.scored(seats + i, &other.rider.score)
+                {
+                    println!("stadium: AI rider {} stunt, flashes burst", i + 1);
+                    g.stunt(false);
+                }
+            }
             g.tick(dt);
         }
         // P313b: the drop gate swings down once the race's gate drops, a step for each tick simulated.
@@ -6527,10 +6546,6 @@ async fn ride(mut args: Args, shell: Option<&mut Shell>) -> Result<Leave, String
             }
             if let Some(t) = seat.said.landed {
                 println!("{who}landed: {}", name(t));
-                // F119: a player's landed trick bursts MX vs. ATV's stadium flashes.
-                if let Some(g) = &mut flash_groups {
-                    g.stunt(true);
-                }
             }
             if let Some(why) = seat.said.wreck {
                 println!("{who}wreck: reason {} — L1 and R1 together to get back on", why.0);

@@ -16,6 +16,7 @@ use game_render::scene::{Placement, Scene};
 use game_sim::camera_flash::{self, CameraFlashes};
 use game_sim::race::{FlashLevels, HallOfFame, LapCard, PodiumFlashes, Race, RaceOver, ResultEvent, ResultSeat, Supercross};
 use game_sim::rng::Rng;
+use game_sim::score::Score;
 use ps2_float::F;
 
 /// The track's flash words off its `.toy`'s first `[CameraFlash]` (sx01 has two; the original keeps
@@ -256,6 +257,27 @@ impl FlashGroups {
     }
 }
 
+/// T107: tells a stunt scored off the riders' score cards. MX vs. ATV bursts its groups as a stunt's
+/// node is put on the card, so when the stunt starts, landed or not, and for every rider's card.
+#[derive(Default)]
+pub struct StuntWatch {
+    /// Each card's node count and combo clock as the last look left them.
+    seen: Vec<(usize, F)>,
+}
+
+impl StuntWatch {
+    /// Whether card `k` scored a stunt since the last look: more nodes in the combo, or a node in a
+    /// combo opened since (its clock is behind the last one's).
+    pub fn scored(&mut self, k: usize, card: &Score) -> bool {
+        if self.seen.len() <= k {
+            self.seen.resize(k + 1, (0, F::ZERO));
+        }
+        let now = (card.nodes.len(), card.combo_time);
+        let was = std::mem::replace(&mut self.seen[k], now);
+        now.0 > was.0 || (now.0 > 0 && now.1 < was.1)
+    }
+}
+
 /// P354: a card's finish as [`Supercross::race_over`] hears it: the card, its seat if a player's,
 /// the event, its track in the league's list (−1 for none) and the profile's Hall of Fame.
 pub struct Finish<'a> {
@@ -399,6 +421,61 @@ mod tests {
         let before = g.objects().next().unwrap().unwrap().burst;
         g.finish(4, false);
         assert_eq!(g.objects().next().unwrap().unwrap().burst, before);
+    }
+
+    /// T107: the bursts as an SX04 race in PCSX2 showed them: from the floor, an AI rider's stunt
+    /// sets the rate 0.0275 and tops out near 0.03, an AI finish 0.0375, a player's stunt 0.0825.
+    #[test]
+    fn sx04s_bursts_rise_at_the_originals_rates() {
+        let text: String = (0..1992).map(|i| format!("[Model{i}]\nSLT=CameraFlash01\nPosition={i},0,0\n")).collect();
+        for (burst, rate, peak) in [(0, 0.0275, 0.03), (1, 0.0375, 0.04), (2, 0.0825, 0.085)] {
+            let mut g = FlashGroups::take(&mut Scene::parse(&text), SX04).unwrap();
+            g.tick(F(1.0 / 30.0));
+            match burst {
+                0 => g.stunt(false),
+                1 => g.finish(2, false),
+                _ => g.stunt(true),
+            }
+            assert!((g.objects().next().unwrap().unwrap().burst.rate.0 - rate).abs() < 1e-5);
+            let mut top = 0f32;
+            for _ in 0..60 {
+                g.tick(F(1.0 / 30.0));
+                top = top.max(g.objects().next().unwrap().unwrap().burst.from.0);
+            }
+            assert!((peak..peak + 0.004).contains(&top), "{top} for {peak}");
+        }
+    }
+
+    /// T107: a stunt is told once, as it starts, and again for each one after it in a combo or in
+    /// the next combo; a bank tells nothing.
+    #[test]
+    fn a_stunt_is_told_as_it_starts() {
+        use game_sim::score::{ATV_TRICK, Atv};
+        let (mut w, mut card, mut atv) = (StuntWatch::default(), Score::default(), Atv::default());
+        let dt = F(1.0 / 30.0);
+        assert!(!w.scored(2, &card));
+        card.atv_start(&atv, 3, ATV_TRICK, false);
+        card.atv_grow(dt);
+        assert!(w.scored(2, &card));
+        card.atv_grow(dt);
+        assert!(!w.scored(2, &card));
+        card.atv_start(&atv, 4, ATV_TRICK, false);
+        card.atv_grow(dt);
+        assert!(w.scored(2, &card));
+        card.atv_bank(&mut atv);
+        assert!(!w.scored(2, &card));
+        card.atv_start(&atv, 3, ATV_TRICK, false);
+        card.atv_grow(dt);
+        assert!(w.scored(2, &card));
+        // Banked and started again between two looks.
+        card.atv_grow(dt);
+        w.scored(2, &card);
+        card.atv_bank(&mut atv);
+        card.atv_start(&atv, 3, ATV_TRICK, false);
+        card.atv_grow(dt);
+        assert!(w.scored(2, &card));
+        // Another rider's card is its own.
+        assert!(!w.scored(0, &Score::default()));
     }
 
     /// Only an sx track's flashes come out of its scene, and a player's win sends them up.
