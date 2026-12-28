@@ -229,7 +229,13 @@ fn replay(name: &str, state: &str, upto: usize, port: Option<Pieces>, tail: bool
     assert!(taken.len() >= upto && taken.iter().zip(&rows).all(|(t, row)| t["vsync"] == row["vsync"]), "rand-{name}'s rows are not {name}'s frames");
     let states: Vec<Vec<u32>> = taken.iter().map(|row| hex_words(&row["rng"])).collect();
     let pre = RefCell::new(HashMap::new());
+    // The rider's ragdoll copies as the frame before left them (the image's before row 0's).
+    let ragdoll_copy = |ee: &Ee| RAGDOLL.iter().flat_map(|&(at, len)| (0..len / 4).map(move |i| C28_QUAD + at + 4 * i)).map(|a| ee.u32_at(a)).collect::<Vec<u32>>();
+    let last = RefCell::new(Vec::new());
     let before = |r: usize, ee: &Ee| {
+        if r == 0 {
+            last.replace(ragdoll_copy(ee));
+        }
         *ee.log.borrow_mut() = Some(Vec::new());
         // The spot frame r reads is row r-1's when the rows are read after the game writes it, row r's
         // when before (s-wheelie-launch's put-back on row 158 lands on row 158's spot).
@@ -255,20 +261,20 @@ fn replay(name: &str, state: &str, upto: usize, port: Option<Pieces>, tail: bool
     // The ragdoll copies the frame left in the quad, against the row that holds them.
     let late = !after_spot;
     let ragdoll = RefCell::new(Vec::<usize>::new());
-    let last = RefCell::new(None::<Vec<u32>>);
     let copies = |r: usize, ee: &Ee| {
-        let row = words(&rows[r], &RAGDOLL);
-        let now: Vec<u32> = row.iter().map(|&(a, _)| ee.u32_at(a)).collect();
-        let before = last.replace(Some(now.clone()));
+        let row: Vec<u32> = words(&rows[r], &RAGDOLL).into_iter().map(|(_, w)| w).collect();
+        let now = ragdoll_copy(ee);
+        let was = last.replace(now.clone());
         // An s- row has the frame before's copy, now and then its own (a later read) or, read during the
-        // copy, some words of each. The first row's frame before is the image's.
-        let old = |i: usize, w: u32| late && before.as_ref().is_none_or(|b| b[i] == w);
-        let own = row.iter().zip(&now).filter(|((_, w), c)| w == *c).count();
-        if late && own < row.len() && before.as_ref().is_some_and(|b| row.iter().zip(b).any(|((_, w), c)| w != c)) {
-            eprintln!("MD37b {name} row {r}: read during the ragdoll's copy, {own} of {} words its own frame's", row.len());
+        // copy, the words up to one place from one of them and the rest from the other.
+        let n = row.len();
+        let split = |a: &[u32], b: &[u32]| (1..n).find(|&k| row[..k] == a[..k] && row[k..] == b[k..]);
+        if row == now || late && row == was {
+            return;
         }
-        if row.iter().enumerate().any(|(i, &(_, w))| now[i] != w && !old(i, w)) {
-            ragdoll.borrow_mut().push(r);
+        match split(&was, &now).or(split(&now, &was)).filter(|_| late) {
+            Some(k) => eprintln!("MD37b {name} row {r}: read during the ragdoll's copy, at word {k} of {n}"),
+            None => ragdoll.borrow_mut().push(r),
         }
     };
     let after = |r: usize, ee: &Ee| {
