@@ -22,13 +22,14 @@ RIDES = [
     for kind in ("race", "s")
     for ride in ("steer", "steer-slow", "stoppie-short", "wheelie-launch", "still", "jump", "jump-side")
 ] + ["race-probe"]
+PADS = {"s-steer": "steer-early"}  # C28's s-steer; every other ride's pad has the ride's name
 
 
 def record(pid, name):
     kind, ride = name.split("-", 1)
     state = "air" if ride.startswith("jump") else "spawn"
     cmd = [ROOT / "kit", "pcsx2", "with", "--", "bash", ROOT / "research/c28/record.sh", pid, ATV,
-           STATES / f"atv-{'r' if kind == 'race' else 's'}-{state}.p2s", f"r46-{name}", f"{ride}.pad"]
+           STATES / f"atv-{'r' if kind == 'race' else 's'}-{state}.p2s", f"r46-{name}", f"{PADS.get(name, ride)}.pad"]
     env = {**os.environ, "SPEC": str(ROOT / "research/md37a/voice.toml")}
     return subprocess.run([str(c) for c in cmd], cwd=ROOT, env=env).returncode
 

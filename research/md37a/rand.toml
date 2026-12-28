@@ -1,0 +1,37 @@
+# T110: rand()'s 64-bit state as each sim frame starts, over MD37a's rides (rand.py, which patches a copy of
+# the state so the game keeps the ring itself), with the position and attitude to tell that the ride is
+# C28's. Slim, so the recorder keeps up. ATV is replaced as in atv.toml (research/c28/record.sh).
+[watch]
+name        = "atv"
+description = "MX vs. ATV (SLUS-21104) rand() state at the start of each sim frame of an ATV ride"
+every       = 1
+frames      = 300
+
+[setup]
+warmup    = 2
+settle_ms = 300
+
+[[field]]
+name = "pos"            # rigid body (+0xb8) +0x60
+addr = "ATV + 0xb8 -> 0x60"
+type = "f32x4"
+
+[[field]]
+name = "quat"           # body +0x170
+addr = "ATV + 0xb8 -> 0x170"
+type = "f32x4"
+
+[[field]]
+name = "spin"           # the rider's ragdoll copies in the quad (replay.rs RAGDOLL)
+addr = "ATV + 0x870"
+type = "bytes:32"
+
+[[field]]
+name = "bones"
+addr = "ATV + 0x930"
+type = "bytes:72"
+
+[[field]]
+name = "ring"           # rand.py's: frames counted, draws, entry; then 128 of (vsync, idle pick, rand() state), 0x10 each
+addr = "0x000f0000"
+type = "bytes:2064"
