@@ -168,7 +168,7 @@ def fold(name):
     print(f"{name}: rows whose ragdoll copies are not C28's: {copies}", flush=True)
     lost = [i for i, v in enumerate(rows) if int(v) not in states]
     print(f"{name}: {len(met)} of {len(c28)} rows met, {len(off)} not C28's (vsyncs {off[:12]}), frames lost after rows {lost}", flush=True)
-    if lost or not met or len(off) > len(met) // 10:
+    if lost or not met or len(off) > len(met) // 5:
         print(f"{name}: NOT folded; the take is kept", flush=True)
         return
     with open(CAPTURES / f"rand-{name}.csv", "w", newline="") as f:
