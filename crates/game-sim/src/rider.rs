@@ -303,8 +303,8 @@ pub struct Rider {
     /// bones while the rider is on the bike, at the top of each frame for the tick the shell last
     /// drew. A wreck enters from its bodies ([`Riding::hand_over`]) as the original's does, and falls
     /// back on the animated skeleton ([`Rider::skeleton`], [`Rider::drawn`]) without it. `None` with no
-    /// kit or no [`Rider::holds`], while down, and after a put-back until the next frame starts a
-    /// fresh one.
+    /// kit or no [`Rider::holds`], while down, and after a put-back that cuts until the next frame starts
+    /// a fresh one. A put-back off a wreck leaves one at once, not placed, on the wreck's bones (B183).
     pub riding: Option<Box<Riding>>,
     /// The drawn bike's root node and the four holds (S110), which the riding ragdoll is held to. An
     /// input like [`Rider::skeleton`]: a shell that draws the chassis writes it every frame, it is
@@ -665,7 +665,7 @@ impl Rider {
         self.ride.unwreck();
         self.ride.drag_halved = false;
         self.crash = None;
-        self.ragdoll = None;
+        Self::take_thrown(&mut self.ragdoll, self.ragdoll_kit.as_ref(), self.holds.is_some(), &mut self.riding);
         self.tricks.reset();
         self.flight = Trick::NONE;
         self.airborne = false;
@@ -726,6 +726,17 @@ impl Rider {
             std::mem::swap(&mut riding.rng, &mut self.idles.rng);
         }
         self.riding = Some(riding);
+    }
+
+    /// **The thrown bones a put-back takes off the rider**, which the riding body goes on with (B183,
+    /// [`Riding::off_wreck`]): `riding` is left on them, not placed, for its next tick to enter from.
+    /// With no wreck before the put-back, no kit or no holds, `riding` is left as it was.
+    fn take_thrown(ragdoll: &mut Option<Down>, kit: Option<&Arc<Kit>>, holds: bool, riding: &mut Option<Box<Riding>>) -> Option<Down> {
+        let down = ragdoll.take()?;
+        if let (Some(kit), true) = (kit, holds) {
+            *riding = Some(Box::new(Riding::off_wreck(kit, &down.ragdoll)));
+        }
+        Some(down)
     }
 
     /// **Hand the bike its collision files** (S78): from then on, in a session with other riders, its
@@ -815,6 +826,8 @@ impl Rider {
             put_back, ragdoll_shown, score, bike_col, fifty, cars, holds, ..
         } = self;
         *ragdoll_shown = None;
+        // Whether a put-back this tick came off a wreck, and left the riding body on its bones (B183).
+        let mut off_wreck = false;
         // 0b — the reverse command the body asks with this tick is the one the last tick left (F13).
         put_back.reverse = ride.held.reverse != F::ZERO;
         let mut sense = *sense;
@@ -846,7 +859,7 @@ impl Rider {
                 ride.unwreck();
                 ride.drag_halved = false;
                 *crash = None;
-                *ragdoll = None;
+                off_wreck = Self::take_thrown(ragdoll, ragdoll_kit.as_ref(), holds.is_some(), riding).is_some();
                 tricks.reset();
                 *flight = Trick::NONE;
                 out.respawned = true;
@@ -1399,7 +1412,8 @@ impl Rider {
             // The vehicle's unwreck doubles a cannonball's drag back; only a throw halves it.
             ride.drag_halved = false;
             *crash = None;
-            *ragdoll_shown = ragdoll.take().map(Box::new);
+            *ragdoll_shown = Self::take_thrown(ragdoll, ragdoll_kit.as_ref(), holds.is_some(), riding).map(Box::new);
+            off_wreck |= ragdoll_shown.is_some();
             tricks.reset();
             *flight = Trick::NONE;
             out.respawned = true;
@@ -1425,7 +1439,8 @@ impl Rider {
             ride.drag_halved = false;
             *crash = None;
             // the same respawn as the machine's own: the body held two fills, the bones drawn once more
-            *ragdoll_shown = ragdoll.take().map(Box::new);
+            *ragdoll_shown = Self::take_thrown(ragdoll, ragdoll_kit.as_ref(), holds.is_some(), riding).map(Box::new);
+            off_wreck |= ragdoll_shown.is_some();
             tricks.reset();
             *flight = Trick::NONE;
             out.respawned = true;
@@ -1447,9 +1462,12 @@ impl Rider {
             if let Some(nodes) = nodes {
                 *drawn = ragdoll_ride::drawn(&nodes);
             }
-        } else if !Self::entry_waits(state, crash.as_ref(), ragdoll.as_ref(), riding.as_deref(), out.respawned) {
+        } else if !(off_wreck && state.wreck.is_none())
+            && !Self::entry_waits(state, crash.as_ref(), ragdoll.as_ref(), riding.as_deref(), out.respawned)
+        {
             // The riding body too (S110): the next one is placed afresh off the pose. One whose wreck
-            // entry waits for the end of the tick is kept for it (B19).
+            // entry waits for the end of the tick is kept for it (B19), and one a put-back left on the
+            // wreck's bones for the riding tick (B183).
             *riding = None;
         }
         // 7b — the two wreck emitters' frames past the entry's tick (S173), the bike's then the
@@ -1515,7 +1533,8 @@ impl Rider {
         // 9 — the riding ragdoll's tick (S110): the body actor runs after the rider in the original's
         // tick (S90), so the shell draws the bodies this tick left under the bike it left, and a
         // wreck entered next tick starts from them.
-        // A tick that put the bike back starts a fresh body off the skeleton where the bike now is.
+        // A tick that put the bike back starts a fresh body off the skeleton where the bike now is, or
+        // off a wreck goes on with the wreck's (B183).
         // B19: the verdict's tick still rides (the actor reads the reason a tick on), and the tick
         // after enters the wreck from what that ride left.
         poser(self);
@@ -1530,8 +1549,11 @@ impl Rider {
         } else if out.respawned && self.cut_put_back {
             // A put-back that cuts (P270) starts the body at nothing: it is placed next tick off the
             // skeleton the shell poses after this one, which the hold shows straight on, and not off
-            // the trick or the wreck the skeleton still had at the top of this tick.
-            self.riding = None;
+            // the trick or the wreck the skeleton still had at the top of this tick. Off a wreck it
+            // keeps the wreck's bones for that (B183).
+            if !off_wreck {
+                self.riding = None;
+            }
             // Nor is the wreck drawn once more at the new spot: the body is told of the put-back on
             // this tick's request and not the next fill's (S74's lag after the wreck clock or page),
             // so it is held on the bike now rather than thrown, and the thrown bones go.

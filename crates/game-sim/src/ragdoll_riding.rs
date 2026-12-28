@@ -110,6 +110,17 @@ impl Riding {
         Riding { actor, drawn: None, was: None, rng: Rng::new(), main_rest: None }
     }
 
+    /// **The riding body put back off a wreck** (B183): [`Riding::new`] over the wreck's own bones,
+    /// as the original keeps one body through a wreck. Its riding entry sets the joints before the
+    /// bones, so their damping comes off the wreck's bone inertia, which a fresh body does not have.
+    /// Not placed, as the original's put-back leaves it: its first tick poses the bones on the bike.
+    pub fn off_wreck(kit: &Kit, wreck: &Ragdoll) -> Riding {
+        let mut riding = Riding::new(kit);
+        riding.actor.ragdoll = wreck.clone();
+        riding.actor.ragdoll.entered = false;
+        riding
+    }
+
     /// **One tick**: the skeleton's points and rests off `posed` (or the rig's fixed riding pose)
     /// carried by the request's frame, then the actor's update. `clip` is the vehicle animation's
     /// state, which the look-around's feet switch reads.
