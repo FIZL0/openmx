@@ -11,8 +11,8 @@ use std::time::Duration;
 
 use sha2::{Digest, Sha256};
 
-use super::super::{hex, plain_text, Store, REPO};
-use super::Blob;
+use super::super::{hex, Store, REPO};
+use super::{says, Blob};
 
 /// The most of a file in one xorb, and so in memory: under the protocol's 64 MiB and 8192 chunks, so a
 /// slow line has less to send again.
@@ -216,8 +216,8 @@ impl Store {
                 Ok(r) if r.status().is_success() => return Ok(()),
                 Ok(r) => {
                     let status = r.status().as_u16();
-                    let said = r.text().await.unwrap_or_default();
-                    (Some(status), format!("upload refused: {status} {}", plain_text(&said, 200)).trim_end().to_string())
+                    let said = r.bytes().await.unwrap_or_default();
+                    (Some(status), format!("upload refused: {status} {}", says(&said)).trim_end().to_string())
                 }
                 Err(e) => (None, format!("upload cut short: {e}")),
             };

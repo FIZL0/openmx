@@ -589,9 +589,11 @@ pub fn base64(b: &[u8]) -> String {
     out
 }
 
-/// A commit's message, as the account's own.
-fn says(e: &Value) -> String {
-    e["error"].as_str().map(str::to_string).unwrap_or_default()
+/// What a refusal's `body` says, in plain words: its JSON's `error` or `message`, or else the start of it as it came.
+fn says(body: &[u8]) -> String {
+    let v = serde_json::from_slice::<Value>(body).unwrap_or_default();
+    let said = [&v["error"], &v["message"]].into_iter().filter_map(Value::as_str).find(|s| !s.is_empty());
+    plain_text(&said.map_or_else(|| String::from_utf8_lossy(&body[..body.len().min(200)]), Into::into), 200)
 }
 
 // ---- talking to Hugging Face -----------------------------------------------------------------
@@ -645,9 +647,7 @@ impl Store {
             return Err(super::BUSY.into());
         }
         if !status.is_success() {
-            let said = serde_json::from_slice::<Value>(&body).map(|v| says(&v)).unwrap_or_default();
-            let said = if said.is_empty() { String::from_utf8_lossy(&body[..body.len().min(200)]).into_owned() } else { said };
-            return Err(format!("{}: {}", status.as_u16(), plain_text(&said, 200)));
+            return Err(format!("{}: {}", status.as_u16(), says(&body)));
         }
         Ok(serde_json::from_slice(&body).unwrap_or_default())
     }
