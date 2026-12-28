@@ -12,7 +12,10 @@ Task R44 (with R46a). 2026-12-27.
   `research/md37a/r44-state.patch` adds it as `R44_STATE=1` (the row before the frame).
 - With `R44_STATE=1`, `race_jump_replays_by_the_originals_frame` passes, ragdoll copies included. It needs
   no fitted count for this ride. `RNG_LAG`'s rows are still applied in that run, then overwritten.
-- So the lag can come from measured state, with no sound or effects code to model. Landing it is T110.
+- So, for race-jump, the lag can come from measured state, with no sound or effects code to model. Landing
+  it is T110.
+- This drops the task's route (the original's callers) rather than finishing it. Laying the state before
+  every frame does not show that the replay draws rand() as the original between frames.
 
 ## How it was proved
 

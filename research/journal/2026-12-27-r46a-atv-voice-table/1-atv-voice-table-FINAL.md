@@ -32,5 +32,6 @@ Task R46a. 2026-12-27.
 ## Not verified
 
 - Four of the five wrecks' spins and the s- idle variants with the voice table: no re-record for them.
-- race-jump's replay with `R44_CALLERS` is the only one run.
+- race-jump's replay with `R44_CALLERS` is the only one run. race-steer-slow and race-stoppie-short have
+  clean re-records and were not tried.
 - R46a's check (`replays_by` on the unchanged code) is left to the gate: no code changed.
