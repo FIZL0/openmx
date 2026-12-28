@@ -1,6 +1,7 @@
 """T110: record rand()'s state at the start of every sim frame of MD37a's rides, as
 context/capture/md37a/rand-NAME.csv (vsync, rng: one row for each row of C28's NAME.csv, the state the frame
-after that row started from). The ATV replay (crates/game-sim/tests/atv_quad/replay.rs) lays it.
+after that row started from; when that frame picks the rider's idle variant, the state it picked it from). The ATV
+replay (crates/game-sim/tests/atv_quad/replay.rs) lays it.
 
     KIT_CONFIG=<SLUS-21104 kit.toml> KIT_PCSX2=N python3 research/md37a/rand.py PID [NAME ...]
 
@@ -11,6 +12,10 @@ The recorder reads the s- rides while the between-frame sound code is still draw
 beside a row is not the next frame's. Here the game keeps it: a copy of the ride's state has the sim frame's
 first two instructions moved to a trampoline that first stores the frame's vsync and rand()'s state in
 a ring. A row holds the last 128 frames, so rows the recorder misses cost nothing.
+
+After a wreck the frame steps the trail's dust, two draws a puff, before the rider's update. The replay has none of
+those puffs, and the one draw it does make there is the idle variant's pick. So rand() itself has a trampoline
+too: it counts the frame's draws and files the count at the pick, which gives the state the pick was made from.
 """
 import csv
 import os
@@ -35,6 +40,8 @@ PADS = {"s-steer": "steer-early"}  # C28's s-steer; every other ride's pad has t
 SIM_FRAME, RING, CODE = 0x204040, 0x000F0000, 0x000F1000
 VSYNC, RAND_STATE = 0x3FA6D8, 0x393848
 FRAME_HEAD = (0x27BDFFB0, 0x3C02003F)  # addiu sp, sp, -0x50; lui v0, 0x3f
+RAND, RAND_CODE, IDLE_PICK = 0x3561A8, 0x000F1080, 0x4EB54C  # rand(), its trampoline, the idle pick's call of it
+RAND_HEAD = (0x27BDFFF0, 0x3C020039)  # addiu sp, sp, -0x10; lui v0, 0x39
 
 
 def split(at):
@@ -58,14 +65,42 @@ def trampoline():
         0x3C0F0000 | rhi,         # lui t7, rand state
         0xDDEF0000 | rlo,         # ld t7, state(t7)
         0xFDCF0018,               # sd t7, 0x18(t6)
+        0xADC00014,               # sw zero, 0x14(t6)     no idle pick yet
+        0xAD800004,               # sw zero, 4(t4)        no draws yet
+        0xAD8E0008,               # sw t6, 8(t4)          this frame's entry
         FRAME_HEAD[0],
         0x08000000 | (SIM_FRAME + 8) >> 2,  # j the frame's third instruction
         FRAME_HEAD[1],
     ]
 
 
+def rand_trampoline():
+    back = IDLE_PICK + 8
+    return [
+        0x3C0C0000 | RING >> 16,  # lui t4, ring
+        0x8D8D0004,               # lw t5, 4(t4)          the frame's draws
+        0x25AD0001,               # addiu t5, t5, 1
+        0xAD8D0004,               # sw t5, 4(t4)
+        0x3C0F0000 | back >> 16,  # lui t7, the pick's return
+        0x35EF0000 | back & 0xFFFF,  # ori t7, t7, ...
+        0x17EF0002,               # bne ra, t7, past the store
+        0x8D8E0008,               # lw t6, 8(t4)
+        0xADCD0014,               # sw t5, 0x14(t6)       which draw of the frame the pick is
+        RAND_HEAD[0],
+        0x08000000 | (RAND + 8) >> 2,  # j rand()'s third instruction
+        RAND_HEAD[1],
+    ]
+
+
+def step(state, draws):
+    """rand()'s state that many draws on (newlib's LCG)."""
+    for _ in range(draws):
+        state = (state * 0x5851F42D4C957F2D + 1) & 0xFFFFFFFFFFFFFFFF
+    return state
+
+
 def patch(state, out):
-    """A copy of the save state whose sim frame keeps the ring."""
+    """A copy of the save state whose sim frame and rand() keep the ring."""
     with zipfile.ZipFile(state) as a, zipfile.ZipFile(out, "w") as b:
         for part in a.infolist():
             data = a.read(part.filename)
@@ -77,6 +112,10 @@ def patch(state, out):
                 code = trampoline()
                 struct.pack_into(f"<{len(code)}I", ram, CODE, *code)
                 struct.pack_into("<2I", ram, SIM_FRAME, 0x08000000 | CODE >> 2, 0)
+                assert struct.unpack_from("<2I", ram, RAND) == RAND_HEAD, "rand()'s first words"
+                code = rand_trampoline()
+                struct.pack_into(f"<{len(code)}I", ram, RAND_CODE, *code)
+                struct.pack_into("<2I", ram, RAND, 0x08000000 | RAND_CODE >> 2, 0)
                 data = bytes(ram)
             b.writestr(part.filename, data, compress_type=part.compress_type)
 
@@ -99,15 +138,15 @@ def read(path):
 
 
 def frames(take):
-    """Every frame's state off the rows' rings, by the vsync it is due at: two a frame from the first's (now
+    """Every frame's state, or its idle pick's, off the rows' rings, by the vsync it is due at: two a frame from the first's (now
     and then the game starts one a vsync count late)."""
     out = {}
     for row in take:
         ring = bytes.fromhex(row["ring"])
         count = struct.unpack_from("<I", ring)[0]
         for k in range(max(0, count - 127), count):
-            vsync, _, state = struct.unpack_from("<IIQ", ring, 0x10 + 16 * (k % 128))
-            out[k] = (vsync, state)
+            vsync, pick, state = struct.unpack_from("<IIQ", ring, 0x10 + 16 * (k % 128))
+            out[k] = (vsync, step(state, max(0, pick - 1)))
     first = out[0][0]
     late = [k for k, (vsync, _) in out.items() if vsync - first - 2 * k not in (0, 2)]
     assert not late, f"frames {late[:9]} are not two vsyncs apart"

@@ -15,7 +15,8 @@ const READER: [(u32, u32); 7] =
 const SPOT: [(u32, u32); 1] = [(0xd38, 0x38)];
 /// The rider's update copies its ragdoll into the quad every frame (MD148): a spin vector at
 /// +0x870, a body's velocity at +0x880, bone positions and orientations at +0x930..+0x978. A row holds
-/// the frame's own copy on the race- rides and the frame before's on the s- rides (MD148's phases).
+/// the frame's own copy on the race- rides, the frame before's on the s- rides and on a few of their rows the
+/// frame's own (MD148's phases).
 const RAGDOLL: [(u32, u32); 2] = [(0x870, 0x20), (0x930, 0x48)];
 /// The C library's reentrancy struct; rand()'s 64-bit state is at +0xa8 in it.
 ///
@@ -23,8 +24,10 @@ const RAGDOLL: [(u32, u32); 2] = [(0x870, 0x20), (0x930, 0x48)];
 /// note, the crash and landing picks, the trail, the dust emitters; R41), and how often follows the
 /// IOP's voice status, which the replay does not have. So before each frame both machines are given the
 /// state the original held then: the row before's `rng`, from the re-record of the ride on a state whose
-/// sim frame files it itself as it starts (research/md37a/rand.py, `rand-NAME.csv`; T110). With it the
-/// rider's spin at a wreck and its idle variants are the capture's.
+/// sim frame files it itself as it starts (research/md37a/rand.py, `rand-NAME.csv`; T110). A frame that
+/// picks the rider's idle variant gets the state it was picked from: the original steps the wreck's dust
+/// first, two draws a puff, and the replay has none of its puffs (s-jump 111, s-wheelie-launch 132). With
+/// it the rider's spin at a wreck and its idle variants are the capture's.
 const REENT: u32 = 0x0039_3a90;
 /// Quad words the sim frame leaves to code that runs between two frames, outside it, as (offset,
 /// bytes, bits held against the rows): the replay runs no such code, so these bits are not compared
@@ -252,9 +255,19 @@ fn replay(name: &str, state: &str, upto: usize, port: Option<Pieces>, tail: bool
     // The ragdoll copies the frame left in the quad, against the row that holds them.
     let late = !after_spot;
     let ragdoll = RefCell::new(Vec::<usize>::new());
+    let last = RefCell::new(None::<Vec<u32>>);
     let copies = |r: usize, ee: &Ee| {
-        let Some(row) = rows.get(r + usize::from(late)) else { return };
-        if words(row, &RAGDOLL).iter().any(|&(a, w)| ee.u32_at(a) != w) {
+        let row = words(&rows[r], &RAGDOLL);
+        let now: Vec<u32> = row.iter().map(|&(a, _)| ee.u32_at(a)).collect();
+        let before = last.replace(Some(now.clone()));
+        // An s- row has the frame before's copy, now and then its own (a later read) or, read during the
+        // copy, some words of each. The first row's frame before is the image's.
+        let old = |i: usize, w: u32| late && before.as_ref().is_none_or(|b| b[i] == w);
+        let own = row.iter().zip(&now).filter(|((_, w), c)| w == *c).count();
+        if late && own < row.len() && before.as_ref().is_some_and(|b| row.iter().zip(b).any(|((_, w), c)| w != c)) {
+            eprintln!("MD37b {name} row {r}: read during the ragdoll's copy, {own} of {} words its own frame's", row.len());
+        }
+        if row.iter().enumerate().any(|(i, &(_, w))| now[i] != w && !old(i, w)) {
             ragdoll.borrow_mut().push(r);
         }
     };
@@ -300,7 +313,7 @@ fn replay(name: &str, state: &str, upto: usize, port: Option<Pieces>, tail: bool
         let all = format!("{say}{}\n", first.borrow());
         std::fs::OpenOptions::new().create(true).append(true).open(log).unwrap().write_all(all.as_bytes()).unwrap();
     }
-    assert!(!name.starts_with("race-") || ragdoll.is_empty(), "{name}: the rider's ragdoll copies differ from the capture on rows {ragdoll:?}");
+    assert!(ragdoll.is_empty(), "{name}: the rider's ragdoll copies differ from the capture on rows {ragdoll:?}");
     assert!(torn.is_empty(), "{name}: rows {torn:?} differ from the capture at every instant of their frames; the first was {}", first.borrow());
     seen
 }

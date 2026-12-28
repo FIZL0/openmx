@@ -14468,6 +14468,9 @@ libc_qsort                  boot 0x0040f338 (base, n, size, cmp) the BSD qsort: 
 #   (addiu sp,-0x50; lui v0,0x3f) go to a trampoline at 0x000f1000 that files the vsync 0x003fa6d8 and rand()'s
 #   state 0x00393848 in a ring of 128 at 0x000f0010 (count at 0x000f0000). A row's state is the next frame's
 #   start; read beside an s- row it can be a few draws short, the between-frame code being mid-way.
+#   In-frame order after a wreck: the dust emitter's draws (0x0050d07c/0x0050d0b4, two a puff) come before the
+#   rider's idle-variant pick 0x004eb54c, the frame's last draw (s-jump 111: 6 then 1; s-wheelie-launch 132: 4
+#   then 1). rand.py counts them in a trampoline at 0x000f1080 on rand 0x003561a8.
 # F31d — the bike's pad reader and its input object's record (crates/game-sim/src/handling/pad.rs; proofs
 #   crates/game-sim/tests/mxvatv_bike_ride.rs the_pad_reader_is_the_originals and
 #   the_input_flicks_are_the_originals, 12,000 cases each on state 4; the_tape_gives_every_reader_word and

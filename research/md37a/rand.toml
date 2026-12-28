@@ -32,6 +32,6 @@ addr = "ATV + 0x930"
 type = "bytes:72"
 
 [[field]]
-name = "ring"           # rand.py's: frames counted, then 128 of (vsync, 0, rand() state), 0x10 each
+name = "ring"           # rand.py's: frames counted, draws, entry; then 128 of (vsync, idle pick, rand() state), 0x10 each
 addr = "0x000f0000"
 type = "bytes:2064"
