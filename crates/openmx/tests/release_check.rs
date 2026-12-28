@@ -88,7 +88,7 @@ fn a_release_that_came_out_passes() {
 #[test]
 fn nothing_shipped_since_the_release_needs_none() {
     let repo = Repo::new("none_due");
-    for file in ["journal/a/README.md", "plan/DONE.md", "research/oracle.txt", "RELEASE_NOTES.md", "crates/game-sim/tests/replay.rs"] {
+    for file in ["journal/a/README.md", "plan/DONE.md", "research/oracle.txt", "RELEASE_NOTES.md", "ps2kit/run.py", "crates/game-sim/tests/replay.rs"] {
         repo.put(file, "changed");
     }
     repo.commit(PUBLISHED + HOUR);

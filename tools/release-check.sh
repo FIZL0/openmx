@@ -16,5 +16,6 @@ at=$(git rev-list -1 --first-parent --before="$since" HEAD)
 [ -n "$at" ] || exit 75
 # all that never reaches a player; anything not named here counts as shipped
 git diff --quiet "$tag" "$at" -- . ':!journal' ':!plan' ':!research' ':!docs' ':!notes' ':!progress' ':!tests' \
+    ':!kit' ':!ps2kit' ':!watch' ':!ghidra_scripts' ':!.claude' ':!.runner' ':!fame.txt' ':!kit.toml.example' \
     ':(exclude,glob)crates/*/tests/**' ':(exclude,glob)*.md' ':!runner.toml' ':!gate.toml' ':!tools/release-check.sh' && exit 0
 exit 75
